@@ -165,13 +165,10 @@ void main() {
     // 24 held it and one was shown; a list that hides that reads as complete.
     expect(find.byKey(const Key('deletion-more-holders')), findsOneWidget);
 
-    // Confirming again would ask the same question and get the same answer.
-    expect(
-      tester
-          .widget<FilledButton>(find.byKey(const Key('deletion-confirm')))
-          .onPressed,
-      isNull,
-    );
+    // Confirming again would ask the same question and get the same answer,
+    // so only Close is left.
+    expect(find.byKey(const Key('deletion-confirm')), findsNothing);
+    expect(find.byKey(const Key('deletion-close')), findsOneWidget);
     expect(attempts, 1);
   });
 

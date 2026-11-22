@@ -1095,6 +1095,17 @@ final class AppCopy {
     'common.cancel': 'Cancel',
     'common.continue': 'Continue',
     'deletion.confirm': 'Delete',
+    'deletion.environment.confirm': 'Delete routing set',
+    'deletion.endpoint.confirm': 'Delete service',
+    'deletion.capture.confirm': 'Delete session',
+    'deletion.archive.confirm': 'Delete all recorded data',
+    'deletion.expired.confirm': 'Delete expired data',
+    'deletion.environment.running_one':
+        '1 session is running on this routing set. You can delete it after it ends.',
+    'deletion.environment.running_many':
+        '{count} sessions are running on this routing set. You can delete it after they end.',
+    'deletion.capture.requests': '{count} requests',
+    'common.close': 'Close',
     'deletion.blocked': 'Nothing was deleted. This is still in use by:',
     'deletion.more_holders': 'and {count} more',
     'deletion.holder.running_capture': 'Running session',
@@ -1118,9 +1129,11 @@ final class AppCopy {
         'Privacy and duplicate-action protection metadata is retained.',
     'deletion.capture.title': 'Delete this session?',
     'deletion.capture.consequence':
-        'This session and its recorded data stop appearing. Physical cleanup continues separately. '
-        'Older approvals with unknown ownership may remain. Identifiers needed to prevent deleted '
-        'records from returning or actions from repeating may be retained indefinitely. This cannot be undone.',
+        'Its requests, conversation and usage records are removed from ViberMate. This can\'t be undone.',
+    'deletion.capture.retention':
+        'Physical cleanup continues separately. Older approvals with unknown ownership may remain. '
+        'Identifiers needed to prevent deleted records from returning or actions from repeating may be '
+        'retained indefinitely.',
     'deletion.archive.title': 'Clear the evidence archive?',
     'deletion.archive.consequence':
         'All sessions, usage statistics, approval questions and recorded evidence stop appearing. '
@@ -4429,6 +4442,15 @@ final class AppCopy {
     'common.cancel': '取消',
     'common.continue': '继续',
     'deletion.confirm': '删除',
+    'deletion.environment.confirm': '删除流量策略',
+    'deletion.endpoint.confirm': '删除服务',
+    'deletion.capture.confirm': '删除运行记录',
+    'deletion.archive.confirm': '删除全部记录数据',
+    'deletion.expired.confirm': '删除过期数据',
+    'deletion.environment.running_one': '有 1 个运行记录正在使用这个流量策略，结束后才能删除。',
+    'deletion.environment.running_many': '有 {count} 个运行记录正在使用这个流量策略，结束后才能删除。',
+    'deletion.capture.requests': '{count} 个请求',
+    'common.close': '关闭',
     'deletion.blocked': '没有删除任何内容。以下仍在使用它：',
     'deletion.more_holders': '另有 {count} 项',
     'deletion.holder.running_capture': '运行中的记录',
@@ -4443,9 +4465,9 @@ final class AppCopy {
     'deletion.approval_ownership_unknown': '部分旧审批无法确认所属的运行记录，因此会保留。',
     'deletion.privacy_metadata_retained': '用于隐私保护和防止重复执行的元数据会保留。',
     'deletion.capture.title': '删除这条运行记录？',
-    'deletion.capture.consequence':
-        '这条运行记录及其已记录的数据将不再显示，物理清理会继续进行。归属不明的旧审批可能保留。'
-        '为防止已删记录再次出现或操作重复执行，相关标识可能无限期保留。此操作不可撤销。',
+    'deletion.capture.consequence': '它的请求、对话和用量记录将从 ViberMate 中删除，此操作无法撤销。',
+    'deletion.capture.retention':
+        '物理清理会继续进行。归属不明的旧审批可能保留。为防止已删记录再次出现或操作重复执行，相关标识可能无限期保留。',
     'deletion.archive.title': '清空证据存档？',
     'deletion.archive.consequence':
         '所有运行记录、用量统计、审批请求和已记录证据将不再显示，物理清理会继续进行。'

@@ -167,6 +167,7 @@ final class _EndpointsViewState extends State<EndpointsView> {
           title: widget.copy('deletion.endpoint.title'),
           subject: endpoint.displayName,
           consequence: widget.copy('deletion.endpoint.consequence'),
+          confirmLabel: widget.copy('deletion.endpoint.confirm'),
           onConfirm: () async {
             final result = await widget.controller.deleteUpstreamEndpoint(
               endpoint.id,
@@ -365,19 +366,6 @@ final class _EndpointDetail extends StatelessWidget {
                                 ).textTheme.headlineSmall,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            IconButton(
-                              key: const Key('endpoint-delete'),
-                              onPressed: busy ? null : onDeleteEndpoint,
-                              tooltip: copy('deletion.endpoint.title'),
-                              icon: const Icon(Icons.delete_outline, size: 15),
-                              color: context.viberColors.danger,
-                              constraints: const BoxConstraints.tightFor(
-                                width: 26,
-                                height: 26,
-                              ),
-                              padding: EdgeInsets.zero,
-                            ),
                             if (value.state != 'active') ...[
                               const SizedBox(width: 8),
                               InlineStatus(
@@ -406,13 +394,31 @@ final class _EndpointDetail extends StatelessWidget {
                   const SizedBox(width: 12),
                   Align(
                     alignment: Alignment.topRight,
-                    child: OutlinedButton.icon(
-                      key: const Key('accounts-link'),
-                      onPressed: value.state == 'active' && !busy
-                          ? () => onLinkAccount(value)
-                          : null,
-                      icon: const Icon(Icons.add, size: 13),
-                      label: Text(copy('provider_accounts.link')),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('accounts-link'),
+                          onPressed: value.state == 'active' && !busy
+                              ? () => onLinkAccount(value)
+                              : null,
+                          icon: const Icon(Icons.add, size: 13),
+                          label: Text(copy('provider_accounts.link')),
+                        ),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          key: const Key('endpoint-delete'),
+                          onPressed: busy ? null : onDeleteEndpoint,
+                          tooltip: copy('deletion.endpoint.confirm'),
+                          icon: const Icon(Icons.delete_outline, size: 15),
+                          style: quietDeleteIconButtonStyle(context),
+                          constraints: const BoxConstraints.tightFor(
+                            width: ViberMetrics.controlHeight,
+                            height: ViberMetrics.controlHeight,
+                          ),
+                          padding: EdgeInsets.zero,
+                        ),
+                      ],
                     ),
                   ),
                 ],

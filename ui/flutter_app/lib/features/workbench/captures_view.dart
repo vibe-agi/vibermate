@@ -197,8 +197,10 @@ final class _CapturesViewState extends State<CapturesView> {
         builder: (_) => DeletionConfirmation(
           copy: widget.copy,
           title: widget.copy('deletion.capture.title'),
-          subject: capture.displayName,
+          subject: _deletionSubject(widget.controller, capture, widget.copy),
           consequence: widget.copy('deletion.capture.consequence'),
+          technicalDetails: widget.copy('deletion.capture.retention'),
+          confirmLabel: widget.copy('deletion.capture.confirm'),
           onConfirm: () async {
             final result = await widget.controller.deleteCapture(capture.key);
             if (result == null) {
@@ -2144,14 +2146,12 @@ final class _CaptureContext extends StatelessWidget {
           // Deleting a Capture is the one action here that removes evidence,
           // so it is offered only once the Capture has stopped: while it runs
           // its own writer is still adding to what would be deleted.
+          // Neutral at rest: the red is kept for the dialog's last step.
           final deleteButton = OutlinedButton.icon(
             key: const Key('capture-delete'),
             onPressed: mutating || capture.running ? null : () => onDelete(),
             icon: const Icon(Icons.delete_outline, size: 14),
-            label: Text(copy('deletion.confirm')),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.viberColors.danger,
-            ),
+            label: Text(copy('deletion.capture.confirm')),
           );
           final hasHeaderActions = canManage || !capture.running;
           final headerActions = Wrap(
@@ -2363,9 +2363,7 @@ final class _CaptureContext extends StatelessWidget {
                                     'manual-capture-revoke-confirm',
                                   ),
                                   onPressed: mutating ? null : onRevoke,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: context.viberColors.danger,
-                                  ),
+                                  style: dangerFilledButtonStyle(context),
                                   child: Text(copy('capture.revoke.action')),
                                 ),
                               ],
@@ -2410,9 +2408,7 @@ final class _CaptureContext extends StatelessWidget {
                             FilledButton(
                               key: const Key('manual-capture-revoke-confirm'),
                               onPressed: mutating ? null : onRevoke,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: context.viberColors.danger,
-                              ),
+                              style: dangerFilledButtonStyle(context),
                               child: Text(copy('capture.revoke.action')),
                             ),
                           ],
@@ -3829,6 +3825,29 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
     _localizedCopy(copy, 'capture.state', capture.state),
   ];
   return parts.join('  ·  ');
+}
+
+/// Names the one session the dialog deletes, so it can't be mistaken for
+/// another 'Codex': its agent, where it ran and how many requests it holds.
+String _deletionSubject(
+  WorkbenchController controller,
+  CaptureRecord capture,
+  AppCopy copy,
+) {
+  final managed = capture.managedRun;
+  final page = controller.selectedCaptureConversations;
+  final requests = controller.captureConversations.fold<int>(
+    0,
+    (total, conversation) => total + conversation.turnCount,
+  );
+  return [
+    capture.displayName,
+    if (_usefulLabel(managed?.workspaceLabel)) managed!.workspaceLabel!,
+    if (page != null && requests > 0)
+      copy.format('deletion.capture.requests', {
+        'count': '$requests${page.nextCursor != null ? '+' : ''}',
+      }),
+  ].join(' · ');
 }
 
 String _captureAggregate(

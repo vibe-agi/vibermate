@@ -705,7 +705,6 @@ final class _ApprovalConfirmation extends StatelessWidget {
                 FilledButton(
                   key: const Key('approval-confirm-action'),
                   onPressed: busy ? null : onConfirm,
-                  style: FilledButton.styleFrom(backgroundColor: tone),
                   child: busy
                       ? const SizedBox.square(
                           dimension: 13,

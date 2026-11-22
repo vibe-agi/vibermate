@@ -4512,6 +4512,7 @@ final class _StorageDisclosure extends StatelessWidget {
                           title: copy('deletion.archive.title'),
                           subject: copy('settings.storage'),
                           consequence: _archiveConsequence(preview),
+                          confirmLabel: copy('deletion.archive.confirm'),
                           onConfirm: () async {
                             final result = await controller.clearEvidence();
                             if (result == null) {
@@ -4854,7 +4855,7 @@ final class _StorageCleanup extends StatelessWidget {
                       title: copy('settings.storage.cleanup_title'),
                       subject: summary,
                       consequence: copy('settings.storage.cleanup_consequence'),
-                      confirmLabel: copy('settings.storage.cleanup_action'),
+                      confirmLabel: copy('deletion.expired.confirm'),
                       onConfirm: controller.cleanupExpiredEvidence,
                     ),
                   ),

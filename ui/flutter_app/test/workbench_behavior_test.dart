@@ -6081,8 +6081,17 @@ void main() {
       await tester.pumpAndSettle();
       await _openUpstreamServices(tester);
 
+      // The header's actions end at the pane's edge, delete last.
       final addAccount = find.byKey(const Key('accounts-link'));
-      expect(1180 - tester.getTopRight(addAccount).dx, lessThanOrEqualTo(14));
+      final deleteService = find.byKey(const Key('endpoint-delete'));
+      expect(
+        1180 - tester.getTopRight(deleteService).dx,
+        lessThanOrEqualTo(14),
+      );
+      expect(
+        tester.getTopLeft(deleteService).dx,
+        greaterThan(tester.getTopRight(addAccount).dx),
+      );
       await tester.tap(find.byKey(const Key('endpoints-add')));
       await tester.pumpAndSettle();
       expect(
@@ -6523,7 +6532,9 @@ void main() {
     expect(find.text('Anthropic · Work'), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Confirm').last);
+    // After a refusal the only button left is Close.
+    expect(find.text('Confirm'), findsNothing);
+    await tester.tap(find.byKey(const Key('account-delete-close')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
