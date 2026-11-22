@@ -459,6 +459,9 @@ abstract final class ViberTheme {
           fontSize: ViberType.utility,
           height: 1.2,
         ),
+        // A validation message that names the fix is often longer than a
+        // narrow field; it wraps instead of being cut off.
+        errorMaxLines: 3,
         // The input glyph is 11px high. Symmetric 7.5px padding makes the
         // painted outline fill the same 26px surface as selects and segmented
         // controls; a min-height constraint alone leaves a 17px outline with

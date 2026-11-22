@@ -333,31 +333,41 @@ final class CompactLabeledControl extends StatelessWidget {
   final String? help;
   final String? dismissHelpLabel;
 
+  /// Every label sits on a line of this height, with or without an ⓘ, so
+  /// each is the same distance from its field.
+  static const double labelLineHeight = 16;
+
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: context.viberColors.textMuted,
+        letterSpacing: 0.1,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (help case final explanation?)
-          ContextHelpHeading(
-            title: label,
-            message: explanation,
-            dismissLabel: dismissHelpLabel!,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: context.viberColors.textMuted,
-              letterSpacing: 0.1,
-            ),
-          )
-        else
-          ExcludeSemantics(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: context.viberColors.textMuted,
-                letterSpacing: 0.1,
-              ),
-            ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: labelLineHeight),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (help case final explanation?) ...[
+                Flexible(child: text),
+                const SizedBox(width: ViberSpacing.xxs),
+                ContextHelpButton(
+                  title: label,
+                  message: explanation,
+                  dismissLabel: dismissHelpLabel!,
+                  compact: true,
+                ),
+              ] else
+                Flexible(child: ExcludeSemantics(child: text)),
+            ],
           ),
+        ),
         const SizedBox(height: ViberSpacing.xs),
         Semantics(label: label, child: child),
         if (detail case final value?) ...[
@@ -1068,6 +1078,7 @@ final class ContextHelpButton extends StatelessWidget {
     required this.message,
     required this.dismissLabel,
     this.tooltip,
+    this.compact = false,
     super.key,
   });
 
@@ -1076,33 +1087,57 @@ final class ContextHelpButton extends StatelessWidget {
   final String dismissLabel;
   final String? tooltip;
 
+  /// Sized to a form label's line, so the label keeps its usual distance
+  /// from its field. It is 24 px wide to hit, with nothing else to hit
+  /// within 24 px of its centre.
+  final bool compact;
+
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip ?? title,
-    icon: Icon(
-      Icons.info_outline,
-      size: 15,
-      color: context.viberColors.textMuted,
-    ),
-    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-    padding: EdgeInsets.zero,
-    onPressed: () => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        constraints: const BoxConstraints(maxWidth: 560),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        scrollable: true,
-        title: Text(title),
-        content: SelectionArea(child: Text(message)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(dismissLabel),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: tooltip ?? title,
+      icon: Icon(
+        Icons.info_outline,
+        size: compact ? 14 : 15,
+        color: context.viberColors.textMuted,
       ),
-    ),
-  );
+      constraints: compact
+          ? const BoxConstraints.tightFor(
+              width: _compactWidth,
+              height: CompactLabeledControl.labelLineHeight,
+            )
+          : const BoxConstraints.tightFor(width: 30, height: 30),
+      padding: EdgeInsets.zero,
+      onPressed: () => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          constraints: const BoxConstraints(maxWidth: 560),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          scrollable: true,
+          title: Text(title),
+          content: SelectionArea(child: Text(message)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(dismissLabel),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!compact) return button;
+    // The theme's density would otherwise shrink it below the label line.
+    return SizedBox(
+      width: _compactWidth,
+      height: CompactLabeledControl.labelLineHeight,
+      child: button,
+    );
+  }
+
+  static const double _compactWidth = 24;
 }
 
 /// A title with optional background explanation. Keep operational state and
