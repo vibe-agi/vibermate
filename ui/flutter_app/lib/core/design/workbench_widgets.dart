@@ -695,10 +695,34 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
   T? _value;
   bool _focused = false;
 
+  // Held here, above the FormField that is re-keyed on every choice, so focus
+  // stays on the field after one is made.
+  final _focusNode = FocusNode(debugLabel: 'CompactSelectField');
+
   @override
   void initState() {
     super.initState();
     _value = widget.initialValue;
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  /// Back to the field once the menu has gone, unless something else took
+  /// focus meanwhile (a click on another field closes the menu too).
+  void _returnFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_focusNode.canRequestFocus) return;
+      final current = FocusManager.instance.primaryFocus;
+      if (current == null ||
+          current is FocusScopeNode ||
+          current == _focusNode) {
+        _focusNode.requestFocus();
+      }
+    });
   }
 
   @override
@@ -722,6 +746,11 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
         final selected = widget.items
             .where((item) => item.value == field.value)
             .firstOrNull;
+        // The menu opens on the current choice, or on the first one there is,
+        // so the arrow keys start from there.
+        final focusTarget = selected != null && selected.enabled
+            ? selected
+            : widget.items.where((item) => item.enabled).firstOrNull;
         return LayoutBuilder(
           builder: (context, constraints) {
             final menuWidth = constraints.hasBoundedWidth
@@ -743,6 +772,8 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
                 .clamp(32.0, 240.0)
                 .toDouble();
             return MenuAnchor(
+              childFocusNode: _focusNode,
+              onClose: _returnFocus,
               crossAxisUnconstrained: false,
               alignmentOffset: const Offset(0, ViberSpacing.xs),
               style: MenuStyle(
@@ -763,6 +794,7 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
                 for (final item in widget.items)
                   MenuItemButton(
                     key: item.key,
+                    autofocus: identical(item, focusTarget),
                     style: ButtonStyle(
                       foregroundColor: WidgetStatePropertyAll(
                         context.viberColors.text,
@@ -802,70 +834,86 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
               ],
               builder: (context, controller, _) {
                 final active = _focused || controller.isOpen;
+                void open() {
+                  if (!controller.isOpen) controller.open();
+                }
+
                 return Semantics(
                   button: true,
                   enabled: enabled,
                   expanded: controller.isOpen,
-                  child: InkWell(
-                    onTap: enabled
-                        ? () => controller.isOpen
-                              ? controller.close()
-                              : controller.open()
-                        : null,
-                    onFocusChange: (value) {
-                      if (_focused != value) setState(() => _focused = value);
+                  // Enter and Space reach onTap; ArrowDown opens it too, as a
+                  // native pop-up button does.
+                  child: CallbackShortcuts(
+                    bindings: {
+                      if (enabled) ...{
+                        const SingleActivator(LogicalKeyboardKey.arrowDown):
+                            open,
+                        const SingleActivator(LogicalKeyboardKey.arrowUp): open,
+                      },
                     },
-                    canRequestFocus: enabled,
-                    focusColor: Colors.transparent,
-                    hoverColor: Colors.transparent,
-                    borderRadius: ViberMetrics.controlRadius,
-                    child: InputDecorator(
-                      isEmpty: selected == null && widget.placeholder == null,
-                      isFocused: active,
-                      decoration: widget.decoration.copyWith(
-                        isDense: true,
-                        constraints: const BoxConstraints(
-                          minHeight: ViberMetrics.controlHeight,
+                    child: InkWell(
+                      focusNode: _focusNode,
+                      onTap: enabled
+                          ? () => controller.isOpen
+                                ? controller.close()
+                                : controller.open()
+                          : null,
+                      onFocusChange: (value) {
+                        if (_focused != value) setState(() => _focused = value);
+                      },
+                      canRequestFocus: enabled,
+                      focusColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      borderRadius: ViberMetrics.controlRadius,
+                      child: InputDecorator(
+                        isEmpty: selected == null && widget.placeholder == null,
+                        isFocused: active,
+                        decoration: widget.decoration.copyWith(
+                          isDense: true,
+                          constraints: const BoxConstraints(
+                            minHeight: ViberMetrics.controlHeight,
+                          ),
+                          enabled: enabled,
+                          errorText:
+                              widget.decoration.errorText ?? field.errorText,
+                          suffixIcon: Icon(
+                            controller.isOpen
+                                ? Icons.arrow_drop_up
+                                : Icons.arrow_drop_down,
+                            size: 17,
+                          ),
+                          suffixIconConstraints: const BoxConstraints.tightFor(
+                            width: ViberMetrics.controlHeight,
+                            height: ViberMetrics.controlHeight,
+                          ),
                         ),
-                        enabled: enabled,
-                        errorText:
-                            widget.decoration.errorText ?? field.errorText,
-                        suffixIcon: Icon(
-                          controller.isOpen
-                              ? Icons.arrow_drop_up
-                              : Icons.arrow_drop_down,
-                          size: 17,
+                        child: DefaultTextStyle(
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                color: context.viberColors.text,
+                                fontWeight: FontWeight.w400,
+                                height: 1,
+                              ) ??
+                              const TextStyle(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          child: selected == null
+                              ? widget.placeholder == null &&
+                                        widget.decoration.hintText != null
+                                    ? const SizedBox.shrink()
+                                    : Text(
+                                        widget.placeholder ?? '—',
+                                        style: TextStyle(
+                                          color: context.viberColors.textMuted,
+                                        ),
+                                      )
+                              : widget.selectedItemBuilder?.call(
+                                      context,
+                                      selected,
+                                    ) ??
+                                    selected.child,
                         ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: ViberMetrics.controlHeight,
-                          height: ViberMetrics.controlHeight,
-                        ),
-                      ),
-                      child: DefaultTextStyle(
-                        style:
-                            Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: context.viberColors.text,
-                              fontWeight: FontWeight.w400,
-                              height: 1,
-                            ) ??
-                            const TextStyle(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: selected == null
-                            ? widget.placeholder == null &&
-                                      widget.decoration.hintText != null
-                                  ? const SizedBox.shrink()
-                                  : Text(
-                                      widget.placeholder ?? '—',
-                                      style: TextStyle(
-                                        color: context.viberColors.textMuted,
-                                      ),
-                                    )
-                            : widget.selectedItemBuilder?.call(
-                                    context,
-                                    selected,
-                                  ) ??
-                                  selected.child,
                       ),
                     ),
                   ),
