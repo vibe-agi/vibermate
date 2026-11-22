@@ -154,25 +154,25 @@ void main() {
             ).copyWith(textScaler: TextScaler.linear(scale)),
             child: child!,
           ),
-          home: const Scaffold(
+          home: Scaffold(
             body: Padding(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
+                  const Expanded(
                     child: CompactLabeledControl(
                       label: 'Connection',
                       child: TextField(key: Key('plain-field')),
                     ),
                   ),
-                  SizedBox(width: 8),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: CompactLabeledControl(
                       label: 'Direct domains',
                       help: 'These domains skip the proxy.',
-                      dismissHelpLabel: 'Close',
-                      child: TextField(key: Key('help-field')),
+                      copy: AppCopy.forLanguage(AppLanguage.english),
+                      child: const TextField(key: Key('help-field')),
                     ),
                   ),
                 ],

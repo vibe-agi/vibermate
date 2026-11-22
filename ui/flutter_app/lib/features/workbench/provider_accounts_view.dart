@@ -128,7 +128,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
         PageHeading(
           title: copy('provider_accounts.title'),
           help: copy('provider_accounts.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: LayoutBuilder(
             builder: (context, constraints) {
               // The heading gives its actions unbounded width, so three
@@ -475,7 +475,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                 ContextHelpButton(
                   title: copy('provider_accounts.automatic_refresh'),
                   message: copy('provider_accounts.automatic_refresh.detail'),
-                  dismissLabel: copy('common.dismiss'),
+                  copy: copy,
                 ),
               ],
             ),
@@ -648,7 +648,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     final egress = CompactLabeledControl(
       label: copy('provider_accounts.egress.label'),
       help: copy('provider_accounts.egress.detail'),
-      dismissHelpLabel: copy('common.dismiss'),
+      copy: copy,
       child: OutlinedButton(
         key: Key('account-egress-${account.id}'),
         onPressed: controller.inventoryMutating

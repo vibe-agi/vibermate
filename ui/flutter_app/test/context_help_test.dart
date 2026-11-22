@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:vibermate_app/app/vibermate_app.dart';
 import 'package:vibermate_app/core/design/viber_theme.dart';
 import 'package:vibermate_app/core/design/workbench_widgets.dart';
+import 'package:vibermate_app/core/i18n/app_copy.dart';
+import 'package:vibermate_app/core/preferences/workbench_preferences.dart';
 
 void main() {
   WidgetController.hitTestWarningShouldBeFatal = true;
+  final english = AppCopy.forLanguage(AppLanguage.english);
 
   testWidgets(
     'Background help is on demand; errors and field guidance stay visible',
@@ -13,21 +17,24 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: ViberTheme.dark(),
-          home: const Scaffold(
+          home: Scaffold(
             body: Column(
               children: [
                 PageHeading(
                   title: 'Accounts',
                   help: 'Credentials can be reused across routing sets.',
-                  dismissHelpLabel: 'Close',
+                  copy: english,
                 ),
-                InlineNotice(message: 'Connection failed. Retry.', error: true),
+                const InlineNotice(
+                  message: 'Connection failed. Retry.',
+                  error: true,
+                ),
                 CompactLabeledControl(
                   label: 'Account',
                   help: 'This account supplies upstream credentials.',
-                  dismissHelpLabel: 'Close',
+                  copy: english,
                   detail: 'Select an account before saving.',
-                  child: TextField(),
+                  child: const TextField(),
                 ),
               ],
             ),
@@ -45,7 +52,10 @@ void main() {
       expect(find.text('Connection failed. Retry.'), findsOneWidget);
       expect(find.text('Select an account before saving.'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Accounts'));
+      // Named for what it opens, so a screen reader doesn't hear the
+      // heading's title twice.
+      expect(find.byTooltip('Accounts'), findsNothing);
+      await tester.tap(find.byTooltip('About Accounts'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsOneWidget);
       expect(
@@ -56,7 +66,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
 
-      await tester.tap(find.byTooltip('Account'));
+      await tester.tap(find.byTooltip('About Account'));
       await tester.pumpAndSettle();
       expect(
         find.text('This account supplies upstream credentials.'),
@@ -72,11 +82,11 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: ViberTheme.light(),
-        home: const Scaffold(
+        home: Scaffold(
           body: ContextHelpButton(
             title: 'Network egress',
             message: 'Choose how this route reaches its upstream service.',
-            dismissLabel: 'Close',
+            copy: english,
           ),
         ),
       ),
@@ -103,6 +113,10 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final title = chinese ? '账号' : 'Accounts';
         final dismiss = chinese ? '关闭' : 'Close';
+        final about = chinese ? '关于账号' : 'About Accounts';
+        final copy = AppCopy.forLanguage(
+          chinese ? AppLanguage.simplifiedChinese : AppLanguage.english,
+        );
         final message = List.filled(
           24,
           chinese
@@ -122,7 +136,7 @@ void main() {
               body: PageHeading(
                 title: title,
                 help: message,
-                dismissHelpLabel: dismiss,
+                copy: copy,
                 trailing: TextButton(
                   onPressed: () {},
                   child: Text(chinese ? '添加账号' : 'Add account'),
@@ -131,10 +145,10 @@ void main() {
             ),
           ),
         );
-        expect(find.byTooltip(title), findsOneWidget);
+        expect(find.byTooltip(about), findsOneWidget);
         expect(find.text(message), findsNothing);
         expect(tester.takeException(), isNull);
-        await tester.tap(find.byTooltip(title));
+        await tester.tap(find.byTooltip(about));
         await tester.pumpAndSettle();
         expect(find.byType(SelectionArea), findsOneWidget);
         expect(tester.takeException(), isNull);
@@ -145,5 +159,43 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  for (final chinese in [false, true]) {
+    testWidgets('a page heading ⓘ is named after its page (zh: $chinese)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(1440, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        ViberMateApp(previewMode: true, preferChinese: chinese),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('workbench-tab-environments')));
+      await tester.pumpAndSettle();
+      final about = chinese ? '关于流量策略' : 'About Routing';
+      final help = find.byTooltip(about);
+      expect(help, findsOneWidget);
+      // The tooltip is the button's spoken name; the title isn't repeated.
+      expect(tester.getSemantics(help).tooltip, about);
+      expect(find.byTooltip(chinese ? '流量策略' : 'Routing'), findsNothing);
+      await tester.tap(find.byTooltip(about));
+      await tester.pumpAndSettle();
+      // A read-only dialog closes; it has nothing to cancel.
+      final close = chinese ? '关闭' : 'Close';
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text(close),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Dismiss'), findsNothing);
+      await tester.tap(find.text(close));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      semantics.dispose();
+    });
   }
 }

@@ -239,7 +239,7 @@ void main() {
       createSelector: 'New account selection rule',
       viewCode: 'View code',
       createFromExample: 'Create from example',
-      dismiss: 'Dismiss',
+      dismiss: 'Close',
     ),
     (
       language: AppLanguage.simplifiedChinese,
@@ -704,7 +704,7 @@ void main() {
     expect(find.byKey(const Key('code-library-transform-name')), findsNothing);
     expect((await api.codeLibrary()).transforms, isEmpty);
 
-    await tester.tap(find.byTooltip('Dismiss'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const Key('code-library-starter-localIdentity')),

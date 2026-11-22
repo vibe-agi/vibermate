@@ -38,7 +38,7 @@ final class _EndpointsViewState extends State<EndpointsView> {
         PageHeading(
           title: copy('routes.title'),
           help: copy('routes.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: Wrap(
             spacing: 8,
             runSpacing: 8,

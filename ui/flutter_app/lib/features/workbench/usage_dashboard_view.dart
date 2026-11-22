@@ -118,7 +118,7 @@ final class _UsageDashboardState extends State<_UsageDashboard> {
           help: copy(
             controller == null ? 'usage.personal.subtitle' : 'usage.subtitle',
           ),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
         ),
         const Divider(height: 1),
         Expanded(

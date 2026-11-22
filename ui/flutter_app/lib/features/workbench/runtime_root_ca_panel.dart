@@ -107,7 +107,7 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
                 child: ContextHelpHeading(
                   title: copy('settings.runtime_ca.title'),
                   message: copy('settings.runtime_ca.detail'),
-                  dismissLabel: copy('common.dismiss'),
+                  copy: copy,
                 ),
               ),
               IconButton(

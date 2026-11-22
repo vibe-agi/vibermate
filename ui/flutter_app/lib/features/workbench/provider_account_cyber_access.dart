@@ -252,7 +252,7 @@ final class _ProviderAccountCyberAccessState
         ContextHelpButton(
           title: label,
           message: copy('provider_accounts.cyber_access.detail'),
-          dismissLabel: copy('common.dismiss'),
+          copy: copy,
         ),
       ],
     );

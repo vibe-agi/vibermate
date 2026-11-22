@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 
@@ -21,22 +22,21 @@ final class ControlFailureNotice extends StatelessWidget {
     children: [
       InlineNotice(message: copy.maybe(message) ?? message, error: true),
       if (diagnostic case final value?)
-        ExpansionTile(
-          dense: true,
-          visualDensity: VisualDensity.compact,
-          title: Text(
-            copy('error.diagnostic_details'),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: SelectableText(value),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: ViberSpacing.sm),
+          child: CompactDisclosure(
+            label: copy('common.technical_details'),
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: ViberSpacing.lg,
+                bottom: ViberSpacing.md,
+              ),
+              child: SelectableText(
+                value,
+                style: monoStyle.copyWith(color: context.viberColors.textMuted),
               ),
             ),
-          ],
+          ),
         ),
     ],
   );

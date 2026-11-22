@@ -2599,7 +2599,7 @@ void main() {
       expect(copiedEvidence, contains('/body/content/0/text'));
       expect(copiedEvidence, isNot(contains('b3b3b3b3')));
       expect(copiedEvidence, isNot(contains('Bearer')));
-      await tester.tap(find.text('Dismiss'));
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(
         find.ancestor(
@@ -4144,6 +4144,16 @@ void main() {
       await tester.tapAt(const Offset(1100, 700));
       await tester.pumpAndSettle();
       expect(find.text('approval-network-github'), findsNothing);
+      // The same disclosure, by the same name, as everywhere else.
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key('approval-technical-approval-network-github'),
+          ),
+          matching: find.text('Technical details'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(
         find.byKey(const Key('approval-technical-approval-network-github')),
       );

@@ -129,7 +129,7 @@ final class _LaunchSnapshotPickerState extends State<LaunchSnapshotPicker> {
               child: CompactLabeledControl(
                 label: copy('source'),
                 help: copy('source_help'),
-                dismissHelpLabel: widget.copy('common.dismiss'),
+                copy: widget.copy,
                 child: _snapshots.isEmpty
                     ? Text(copy(_failed ? 'load_failed' : 'empty_snapshot'))
                     : DropdownButtonFormField<String>(

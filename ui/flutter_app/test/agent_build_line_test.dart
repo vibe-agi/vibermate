@@ -110,7 +110,7 @@ void main() {
       find.textContaining('This is the Claude Code version.'),
       findsOneWidget,
     );
-    await tester.tap(find.text('Dismiss'));
+    await tester.tap(find.text('Close'));
     await tester.pump(const Duration(milliseconds: 300));
     expect(tester.takeException(), isNull);
     await close(tester, controller);

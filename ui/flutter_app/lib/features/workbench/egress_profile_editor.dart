@@ -40,7 +40,7 @@ final class EgressProfileButton extends StatelessWidget {
     child: CompactLabeledControl(
       label: copy('environment.egress.label'),
       help: copy('environment.egress.profile.detail'),
-      dismissHelpLabel: copy('common.dismiss'),
+      copy: copy,
       child: SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
@@ -713,7 +713,7 @@ final class _EgressProfileEditorDialogState
                   CompactLabeledControl(
                     label: copy('environment.egress.direct_domains'),
                     help: copy('environment.egress.direct_domains.detail'),
-                    dismissHelpLabel: copy('common.dismiss'),
+                    copy: copy,
                     child: TextFormField(
                       key: const Key('egress-profile-direct-domains'),
                       controller: _directDomains,

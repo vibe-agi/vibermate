@@ -1005,23 +1005,19 @@ final class _StartupFailure extends StatelessWidget {
               ),
               if (technicalDetail case final detail?) ...[
                 const SizedBox(height: 6),
-                ExpansionTile(
-                  key: const Key('startup-technical-details'),
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 8),
-                  title: Text(
-                    technicalDetailsLabel,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  children: [
-                    SelectableText(
+                CompactDisclosure(
+                  toggleKey: const Key('startup-technical-details'),
+                  alignment: Alignment.center,
+                  label: technicalDetailsLabel,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SelectableText(
                       detail,
                       style: monoStyle.copyWith(
                         color: context.viberColors.textMuted,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
               const SizedBox(height: 12),

@@ -107,7 +107,7 @@ void main() {
           find.text('provider_account_scope_mismatch · HTTP 422'),
           findsNothing,
         );
-        await tester.tap(find.text(copy('error.diagnostic_details')));
+        await tester.tap(find.text(copy('common.technical_details')));
         await tester.pumpAndSettle();
         expect(
           find.text('provider_account_scope_mismatch · HTTP 422'),

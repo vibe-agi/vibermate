@@ -264,7 +264,6 @@ final class AppCopy {
         'No usable accounts are linked to this service. Link a ready account under Upstream services, then review the policy again.',
     'error.deleted_refresh_failed':
         'Deleted successfully, but the list could not be refreshed. Refresh the page; there is no need to delete it again.',
-    'error.diagnostic_details': 'Diagnostic details',
     'error.account_scope_mismatch':
         'This account is not linked to the service, or its address or sign-in type does not match. Check the linked accounts under Upstream services.',
     'error.account_in_use':
@@ -1107,6 +1106,7 @@ final class AppCopy {
     'deletion.capture.requests': '{count} requests',
     'deletion.capture.ended': 'ended {time}',
     'common.close': 'Close',
+    'common.about': 'About {title}',
     'discard.title': 'Discard changes to {name}?',
     'discard.body': "Your changes haven't been saved.",
     'discard.keep': 'Keep editing',
@@ -1156,7 +1156,7 @@ final class AppCopy {
     'common.active': 'Active',
     'common.disabled': 'Disabled',
     'common.confirm': 'Confirm',
-    'common.dismiss': 'Dismiss',
+    'common.dismiss': 'Close',
     'common.technical_details': 'Technical details',
     'startup.unavailable':
         'ViberMate Runtime is unavailable. No retained evidence was changed. Check the Runtime process, then try again.',
@@ -2474,7 +2474,6 @@ final class AppCopy {
     'network.approval.kind.network_ask': 'Network request',
     'network.approval.kind.client_root_ask': 'Root access',
     'network.approval.kind.tool_intent': 'Tool action',
-    'network.approval.technical': 'Technical evidence',
     'network.approval.permanent_options': 'Permanent rule…',
     'network.approval.id': 'Approval ID',
     'network.approval.revision': 'Revision',
@@ -3787,7 +3786,6 @@ final class AppCopy {
     'error.account_selection_empty':
         '此上游服务没有可用的关联账号。请先在「上游服务」中关联凭据就绪的账号，再检查策略。',
     'error.deleted_refresh_failed': '已删除，但列表暂时未能刷新。请刷新页面，无需再次删除。',
-    'error.diagnostic_details': '诊断信息',
     'error.account_scope_mismatch': '账号尚未关联到此服务，或适用地址、认证类型不匹配。请在「上游服务」中检查关联账号。',
     'error.account_in_use': '账号仍被流量策略或进行中的请求使用，暂不能解除关联或删除。请先调整相关策略，并等待请求结束。',
     'error.account_busy': '账号正在处理另一项操作，请稍后重试。',
@@ -4491,6 +4489,7 @@ final class AppCopy {
     'deletion.capture.requests': '{count} 个请求',
     'deletion.capture.ended': '{time}结束',
     'common.close': '关闭',
+    'common.about': '关于{title}',
     'discard.title': '放弃对 {name} 的修改？',
     'discard.body': '你的修改尚未保存。',
     'discard.keep': '继续编辑',
@@ -5631,7 +5630,6 @@ final class AppCopy {
     'network.approval.kind.network_ask': '网络访问',
     'network.approval.kind.client_root_ask': 'Root 权限',
     'network.approval.kind.tool_intent': '工具操作',
-    'network.approval.technical': '技术证据',
     'network.approval.permanent_options': '永久规则…',
     'network.approval.id': '审批 ID',
     'network.approval.revision': '修订',

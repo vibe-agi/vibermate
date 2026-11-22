@@ -323,15 +323,17 @@ final class CompactLabeledControl extends StatelessWidget {
     required this.child,
     this.detail,
     this.help,
-    this.dismissHelpLabel,
+    this.copy,
     super.key,
-  }) : assert((help == null) == (dismissHelpLabel == null));
+  }) : assert(help == null || copy != null);
 
   final String label;
   final Widget child;
   final String? detail;
   final String? help;
-  final String? dismissHelpLabel;
+
+  /// Words the help button and its dialog; needed with [help].
+  final AppCopy? copy;
 
   /// Every label sits on a line of this height, with or without an ⓘ, so
   /// each is the same distance from its field.
@@ -360,7 +362,7 @@ final class CompactLabeledControl extends StatelessWidget {
                 ContextHelpButton(
                   title: label,
                   message: explanation,
-                  dismissLabel: dismissHelpLabel!,
+                  copy: copy!,
                   compact: true,
                 ),
               ] else
@@ -1072,11 +1074,14 @@ final class SectionLabel extends StatelessWidget {
 
 /// On-demand explanation, never a container for errors or action consequences.
 /// A real button and dialog make help available to mouse, keyboard and touch.
+///
+/// Its tooltip and spoken name are 'About {title}', so a screen reader does
+/// not hear the heading's title twice. Its dialog closes with 'Close'.
 final class ContextHelpButton extends StatelessWidget {
   const ContextHelpButton({
     required this.title,
     required this.message,
-    required this.dismissLabel,
+    required this.copy,
     this.tooltip,
     this.compact = false,
     super.key,
@@ -1084,7 +1089,7 @@ final class ContextHelpButton extends StatelessWidget {
 
   final String title;
   final String message;
-  final String dismissLabel;
+  final AppCopy copy;
   final String? tooltip;
 
   /// Sized to a form label's line, so the label keeps its usual distance
@@ -1095,7 +1100,7 @@ final class ContextHelpButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final button = IconButton(
-      tooltip: tooltip ?? title,
+      tooltip: tooltip ?? copy.format('common.about', {'title': title}),
       icon: Icon(
         Icons.info_outline,
         size: compact ? 14 : 15,
@@ -1122,7 +1127,7 @@ final class ContextHelpButton extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: Text(dismissLabel),
+              child: Text(copy('common.dismiss')),
             ),
           ],
         ),
@@ -1146,14 +1151,14 @@ final class ContextHelpHeading extends StatelessWidget {
   const ContextHelpHeading({
     required this.title,
     required this.message,
-    required this.dismissLabel,
+    required this.copy,
     this.style,
     super.key,
   });
 
   final String title;
   final String message;
-  final String dismissLabel;
+  final AppCopy copy;
   final TextStyle? style;
 
   @override
@@ -1166,11 +1171,7 @@ final class ContextHelpHeading extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 4),
-      ContextHelpButton(
-        title: title,
-        message: message,
-        dismissLabel: dismissLabel,
-      ),
+      ContextHelpButton(title: title, message: message, copy: copy),
     ],
   );
 }
@@ -1179,14 +1180,14 @@ final class PageHeading extends StatelessWidget {
   const PageHeading({
     required this.title,
     required this.help,
-    required this.dismissHelpLabel,
+    required this.copy,
     this.trailing,
     super.key,
   });
 
   final String title;
   final String help;
-  final String dismissHelpLabel;
+  final AppCopy copy;
   final Widget? trailing;
 
   @override
@@ -1208,11 +1209,7 @@ final class PageHeading extends StatelessWidget {
               ),
             ),
             const SizedBox(width: ViberSpacing.xs),
-            ContextHelpButton(
-              title: title,
-              message: help,
-              dismissLabel: dismissHelpLabel,
-            ),
+            ContextHelpButton(title: title, message: help, copy: copy),
           ],
         );
         return Padding(
@@ -1252,7 +1249,7 @@ final class InlineNotice extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.onDismiss,
-    this.dismissLabel = 'Dismiss',
+    this.dismissLabel = 'Close',
     super.key,
   }) : assert((actionLabel == null) == (onAction == null));
 
@@ -1748,19 +1745,24 @@ final class _CommandBlockState extends State<CommandBlock> {
 }
 
 /// A chevron and a muted label that show or hide [child] below them, for
-/// details most people never need. The Terminal card's "Technical details"
-/// and the certificate's "Certificate details" share it.
+/// details most people never need. Every 'Technical details' uses it (error
+/// notices, the start-up failure, approval cards, the Terminal card), and so
+/// does the certificate's 'Certificate details'.
 final class CompactDisclosure extends StatefulWidget {
   const CompactDisclosure({
     required this.label,
     required this.child,
     this.initiallyExpanded = false,
     this.toggleKey,
+    this.alignment = Alignment.centerLeft,
     super.key,
   });
 
   final String label;
   final Widget child;
+
+  /// Where the toggle sits; centred under a centred message.
+  final AlignmentGeometry alignment;
 
   /// Open when first shown. Give the disclosure a new key to open it again
   /// when what calls for it changes.
@@ -1782,7 +1784,7 @@ final class _CompactDisclosureState extends State<CompactDisclosure> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: widget.alignment,
           child: Semantics(
             button: true,
             expanded: _expanded,

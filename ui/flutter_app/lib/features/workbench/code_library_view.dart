@@ -105,7 +105,7 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
         PageHeading(
           title: copy('code_library.title'),
           help: copy('code_library.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: PopupMenuButton<_LibraryAction>(
             key: const Key('code-library-add'),
             tooltip: copy('common.add'),
@@ -912,20 +912,13 @@ final class _LibraryFailureNotice extends StatelessWidget {
           children: [
             if (detail case final value?)
               Expanded(
-                child: ExpansionTile(
-                  key: const Key('code-library-technical-details'),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  title: Text(
-                    copy('common.technical_details'),
-                    style: Theme.of(context).textTheme.bodySmall,
+                child: CompactDisclosure(
+                  toggleKey: const Key('code-library-technical-details'),
+                  label: copy('common.technical_details'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: SelectableText(value, style: monoStyle),
                   ),
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: SelectableText(value, style: monoStyle),
-                    ),
-                  ],
                 ),
               )
             else
@@ -977,7 +970,7 @@ final class _StarterGallery extends StatelessWidget {
                   child: ContextHelpHeading(
                     title: copy('code_library.starters.title'),
                     message: copy('code_library.starters.detail'),
-                    dismissLabel: copy('common.dismiss'),
+                    copy: copy,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -1098,7 +1091,7 @@ final class _AccountSelectorStarterGallery extends StatelessWidget {
             ContextHelpHeading(
               title: copy('code_library.selector.starters.title'),
               message: copy('code_library.selector.starters.detail'),
-              dismissLabel: copy('common.dismiss'),
+              copy: copy,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),

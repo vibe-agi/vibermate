@@ -46,7 +46,7 @@ final class _CaptureScopeEditorButtonState
     return CompactLabeledControl(
       label: widget.copy('environment.capture_scope.label'),
       help: widget.copy('environment.capture_scope.detail'),
-      dismissHelpLabel: widget.copy('common.dismiss'),
+      copy: widget.copy,
       child: SizedBox(
         width: double.infinity,
         height: ViberMetrics.controlHeight,
@@ -179,7 +179,7 @@ final class _CaptureScopeDialogState extends State<_CaptureScopeDialog> {
                   ContextHelpButton(
                     title: copy('label'),
                     message: copy('security'),
-                    dismissLabel: widget.copy('common.dismiss'),
+                    copy: widget.copy,
                   ),
                   IconButton(
                     tooltip: widget.copy('common.dismiss'),

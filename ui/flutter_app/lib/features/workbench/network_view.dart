@@ -61,7 +61,7 @@ final class _NetworkViewState extends State<NetworkView> {
         PageHeading(
           title: copy('network.title'),
           help: copy('network.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
         ),
         const Divider(height: 1),
         _NetworkTabs(
@@ -417,7 +417,6 @@ final class _ApprovalRow extends StatefulWidget {
 
 final class _ApprovalRowState extends State<_ApprovalRow> {
   ApprovalChoice? _pendingChoice;
-  bool _technicalExpanded = false;
 
   @override
   Widget build(BuildContext context) {
@@ -609,23 +608,16 @@ final class _ApprovalRowState extends State<_ApprovalRow> {
                 onConfirm: () => unawaited(_confirm(pending)),
               ),
             const SizedBox(height: 3),
-            TextButton.icon(
-              key: Key('approval-technical-${approval.id}'),
-              onPressed: () =>
-                  setState(() => _technicalExpanded = !_technicalExpanded),
-              icon: Icon(
-                _technicalExpanded ? Icons.expand_less : Icons.expand_more,
-                size: 14,
-              ),
-              label: Text(copy('network.approval.technical')),
-            ),
-            if (_technicalExpanded)
-              _EvidenceDetails(
+            CompactDisclosure(
+              toggleKey: Key('approval-technical-${approval.id}'),
+              label: copy('common.technical_details'),
+              child: _EvidenceDetails(
                 facts: [
                   (copy('network.approval.id'), approval.id),
                   (copy('network.approval.revision'), '${approval.revision}'),
                 ],
               ),
+            ),
           ],
         ),
       ),
@@ -1294,7 +1286,7 @@ final class _EgressPaneState extends State<_EgressPane> {
               trailing: ContextHelpButton(
                 title: copy('network.egress.title'),
                 message: copy('network.egress.detail'),
-                dismissLabel: copy('common.dismiss'),
+                copy: copy,
               ),
             ),
             _EvidenceFilterField(

@@ -76,7 +76,7 @@ final class SettingsView extends StatelessWidget {
                       ? 'settings.subtitle.server'
                       : 'settings.subtitle',
                 ),
-                dismissHelpLabel: copy('common.dismiss'),
+                copy: copy,
               ),
               if (!wide)
                 Material(
@@ -321,19 +321,19 @@ final class _SettingsPaneHeader extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.detail,
-    required this.dismissHelpLabel,
+    required this.copy,
   });
 
   final IconData icon;
   final String title;
   final String detail;
-  final String dismissHelpLabel;
+  final AppCopy copy;
 
   @override
   Widget build(BuildContext context) => ContextHelpHeading(
     title: title,
     message: detail,
-    dismissLabel: dismissHelpLabel,
+    copy: copy,
     style: Theme.of(
       context,
     ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -471,7 +471,7 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
       PageHeading(
         title: copy('nav.network_exits'),
         help: copy('network_exits.subtitle'),
-        dismissHelpLabel: copy('common.dismiss'),
+        copy: copy,
         trailing: _owner
             ? FilledButton.icon(
                 key: const Key('egress-profile-add'),
@@ -1055,7 +1055,7 @@ final class _GeneralSettingsPane extends StatelessWidget {
         icon: Icons.tune,
         title: copy('settings.preferences.title'),
         detail: copy('settings.preferences.detail'),
-        dismissHelpLabel: copy('common.dismiss'),
+        copy: copy,
       ),
       const SizedBox(height: 14),
       if (controller.preferenceWarning case final warning?) ...[
@@ -1520,7 +1520,7 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
           ? 'settings.access.detail.local'
           : 'settings.access.detail.server',
     ),
-    dismissHelpLabel: copy('common.dismiss'),
+    copy: copy,
   );
 
   Widget _showGuide() => Align(
@@ -2205,7 +2205,7 @@ final class _ServerIpAllowlistPanelState
           ContextHelpHeading(
             title: copy('server.ip_allowlist.title'),
             message: copy('server.ip_allowlist.help'),
-            dismissLabel: copy('common.dismiss'),
+            copy: copy,
           ),
           const SizedBox(height: 6),
           if (allowlist == null)
@@ -2400,7 +2400,7 @@ final class _SafetyDataSettingsPane extends StatelessWidget {
         icon: Icons.shield_outlined,
         title: copy('settings.safety.title'),
         detail: copy('settings.safety.detail'),
-        dismissHelpLabel: copy('common.dismiss'),
+        copy: copy,
       ),
       const SizedBox(height: 14),
       if (controller.accessSettingsAvailable) ...[
@@ -2454,7 +2454,7 @@ final class _ServerConnectionSettingsPanel extends StatelessWidget {
           ContextHelpHeading(
             title: copy('settings.server_connection.title'),
             message: copy('settings.server_connection.detail'),
-            dismissLabel: copy('common.dismiss'),
+            copy: copy,
           ),
           const SizedBox(height: 8),
           if (guide.serverURL case final url?)
@@ -3228,7 +3228,7 @@ final class _ServerAccessPanel extends StatelessWidget {
                             ContextHelpButton(
                               title: copy('server.access.title'),
                               message: copy('server.access.description'),
-                              dismissLabel: copy('common.dismiss'),
+                              copy: copy,
                             ),
                             const SizedBox(width: 8),
                             _AccessTransportBadge(
@@ -3400,7 +3400,7 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
           child: ContextHelpHeading(
             title: copy('settings.tab.users'),
             message: copy('server.users.description'),
-            dismissLabel: copy('common.dismiss'),
+            copy: copy,
           ),
         ),
       ],
@@ -4399,7 +4399,7 @@ final class _StorageDisclosure extends StatelessWidget {
               ContextHelpButton(
                 message: copy('settings.storage.move_hint'),
                 title: copy('settings.storage'),
-                dismissLabel: copy('common.dismiss'),
+                copy: copy,
               ),
             ],
           ),
@@ -4987,7 +4987,7 @@ final class _TerminalCommandPanel extends StatelessWidget {
                       ContextHelpHeading(
                         title: copy('terminal.title'),
                         message: copy('terminal.description'),
-                        dismissLabel: copy('common.dismiss'),
+                        copy: copy,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ],

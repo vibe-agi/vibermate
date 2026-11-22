@@ -1500,7 +1500,7 @@ final class _CaptureSessionSelector extends StatelessWidget {
       tooltip: copy('capture.session_scope'),
       title: copy('capture.session'),
       message: copy('capture.session_scope'),
-      dismissLabel: copy('common.dismiss'),
+      copy: copy,
     );
     return Container(
       key: const Key('capture-session-selector'),

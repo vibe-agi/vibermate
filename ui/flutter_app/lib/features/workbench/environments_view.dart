@@ -56,7 +56,7 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
         PageHeading(
           title: copy('environment.title'),
           help: copy('environment.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: FilledButton.icon(
             key: const Key('environment-create'),
             onPressed: controller.environmentMutating
