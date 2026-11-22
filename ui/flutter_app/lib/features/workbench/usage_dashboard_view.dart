@@ -1398,8 +1398,6 @@ final class _UsageStatusLine extends StatelessWidget {
     ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted);
     final parts = [
       _periodLabel(copy, report.period),
-      // Day buckets are still UTC days; say so once, in words.
-      if (report.period.timeZone == 'UTC') copy('usage.days_utc'),
       report.collection.enabled
           ? copy.format('usage.collection.since', {
               'time': TimeFormat(
@@ -1415,6 +1413,8 @@ final class _UsageStatusLine extends StatelessWidget {
       copy.format('usage.generated', {
         'time': TimeFormat(copy).compact(report.generatedAt),
       }),
+      // Day buckets are still UTC days; say so once, in words, last.
+      if (report.period.timeZone == 'UTC') copy('usage.days_utc'),
     ];
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
