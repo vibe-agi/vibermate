@@ -8,6 +8,7 @@ import '../../core/api/control_models.dart';
 import '../../core/api/provider_origin.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'workbench_controller.dart';
 
 /// Keeps the operational quota visible while leaving account-wide history as
@@ -324,7 +325,7 @@ final class _ProviderAccountFactsPanelState
             _caption(
               context,
               copy.format('account_facts.updated', {
-                'time': _shortTime(facts.observedAt),
+                'time': TimeFormat(copy).compact(facts.observedAt),
               }),
             ),
             const SizedBox(height: 2),
@@ -494,12 +495,12 @@ final class _ProviderAccountFactsPanelState
         const SizedBox(height: 6),
         Tooltip(
           message: copy.format('account_facts.observed', {
-            'time': _fullTime(facts.observedAt),
+            'time': TimeFormat(copy).full(facts.observedAt),
           }),
           child: _caption(
             context,
             copy.format('account_facts.updated', {
-              'time': _shortTime(facts.observedAt),
+              'time': TimeFormat(copy).compact(facts.observedAt),
             }),
           ),
         ),
@@ -574,12 +575,14 @@ final class _ProviderAccountFactsPanelState
             const SizedBox(height: 4),
             Tooltip(
               message: copy.format('account_facts.resets', {
-                'time': _fullTime(window.resetAt),
+                'time': TimeFormat(copy).full(window.resetAt),
               }),
               child: _caption(
                 context,
                 copy.format('account_facts.reset_short', {
-                  'time': _shortTime(window.resetAt),
+                  'time': TimeFormat(
+                    copy,
+                  ).soon(window.resetAt, weekdays: false),
                 }),
               ),
             ),
@@ -879,6 +882,7 @@ final class _ProviderAccountResetCreditsButtonState
         builder: (dialogContext, _, _) => StatefulBuilder(
           builder: (dialogContext, change) {
             final now = _now;
+            final times = TimeFormat(copy, clock: () => now);
             final usable = details
                 .where((item) => item.availableAt(now))
                 .toList();
@@ -904,7 +908,7 @@ final class _ProviderAccountResetCreditsButtonState
                       selected!.expiresAt!.isAfter(firstExpiry))) {
                 warnings.add(
                   copy.format('account_facts.reset.not_earliest', {
-                    'time': _fullTime(firstExpiry),
+                    'time': times.dateTime(firstExpiry),
                   }),
                 );
               }
@@ -923,7 +927,7 @@ final class _ProviderAccountResetCreditsButtonState
                 warnings.add(
                   copy.format('account_facts.reset.natural_soon', {
                     'window': _quotaDuration(soon.first.windowSeconds, copy),
-                    'time': _fullTime(soon.first.resetAt),
+                    'time': times.dateTime(soon.first.resetAt),
                   }),
                 );
               }
@@ -997,7 +1001,11 @@ final class _ProviderAccountResetCreditsButtonState
                                       ? copy('account_facts.reset.no_expiry')
                                       : copy.format(
                                           'account_facts.reset.expires',
-                                          {'time': _fullTime(item.expiresAt!)},
+                                          {
+                                            'time': times.dateTime(
+                                              item.expiresAt!,
+                                            ),
+                                          },
                                         ),
                                   style: TextStyle(
                                     color: resetCreditExpiresSoon(item, now)
@@ -1007,7 +1015,7 @@ final class _ProviderAccountResetCreditsButtonState
                                 ),
                                 Text(
                                   copy.format('account_facts.reset.granted', {
-                                    'time': _fullTime(item.grantedAt),
+                                    'time': times.dateTime(item.grantedAt),
                                   }),
                                 ),
                                 Text(
@@ -1121,8 +1129,6 @@ final class _ProviderAccountResetCreditsButtonState
     if (mounted && generation == _generation) setState(() => _busy = false);
   }
 }
-
-String _fullTime(DateTime time) => time.toLocal().toString().split('.').first;
 
 Color accountQuotaUsageColor(ViberColors colors, int percent) => percent >= 90
     ? colors.danger
@@ -1281,8 +1287,8 @@ final class _ProviderAccountQuotaMiniState
             padding: const EdgeInsets.only(top: 4),
             child: Tooltip(
               message:
-                  '${copy.format('account_facts.resets', {'time': _fullTime(window.resetAt)})}\n'
-                  '${copy.format('account_facts.observed', {'time': _fullTime(facts!.observedAt)})}',
+                  '${copy.format('account_facts.resets', {'time': TimeFormat(copy).full(window.resetAt)})}\n'
+                  '${copy.format('account_facts.observed', {'time': TimeFormat(copy).full(facts!.observedAt)})}',
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1341,14 +1347,6 @@ String _compactQuotaPeriod(int seconds) {
     if (seconds > 0 && seconds % size == 0) return '${seconds ~/ size}$unit';
   }
   return seconds > 0 ? '${seconds}s' : '—';
-}
-
-String _shortTime(DateTime time) {
-  final local = time.toLocal();
-  final year = local.year == DateTime.now().year ? '' : '${local.year}/';
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '$year${two(local.month)}/${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}';
 }
 
 String _groupedNumber(int value) => value.toString().replaceAllMapped(

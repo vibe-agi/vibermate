@@ -8,6 +8,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'control_failure_notice.dart';
 import 'conversation_timeline.dart';
 import 'workbench_controller.dart';
@@ -473,7 +474,7 @@ final class _EvidenceSearchRow extends StatelessWidget {
                   ),
                   const SizedBox(width: ViberSpacing.sm),
                   Text(
-                    _searchTimestamp(activity.occurredAt),
+                    TimeFormat(copy).relative(activity.occurredAt),
                     style: monoStyle.copyWith(
                       color: context.viberColors.textMuted,
                     ),
@@ -520,10 +521,4 @@ final class _EvidenceSearchRow extends StatelessWidget {
       ),
     );
   }
-}
-
-String _searchTimestamp(DateTime value) {
-  final local = value.toLocal();
-  String two(int number) => number.toString().padLeft(2, '0');
-  return '${local.year}-${two(local.month)}-${two(local.day)} ${two(local.hour)}:${two(local.minute)}';
 }

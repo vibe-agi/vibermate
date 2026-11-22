@@ -8,6 +8,7 @@ import '../../core/api/provider_origin.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'provider_account_editor.dart';
 import 'provider_account_note_editor.dart';
 import 'provider_account_token_details.dart';
@@ -1178,11 +1179,11 @@ final class _QuotaGauge extends StatelessWidget {
           const SizedBox(height: 3),
           Tooltip(
             message: copy.format('account_facts.resets', {
-              'time': window.resetAt.toLocal().toString().split('.').first,
+              'time': TimeFormat(copy).full(window.resetAt),
             }),
             child: Text(
               copy.format('account_facts.reset_short', {
-                'time': _quotaTime(window.resetAt),
+                'time': TimeFormat(copy).soon(window.resetAt, weekdays: false),
               }),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1207,14 +1208,6 @@ String _quotaDuration(AppCopy copy, int seconds) {
     }
   }
   return copy.format('account_facts.seconds', {'count': seconds});
-}
-
-String _quotaTime(DateTime time) {
-  final local = time.toLocal();
-  final year = local.year == DateTime.now().year ? '' : '${local.year}/';
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '$year${two(local.month)}/${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}';
 }
 
 int _compareNullableIntDescending(int? left, int? right) {

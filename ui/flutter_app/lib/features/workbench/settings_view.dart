@@ -10,6 +10,7 @@ import '../../core/bootstrap/transparent_capture.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import '../../core/api/product_update_api.dart';
 import 'acp_setup.dart';
 import 'runtime_root_ca_panel.dart';
@@ -2319,7 +2320,9 @@ final class _ServerIpAllowlistPanelState
                     ? copy.format('server.ip_allowlist.refused', {
                         'count': allowlist.refusedCount,
                         'address': allowlist.lastRefusedAddress!,
-                        'time': _storageTimestamp(allowlist.lastRefusedAt!),
+                        'time': TimeFormat(
+                          copy,
+                        ).dateTime(allowlist.lastRefusedAt!),
                       })
                     : copy.format('server.ip_allowlist.refused_count', {
                         'count': allowlist.refusedCount,
@@ -2958,8 +2961,8 @@ final class _RootCAStatusBody extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   copy.format('settings.root_ca.validity', {
-                    'from': _rootCADate(status.notBefore),
-                    'to': _rootCADate(status.notAfter),
+                    'from': TimeFormat(copy).date(status.notBefore),
+                    'to': TimeFormat(copy).date(status.notAfter),
                   }),
                   style: muted,
                 ),
@@ -3022,13 +3025,6 @@ final class _RootCAStatusBody extends StatelessWidget {
         ],
       ],
     );
-  }
-
-  String _rootCADate(DateTime value) {
-    final local = value.toLocal();
-    return '${local.year.toString().padLeft(4, '0')}-'
-        '${local.month.toString().padLeft(2, '0')}-'
-        '${local.day.toString().padLeft(2, '0')}';
   }
 }
 
@@ -4749,7 +4745,7 @@ final class _StorageCapacity extends StatelessWidget {
         const SizedBox(height: 7),
         Text(
           copy.format('settings.storage.capacity_sample', {
-            'time': _storageTimestamp(current.collectedAt),
+            'time': TimeFormat(copy).dateTime(current.collectedAt),
             'available': current.filesystemAvailableBytes == null
                 ? copy('settings.storage.unknown')
                 : _storageBytes(current.filesystemAvailableBytes!),
@@ -4883,13 +4879,6 @@ String _storageBytes(int value) {
     return '${(value / (1024 * 1024)).toStringAsFixed(1)} MiB';
   }
   return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
-}
-
-String _storageTimestamp(DateTime value) {
-  final local = value.toLocal();
-  String two(int number) => number.toString().padLeft(2, '0');
-  return '${local.year}-${two(local.month)}-${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
 }
 
 final class _SettingsLabel extends StatelessWidget {

@@ -15,6 +15,7 @@ import '../../core/design/agent_identity.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'workbench_controller.dart';
 import 'raw_header_reveal.dart';
 import 'raw_evidence_diff_dialog.dart';
@@ -4423,10 +4424,9 @@ final class _Evidence extends StatelessWidget {
   }
 }
 
-String _clockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
-}
+/// A request row's time, with seconds as in the ledger.
+String _clockTime(DateTime timestamp) =>
+    TimeFormat.clock(timestamp, seconds: true);
 
 String? _turnEvidenceSummary(ExchangeDetail? detail, AppCopy copy) {
   if (detail == null) return null;

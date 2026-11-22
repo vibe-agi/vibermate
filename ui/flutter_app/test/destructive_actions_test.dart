@@ -357,7 +357,7 @@ void main() {
       find.descendant(
         of: dialog,
         matching: find.textContaining(
-          RegExp(r'^Codex · agent-lab-4 · \d+\+? requests'),
+          RegExp(r'^Codex · agent-lab-4 · \d+\+? requests · ended '),
         ),
       ),
       findsOneWidget,

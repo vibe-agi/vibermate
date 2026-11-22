@@ -15,6 +15,7 @@ import 'package:vibermate_app/core/api/control_api.dart';
 import 'package:vibermate_app/core/api/control_models.dart';
 import 'package:vibermate_app/core/design/viber_theme.dart';
 import 'package:vibermate_app/core/i18n/app_copy.dart';
+import 'package:vibermate_app/core/i18n/time_format.dart';
 import 'package:vibermate_app/features/workbench/provider_account_facts.dart';
 import 'package:vibermate_app/features/workbench/provider_accounts_view.dart';
 import 'package:vibermate_app/features/workbench/workbench_controller.dart';
@@ -141,7 +142,12 @@ void main() {
           countdown('day-boundary', 'Expires in 1 day', '还有 1 天到期');
           countdown('expired', 'Expiration reached', '已到期');
           expect(
-            find.textContaining('2032-01-03'),
+            find.textContaining(
+              TimeFormat(
+                copy,
+                clock: () => now,
+              ).dateTime(now.add(const Duration(days: 2, hours: 3))),
+            ),
             findsOneWidget,
             reason: 'The absolute expiry stays visible alongside the countdown',
           );

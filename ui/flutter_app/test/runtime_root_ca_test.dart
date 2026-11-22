@@ -14,6 +14,7 @@ import 'package:vibermate_app/core/bootstrap/public_certificate_exporter_io.dart
     as native;
 import 'package:vibermate_app/core/design/viber_theme.dart';
 import 'package:vibermate_app/core/i18n/app_copy.dart';
+import 'package:vibermate_app/core/i18n/time_format.dart';
 import 'package:vibermate_app/features/workbench/runtime_root_ca_panel.dart';
 import 'package:vibermate_app/features/workbench/workbench_controller.dart';
 import 'package:vibermate_app/preview/preview_terminal_command.dart';
@@ -167,7 +168,11 @@ void main() {
           );
           await _expandManual(tester);
           expect(find.text(api.certificate.fingerprint), findsOneWidget);
-          expect(find.textContaining('2036-01-01'), findsOneWidget);
+          expect(
+            find.textContaining(TimeFormat(copy).soon(DateTime.utc(2036))),
+            findsOneWidget,
+          );
+          expect(find.textContaining('UTC'), findsNothing);
           expect(find.byType(TextField), findsNothing);
           expect(find.byType(OutlinedButton), findsOneWidget);
           for (final key in [

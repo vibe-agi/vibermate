@@ -9,6 +9,7 @@ import '../../core/api/control_api.dart' show ControlProblem;
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'workbench_controller.dart';
 
 enum _ActivityMetric { agentApiCalls, tokens }
@@ -608,8 +609,8 @@ final class _UsageDailyBars extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(report.period.from),
-                Text(dates.last.toIso8601String().substring(0, 10)),
+                Text(_civilDay(copy, _parseCivilDate(report.period.from))),
+                Text(_civilDay(copy, dates.last)),
               ],
             ),
         ],
@@ -1241,10 +1242,9 @@ final class _UsageGroupTableState extends State<UsageGroupTable> {
                       : _updatesPending
                       ? copy('usage.page.updated')
                       : copy.format('usage.page.as_of', {
-                          'time': _timestamp(
-                            (_page ?? widget.report).generatedAt,
-                            seconds: true,
-                          ),
+                          'time': TimeFormat(
+                            copy,
+                          ).compact((_page ?? widget.report).generatedAt),
                         }),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1397,10 +1397,14 @@ final class _UsageStatusLine extends StatelessWidget {
       context,
     ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted);
     final parts = [
-      _periodLabel(report.period),
+      _periodLabel(copy, report.period),
+      // Day buckets are still UTC days; say so once, in words.
+      if (report.period.timeZone == 'UTC') copy('usage.days_utc'),
       report.collection.enabled
           ? copy.format('usage.collection.since', {
-              'time': _timestamp(report.collection.collectingSince!),
+              'time': TimeFormat(
+                copy,
+              ).dateTime(report.collection.collectingSince!),
               'days': report.collection.retentionDays.toString(),
             })
           : copy(
@@ -1409,7 +1413,7 @@ final class _UsageStatusLine extends StatelessWidget {
                   : 'usage.collection.disabled',
             ),
       copy.format('usage.generated', {
-        'time': _timestamp(report.generatedAt, seconds: true),
+        'time': TimeFormat(copy).compact(report.generatedAt),
       }),
     ];
     return Wrap(
@@ -1605,7 +1609,7 @@ final class UsagePricingNote extends StatelessWidget {
     final state = pricing.state;
     final label = state == 'unavailable'
         ? copy('usage.cost.unavailable')
-        : '${copy.format('usage.cost.updated', {'time': _timestamp(pricing.updatedAt!)})}'
+        : '${copy.format('usage.cost.updated', {'time': TimeFormat(copy).dateTime(pricing.updatedAt!)})}'
               '${state == 'stale' ? ' · ${copy('usage.cost.stale')}' : ''}';
     return Padding(
       padding: const EdgeInsets.only(top: 6),
@@ -2247,10 +2251,16 @@ final class _SectionHeading extends StatelessWidget {
   );
 }
 
-String _periodLabel(RuntimeUsagePeriod period) {
+String _periodLabel(AppCopy copy, RuntimeUsagePeriod period) {
   final until = _parseCivilDate(period.until).subtract(const Duration(days: 1));
-  return '${period.from} – ${_civilDate(until)} · ${period.timeZone}';
+  return '${_civilDay(copy, _parseCivilDate(period.from))} – '
+      '${_civilDay(copy, until)}';
 }
+
+/// A report day by its calendar date. Day buckets are dates, not instants,
+/// so they are not moved into local time.
+String _civilDay(AppCopy copy, DateTime day) =>
+    TimeFormat(copy).date(DateTime(day.year, day.month, day.day));
 
 List<DateTime> _periodDates(RuntimeUsagePeriod period) {
   final from = _parseCivilDate(period.from);
@@ -2366,13 +2376,6 @@ String _integer(int value) {
   if (value >= 1000000) return '${(value / 1000000).toStringAsFixed(1)}M';
   if (value >= 1000) return '${(value / 1000).toStringAsFixed(1)}K';
   return '$value';
-}
-
-String _timestamp(DateTime value, {bool seconds = false}) {
-  final local = value.toLocal();
-  String two(int number) => number.toString().padLeft(2, '0');
-  return '${local.year}-${two(local.month)}-${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}${seconds ? ':${two(local.second)}' : ''}';
 }
 
 /// One requested breakdown view: grouping, drill-down path and page cursors.

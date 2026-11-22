@@ -1055,8 +1055,16 @@ final class PreviewControlApi
           : 'closed',
       bytesUp: 640 + index * 71,
       bytesDown: 2048 + index * 139,
-      startedAt: _now.subtract(Duration(minutes: index * 3 + 1)),
-      endedAt: index < 3 ? null : _now.subtract(Duration(minutes: index * 3)),
+      // The last three are from the evening before, so the log shows how
+      // an earlier day's row reads.
+      startedAt: index < 15
+          ? _now.subtract(Duration(minutes: index * 3 + 1))
+          : _now.subtract(Duration(hours: 20, minutes: (index - 15) * 7 + 1)),
+      endedAt: index < 3
+          ? null
+          : index < 15
+          ? _now.subtract(Duration(minutes: index * 3))
+          : _now.subtract(Duration(hours: 20, minutes: (index - 15) * 7)),
       outcome: index < 3 ? null : 'completed',
       errorClass: null,
     ),

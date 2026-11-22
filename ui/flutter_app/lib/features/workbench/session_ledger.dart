@@ -6,6 +6,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'conversation_timeline.dart';
 import 'raw_evidence_diff_dialog.dart';
 import 'workbench_controller.dart';
@@ -750,11 +751,10 @@ String ledgerReasonText(AppCopy copy, String reasonCode) {
       : title;
 }
 
-String ledgerClockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
-}
+/// The ledger is the one place that shows seconds: requests a few seconds
+/// apart have to stay apart.
+String ledgerClockTime(DateTime timestamp) =>
+    TimeFormat.clock(timestamp, seconds: true);
 
 final class _LedgerFooter extends StatelessWidget {
   const _LedgerFooter({

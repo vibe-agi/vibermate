@@ -4,6 +4,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'workbench_controller.dart';
 
 final class RuntimeRootCAPanel extends StatefulWidget {
@@ -135,9 +136,12 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
                   style: textStyle,
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  '${copy('settings.runtime_ca.expires')}: ${certificate.notAfter.toUtc().toIso8601String()}',
-                  style: textStyle,
+                Tooltip(
+                  message: TimeFormat.exact(certificate.notAfter),
+                  child: Text(
+                    '${copy('settings.runtime_ca.expires')}: ${TimeFormat(copy).soon(certificate.notAfter)}',
+                    style: textStyle,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(copy('settings.runtime_ca.guide'), style: textStyle),

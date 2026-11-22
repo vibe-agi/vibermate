@@ -9,6 +9,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'account_selector_editor.dart';
 import 'built_in_script_templates.g.dart';
 import 'message_transform_editor.dart';
@@ -797,7 +798,7 @@ final class _CapturedExchangePickerDialogState
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          '${activity.sourceName} · ${activity.occurredAt.toLocal().toIso8601String()}',
+          '${activity.sourceName} · ${TimeFormat(widget.copy).relative(activity.occurredAt)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -1412,7 +1413,7 @@ final class _LibraryDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${value.publishedAt.toLocal()}',
+                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -1883,7 +1884,7 @@ final class _AccountSelectorDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${value.publishedAt.toLocal()}',
+                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -2896,7 +2897,7 @@ final class _ScriptActivityPanel extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final title = window.truncated
         ? copy.format('code_library.activity.title_since', {
-            'date': _shortDate(window.coveredFrom),
+            'date': TimeFormat(copy).date(window.coveredFrom),
           })
         : copy.format('code_library.activity.title', {
             'days': window.generatedAt.difference(window.since).inDays,
@@ -2982,10 +2983,4 @@ final class _ScriptActivityPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-String _shortDate(DateTime value) {
-  final local = value.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${local.year}-${two(local.month)}-${two(local.day)}';
 }

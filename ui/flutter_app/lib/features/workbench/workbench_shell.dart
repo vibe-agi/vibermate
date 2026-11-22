@@ -8,6 +8,7 @@ import '../../core/design/viber_theme.dart';
 import '../../core/design/vibermate_mark.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import '../account/web_account_controls.dart';
 import 'captures_view.dart';
 import 'code_library_view.dart';
@@ -118,7 +119,7 @@ final class WorkbenchShell extends StatelessWidget {
                 'status.failure.operation.${failure.operation}',
               ),
               'reason': copy('status.failure.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         if (controller.runtimeStatus?.recording case final recording?)
@@ -144,7 +145,7 @@ final class WorkbenchShell extends StatelessWidget {
             message: copy.format('status.maintenance.failure', {
               'phase': copy('status.maintenance.phase.${failure.phase}'),
               'reason': copy('status.maintenance.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         if (controller.runtimeStatus?.recordingFailure case final failure?)
@@ -155,7 +156,7 @@ final class WorkbenchShell extends StatelessWidget {
                 'status.failure.operation.${failure.operation}',
               ),
               'reason': copy('status.failure.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         Expanded(child: _content(copy)),

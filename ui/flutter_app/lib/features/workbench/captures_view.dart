@@ -11,6 +11,7 @@ import '../../core/design/agent_identity.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'capture_conversation_tree.dart';
 import 'capture_overview.dart';
 import 'acp_view.dart';
@@ -1979,13 +1980,13 @@ String _captureConversationTitle(
     'agent' when actorId != null && actorId.isNotEmpty =>
       '${identity?.client ?? 'agent'} · ${_compactNativeIdentity(actorId)}',
     'isolated_subagent' => copy.format('capture.conversation_subagent', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
     }),
     'pending_exchange' => copy.format('capture.conversation_pending', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
     }),
     'isolated_exchange' => copy.format('capture.conversation_exchange', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
     }),
     _ when displayName != null && displayName.isNotEmpty => displayName,
     _ => copy.format('capture.conversation_numbered', {'number': index + 1}),
@@ -2040,12 +2041,6 @@ IconData _captureConversationIcon(ConversationSummary conversation) =>
       'pending_exchange' => Icons.pending_outlined,
       _ => Icons.swap_horiz,
     };
-
-String _clockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
-}
 
 final class _CaptureContext extends StatelessWidget {
   const _CaptureContext({
@@ -3828,7 +3823,8 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
 }
 
 /// Names the one session the dialog deletes, so it can't be mistaken for
-/// another 'Codex': its agent, where it ran and how many requests it holds.
+/// another 'Codex': its agent, where it ran, how many requests it holds and
+/// when it ended.
 String _deletionSubject(
   WorkbenchController controller,
   CaptureRecord capture,
@@ -3846,6 +3842,10 @@ String _deletionSubject(
     if (page != null && requests > 0)
       copy.format('deletion.capture.requests', {
         'count': '$requests${page.nextCursor != null ? '+' : ''}',
+      }),
+    if (!capture.running)
+      copy.format('deletion.capture.ended', {
+        'time': TimeFormat(copy).ago(capture.activityAt),
       }),
   ].join(' · ');
 }

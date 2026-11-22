@@ -7,6 +7,7 @@ import '../../core/api/native_tool_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'control_failure_notice.dart';
 import 'workbench_controller.dart';
 import 'native_tool_approval_row.dart';
@@ -497,7 +498,7 @@ final class _ApprovalRowState extends State<_ApprovalRow> {
                 _InlineEvidence(
                   icon: Icons.schedule,
                   text: copy.format('network.approval.expires', {
-                    'time': _clock(approval.expiresAt),
+                    'time': TimeFormat(copy).compact(approval.expiresAt),
                   }),
                 ),
                 if (approval.environmentId != null &&
@@ -965,7 +966,7 @@ final class _ConnectionHeader extends StatelessWidget {
             child: Text(copy('network.connections.phase'), style: style),
           ),
           SizedBox(
-            width: 58,
+            width: _startedWidth,
             child: Text(copy('network.connections.started'), style: style),
           ),
           const SizedBox(width: 20),
@@ -1034,6 +1035,10 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
           _EvidenceDetails(
             key: Key('connection-evidence-table-${record.connectionId}'),
             facts: [
+              (
+                copy('network.connections.started'),
+                TimeFormat(copy).full(record.startedAt),
+              ),
               (copy('network.fact.connection_id'), record.connectionId),
               (copy('network.fact.sequence'), '${record.sequence}'),
               (
@@ -1148,8 +1153,13 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
             ),
             SizedBox(width: 84, child: Text(phase)),
             SizedBox(
-              width: 58,
-              child: Text(_clock(record.startedAt), style: monoStyle),
+              width: _startedWidth,
+              child: Text(
+                TimeFormat(widget.copy).compact(record.startedAt),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: monoStyle,
+              ),
             ),
             SizedBox(
               width: 20,
@@ -1209,7 +1219,7 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
                   style: monoStyle.copyWith(color: context.viberColors.text),
                 ),
                 Text(
-                  '$environment  ·  $phase  ·  ${_clock(record.startedAt)}',
+                  '$environment  ·  $phase  ·  ${TimeFormat(widget.copy).compact(record.startedAt)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall,
@@ -1390,7 +1400,7 @@ final class _EgressHeader extends StatelessWidget {
             child: Text(copy('network.egress.outcome'), style: style),
           ),
           SizedBox(
-            width: 58,
+            width: _startedWidth,
             child: Text(copy('network.egress.started'), style: style),
           ),
           const SizedBox(width: 20),
@@ -1459,6 +1469,10 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
           _EvidenceDetails(
             key: Key('egress-evidence-table-${record.id}'),
             facts: [
+              (
+                copy('network.egress.started'),
+                TimeFormat(copy).full(record.startedAt),
+              ),
               (copy('network.fact.attempt_id'), record.id),
               (copy('network.fact.sequence'), '${record.sequence}'),
               (copy('network.fact.connection_id'), record.connectionId ?? ''),
@@ -1561,8 +1575,13 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
               ),
             ),
             SizedBox(
-              width: 58,
-              child: Text(_clock(record.startedAt), style: monoStyle),
+              width: _startedWidth,
+              child: Text(
+                TimeFormat(widget.copy).compact(record.startedAt),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: monoStyle,
+              ),
             ),
             SizedBox(
               width: 20,
@@ -1621,7 +1640,7 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
                   style: monoStyle.copyWith(color: context.viberColors.text),
                 ),
                 Text(
-                  '$caller  ·  $authority  ·  ${_clock(record.startedAt)}',
+                  '$caller  ·  $authority  ·  ${TimeFormat(widget.copy).compact(record.startedAt)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall,
@@ -2769,10 +2788,9 @@ String _egressSearchText(EgressAttemptRecord record, AppCopy copy) => <String?>[
     _localizedWire(copy, 'network.value.outcome', record.outcome!),
 ].whereType<String>().join(' ').toLowerCase();
 
-String _clock(DateTime value) {
-  final local = value.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
-}
+/// Wide enough for an earlier day's 'Aug 10, 17:41' as well as today's
+/// '17:41', in either language.
+const double _startedWidth = 92;
 
 String _bytes(int value) {
   if (value < 1024) return '$value B';
@@ -2857,12 +2875,8 @@ final class _DecidedApprovalRow extends StatelessWidget {
       'denied' => colors.danger,
       _ => colors.textMuted,
     };
-    final resolved = approval.resolvedAt?.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    final when = resolved == null
-        ? ''
-        : '${resolved.year}-${two(resolved.month)}-${two(resolved.day)} '
-              '${two(resolved.hour)}:${two(resolved.minute)}';
+    final resolved = approval.resolvedAt;
+    final when = resolved == null ? '' : TimeFormat(copy).relative(resolved);
     final by = copy('approval.decided.by.${approvalDeciderOf(approval).name}');
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

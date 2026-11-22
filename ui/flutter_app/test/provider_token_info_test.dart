@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vibermate_app/core/api/control_models.dart';
 import 'package:vibermate_app/core/design/viber_theme.dart';
 import 'package:vibermate_app/core/i18n/app_copy.dart';
+import 'package:vibermate_app/core/i18n/time_format.dart';
 import 'package:vibermate_app/core/preferences/workbench_preferences.dart';
 import 'package:vibermate_app/features/workbench/provider_account_editor.dart';
 import 'package:vibermate_app/features/workbench/provider_account_token_details.dart';
@@ -177,7 +178,12 @@ void main() {
               findsOneWidget,
             );
             expect(find.text('workspace-42'), findsOneWidget);
-            expect(find.textContaining('UTC'), findsWidgets);
+            // Local time, as every screen prints it.
+            expect(find.textContaining('UTC'), findsNothing);
+            expect(
+              find.text(TimeFormat(copy).full(DateTime.utc(2020, 1, 1, 10))),
+              findsWidgets,
+            );
             expect(tester.takeException(), isNull);
           },
         );
