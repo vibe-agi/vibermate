@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../i18n/app_copy.dart';
 import 'viber_theme.dart';
 
 /// A restrained desktop loading mark for bounded workbench regions.
@@ -1784,4 +1785,43 @@ final class _CompactDisclosureState extends State<CompactDisclosure> {
       ],
     );
   }
+}
+
+/// Asks before an editor throws away work that hasn't been saved: 'Discard
+/// changes to {name}?', or [title] where an editor words it its own way.
+/// 'Keep editing' is the default and has focus, and Escape or a click outside
+/// keeps editing too, so only an explicit Discard returns true. Call it only
+/// when something has changed.
+///
+/// Drafts inside a page don't use it: they live in the controller and
+/// survive leaving the page instead.
+Future<bool> confirmDiscardChanges(
+  BuildContext context, {
+  required AppCopy copy,
+  required String name,
+  String? title,
+}) async {
+  final discard = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('discard-changes-dialog'),
+      title: Text(title ?? copy.format('discard.title', {'name': name})),
+      content: Text(copy('discard.body')),
+      actions: [
+        TextButton(
+          key: const Key('discard-changes-keep'),
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(copy('discard.keep')),
+        ),
+        FilledButton(
+          key: const Key('discard-changes-discard'),
+          style: dangerFilledButtonStyle(context),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(copy('discard.confirm')),
+        ),
+      ],
+    ),
+  );
+  return discard ?? false;
 }

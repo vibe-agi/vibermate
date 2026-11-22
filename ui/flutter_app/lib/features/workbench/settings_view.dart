@@ -2061,9 +2061,17 @@ final class _ServerIpAllowlistPanelState
   String? _problem;
   bool _saved = false;
 
+  /// Set while the panel itself replaces the text, which is not an edit.
+  bool _showing = false;
+
   @override
   void initState() {
     super.initState();
+    // An edit begun before leaving the page comes back as it was.
+    if (widget.controller.serverIpAllowlistDraft case final draft?) {
+      _text.text = draft.text;
+      _shownRevision = draft.revision;
+    }
     _text.addListener(_edited);
   }
 
@@ -2084,6 +2092,12 @@ final class _ServerIpAllowlistPanelState
     } else {
       setState(() {});
     }
+    final allowlist = widget.controller.serverIpAllowlist;
+    if (_showing || allowlist == null) return;
+    widget.controller.editServerIpAllowlistDraft(
+      _dirty(allowlist) ? _text.text : null,
+      revision: _shownRevision ?? allowlist.revision,
+    );
   }
 
   /// Non-empty lines with the 1-based line each came from.
@@ -2100,7 +2114,9 @@ final class _ServerIpAllowlistPanelState
 
   void _show(ServerIpAllowlist allowlist) {
     _shownRevision = allowlist.revision;
+    _showing = true;
     _text.text = allowlist.ranges.join('\n');
+    _showing = false;
   }
 
   void _addMine(String address) {
@@ -2112,7 +2128,7 @@ final class _ServerIpAllowlistPanelState
     final entries = _entries;
     final error = await widget.controller.saveServerIpAllowlist([
       for (final entry in entries) entry.$2,
-    ]);
+    ], baseRevision: _shownRevision);
     if (!mounted) return;
     final latest = widget.controller.serverIpAllowlist;
     setState(() {
@@ -2307,7 +2323,13 @@ final class _ServerIpAllowlistPanelState
                     key: const Key('server-ip-allowlist-revert'),
                     onPressed: saving
                         ? null
-                        : () => setState(() => _show(allowlist)),
+                        : () {
+                            setState(() => _show(allowlist));
+                            widget.controller.editServerIpAllowlistDraft(
+                              null,
+                              revision: allowlist.revision,
+                            );
+                          },
                     child: Text(copy('server.ip_allowlist.revert')),
                   ),
               ],
