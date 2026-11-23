@@ -375,12 +375,36 @@ const (
 	ModelModeMap         ModelMode = "map"
 )
 
-// ModelMapping is an exact, route-scoped request-model rewrite. Both values
-// are opaque provider identifiers; ViberMate never infers a vendor from their
-// spelling.
+// ModelMatch says how a ModelMapping's RequestedModel is compared with the
+// client's requested model. The zero value is an exact match, so mappings
+// written before patterns existed keep their canonical JSON and digest.
+type ModelMatch string
+
+const (
+	ModelMatchExact ModelMatch = ""
+	// ModelMatchGlob makes RequestedModel a pattern in which "*" matches any
+	// run of characters, the empty run included; nothing else is special.
+	ModelMatchGlob ModelMatch = "glob"
+)
+
+// Glob mapping bounds. Each pattern has one to MaxModelGlobWildcards "*" and
+// at least MinModelGlobLiteralBytes other bytes, and a Route holds at most
+// MaxRouteModelGlobs patterns, so resolving a request model stays a small,
+// bounded scan.
+const (
+	MaxRouteModelGlobs       = 32
+	MaxModelGlobWildcards    = 4
+	MinModelGlobLiteralBytes = 3
+)
+
+// ModelMapping is a route-scoped request-model rewrite. Both values are
+// opaque provider identifiers; ViberMate never infers a vendor from their
+// spelling. A glob mapping matches only the pattern the user configured; a
+// preset may write such patterns, but the runtime never invents one.
 type ModelMapping struct {
-	RequestedModel string `json:"requestedModel"`
-	UpstreamModel  string `json:"upstreamModel"`
+	RequestedModel string     `json:"requestedModel"`
+	UpstreamModel  string     `json:"upstreamModel"`
+	Match          ModelMatch `json:"match,omitempty"`
 }
 
 type ModelPolicy struct {
@@ -389,16 +413,76 @@ type ModelPolicy struct {
 	Mappings []ModelMapping `json:"mappings"`
 }
 
-// ResolveMapping returns the exact upstream model configured for requested.
-// The identifier is deliberately opaque: matching is byte-for-byte and an
-// absent mapping means the client model must be preserved.
+// ResolveMapping returns the upstream model configured for requested. An exact
+// mapping wins; otherwise, among the glob mappings that match, the one with
+// the most literal bytes wins and a tie goes to the lexically smallest
+// pattern. The result therefore does not depend on the order of Mappings.
+// Matching is byte-for-byte and case-sensitive, and no match means the client
+// model must be preserved.
 func (policy ModelPolicy) ResolveMapping(requested string) (string, bool) {
-	for _, mapping := range policy.Mappings {
-		if mapping.RequestedModel == requested {
-			return mapping.UpstreamModel, true
+	best := -1
+	for index, mapping := range policy.Mappings {
+		switch mapping.Match {
+		case ModelMatchExact:
+			if mapping.RequestedModel == requested {
+				return mapping.UpstreamModel, true
+			}
+		case ModelMatchGlob:
+			if !matchModelGlob(mapping.RequestedModel, requested) {
+				continue
+			}
+			if best < 0 || moreSpecificModelGlob(mapping.RequestedModel, policy.Mappings[best].RequestedModel) {
+				best = index
+			}
 		}
 	}
-	return "", false
+	if best < 0 {
+		return "", false
+	}
+	return policy.Mappings[best].UpstreamModel, true
+}
+
+// moreSpecificModelGlob reports whether pattern takes precedence over other:
+// more literal bytes first, then the lexically smaller pattern.
+func moreSpecificModelGlob(pattern, other string) bool {
+	patternLiterals, otherLiterals := modelGlobLiteralBytes(pattern), modelGlobLiteralBytes(other)
+	if patternLiterals != otherLiterals {
+		return patternLiterals > otherLiterals
+	}
+	return pattern < other
+}
+
+func modelGlobLiteralBytes(pattern string) int {
+	return len(pattern) - strings.Count(pattern, "*")
+}
+
+// matchModelGlob reports whether value matches pattern, in which "*" matches
+// any run of bytes. It backtracks only to the most recent "*", so it runs in
+// O(len(pattern) * len(value)) without allocating. Byte matching equals
+// character matching here: both strings are valid UTF-8, so a literal can only
+// match at a character boundary.
+func matchModelGlob(pattern, value string) bool {
+	patternIndex, valueIndex := 0, 0
+	star, resume := -1, 0
+	for valueIndex < len(value) {
+		switch {
+		case patternIndex < len(pattern) && pattern[patternIndex] == '*':
+			star, resume = patternIndex, valueIndex
+			patternIndex++
+		case patternIndex < len(pattern) && pattern[patternIndex] == value[valueIndex]:
+			patternIndex++
+			valueIndex++
+		case star >= 0:
+			resume++
+			patternIndex, valueIndex = star+1, resume
+		default:
+			return false
+		}
+	}
+	for patternIndex < len(pattern) && pattern[patternIndex] == '*' {
+		patternIndex++
+	}
+	return patternIndex == len(pattern)
 }
 
 // AccountDescriptor is non-secret catalog evidence used only to reject route

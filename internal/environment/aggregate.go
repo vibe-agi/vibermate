@@ -519,11 +519,18 @@ func validateRoute(route *UpstreamRoute) error {
 	default:
 		return fmt.Errorf("%w: route %q account selection mode is invalid", ErrInvalidEnvironment, route.ID)
 	}
+	// Match is the last tiebreak, so a policy without globs keeps the order,
+	// canonical JSON and digest it had before patterns existed. Resolution
+	// does not depend on this order (ModelPolicy.ResolveMapping).
 	sort.Slice(route.ModelPolicy.Mappings, func(left, right int) bool {
-		if route.ModelPolicy.Mappings[left].RequestedModel != route.ModelPolicy.Mappings[right].RequestedModel {
-			return route.ModelPolicy.Mappings[left].RequestedModel < route.ModelPolicy.Mappings[right].RequestedModel
+		leftMapping, rightMapping := route.ModelPolicy.Mappings[left], route.ModelPolicy.Mappings[right]
+		if leftMapping.RequestedModel != rightMapping.RequestedModel {
+			return leftMapping.RequestedModel < rightMapping.RequestedModel
 		}
-		return route.ModelPolicy.Mappings[left].UpstreamModel < route.ModelPolicy.Mappings[right].UpstreamModel
+		if leftMapping.UpstreamModel != rightMapping.UpstreamModel {
+			return leftMapping.UpstreamModel < rightMapping.UpstreamModel
+		}
+		return leftMapping.Match < rightMapping.Match
 	})
 	switch route.ModelPolicy.Mode {
 	case ModelModePassthrough:
@@ -531,19 +538,8 @@ func validateRoute(route *UpstreamRoute) error {
 			return fmt.Errorf("%w: route %q model policy has unexpected mappings", ErrInvalidEnvironment, route.ID)
 		}
 	case ModelModeMap:
-		if len(route.ModelPolicy.Mappings) == 0 {
-			return fmt.Errorf("%w: route %q model map is empty", ErrInvalidEnvironment, route.ID)
-		}
-		for index, mapping := range route.ModelPolicy.Mappings {
-			if err := validateModelIdentifier("requested model", mapping.RequestedModel); err != nil {
-				return fmt.Errorf("%w: route %q mapping %d has an invalid requested model", ErrInvalidEnvironment, route.ID, index)
-			}
-			if err := validateModelIdentifier("upstream model", mapping.UpstreamModel); err != nil {
-				return fmt.Errorf("%w: route %q mapping %d has an invalid upstream model", ErrInvalidEnvironment, route.ID, index)
-			}
-			if index > 0 && route.ModelPolicy.Mappings[index-1].RequestedModel == mapping.RequestedModel {
-				return fmt.Errorf("%w: route %q model map repeats requested model %q", ErrInvalidEnvironment, route.ID, mapping.RequestedModel)
-			}
+		if err := validateModelMappings(route.ID, route.ModelPolicy.Mappings); err != nil {
+			return err
 		}
 	default:
 		return fmt.Errorf("%w: route %q model policy is invalid", ErrInvalidEnvironment, route.ID)
@@ -553,6 +549,63 @@ func validateRoute(route *UpstreamRoute) error {
 	}
 	sort.Slice(route.PluginBindings, func(left, right int) bool { return route.PluginBindings[left].ID < route.PluginBindings[right].ID })
 	return validatePluginBindings(route.PluginBindings)
+}
+
+// validateModelMappings checks a map-mode policy. One exact and one glob
+// mapping may share a RequestedModel, because an exact entry whose name
+// contains "*" stays exact; two entries of the same kind may not. The
+// canonical sort does not keep such a pair adjacent, so duplicates are found
+// with a set.
+func validateModelMappings(routeID UpstreamRouteID, mappings []ModelMapping) error {
+	if len(mappings) == 0 {
+		return fmt.Errorf("%w: route %q model map is empty", ErrInvalidEnvironment, routeID)
+	}
+	type mappingKey struct {
+		requested string
+		match     ModelMatch
+	}
+	seen := make(map[mappingKey]struct{}, len(mappings))
+	globs := 0
+	for index, mapping := range mappings {
+		if err := validateModelIdentifier("requested model", mapping.RequestedModel); err != nil {
+			return fmt.Errorf("%w: route %q mapping %d has an invalid requested model", ErrInvalidEnvironment, routeID, index)
+		}
+		if err := validateModelIdentifier("upstream model", mapping.UpstreamModel); err != nil {
+			return fmt.Errorf("%w: route %q mapping %d has an invalid upstream model", ErrInvalidEnvironment, routeID, index)
+		}
+		switch mapping.Match {
+		case ModelMatchExact:
+		case ModelMatchGlob:
+			globs++
+			if globs > MaxRouteModelGlobs {
+				return fmt.Errorf("%w: route %q has more than %d model patterns", ErrInvalidEnvironment, routeID, MaxRouteModelGlobs)
+			}
+			if err := validateModelGlob(mapping.RequestedModel); err != nil {
+				return fmt.Errorf("%w: route %q mapping %d: %w", ErrInvalidEnvironment, routeID, index, err)
+			}
+		default:
+			return fmt.Errorf("%w: route %q mapping %d has an invalid match", ErrInvalidEnvironment, routeID, index)
+		}
+		key := mappingKey{requested: mapping.RequestedModel, match: mapping.Match}
+		if _, repeated := seen[key]; repeated {
+			return fmt.Errorf("%w: route %q model map repeats requested model %q", ErrInvalidEnvironment, routeID, mapping.RequestedModel)
+		}
+		seen[key] = struct{}{}
+	}
+	return nil
+}
+
+// validateModelGlob applies the pattern bounds of ModelMatchGlob to a
+// requested model that already passed validateModelIdentifier.
+func validateModelGlob(pattern string) error {
+	wildcards := strings.Count(pattern, "*")
+	if wildcards == 0 || wildcards > MaxModelGlobWildcards {
+		return fmt.Errorf("a model pattern needs one to %d \"*\"", MaxModelGlobWildcards)
+	}
+	if modelGlobLiteralBytes(pattern) < MinModelGlobLiteralBytes {
+		return fmt.Errorf("a model pattern needs at least %d bytes besides \"*\"", MinModelGlobLiteralBytes)
+	}
+	return nil
 }
 
 func validateModelIdentifier(label, value string) error {

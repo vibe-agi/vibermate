@@ -1216,3 +1216,61 @@ func TestTranslatedToolDecisionCarriesWorkspaceEvidence(t *testing.T) {
 		t.Fatalf("a rejected call reached the client: %s", written)
 	}
 }
+
+// The preset's glob rows on the translated path (design 11.1, 15.4): the
+// upstream request carries the model the most specific row names, an exact
+// entry wins over every pattern, an unmatched ID passes through, and Claude
+// Code still sees the model it asked for. The dry run resolves alike.
+func TestTranslatedGlobModelMappingChoosesTheUpstreamModel(t *testing.T) {
+	glob := func(requested, upstream string) environment.ModelMapping {
+		return environment.ModelMapping{RequestedModel: requested, UpstreamModel: upstream, Match: environment.ModelMatchGlob}
+	}
+	plan := translatedPlan(t, translatedPrimary, func(options *testPlanOptions) {
+		options.modelMappings = []environment.ModelMapping{
+			glob("claude-*", "gpt-6.2-sol"),
+			glob("claude-*opus*", "gpt-6.2-astra"),
+			glob("claude-*fable*", "gpt-6.2-astra"),
+			glob("claude-*sonnet*", "gpt-6.2-sol"),
+			glob("claude-*haiku*", "gpt-6-luna"),
+			{RequestedModel: "claude-opus-5-5", UpstreamModel: "gpt-exact-opus"},
+		}
+	})
+	for _, test := range []struct{ requested, upstream string }{
+		{"claude-opus-5-5-20261101", "gpt-6.2-astra"},
+		{"claude-opus-5-5", "gpt-exact-opus"},
+		{"claude-haiku-5-5", "gpt-6-luna"},
+		{"claude-sonnet-5-5", "gpt-6.2-sol"},
+		{"claude-next-model", "gpt-6.2-sol"},
+		{"gpt-6.1-terra", "gpt-6.1-terra"},
+	} {
+		t.Run(test.requested, func(t *testing.T) {
+			body := bytes.Replace(claudeBody(claudeFirstTurn), []byte(`"model":"claude-client-alias"`), []byte(`"model":`+strconv.Quote(test.requested)), 1)
+			provider := &providerDouble{results: []providerResult{{response: responsesStream(t, textTurnEvents("hello"))}}}
+			pipeline := newTranslatedPipeline(t, newAccountAuthority(t, translatedPrimary), provider, approvedDecisions())
+			turn := runTranslated(t, pipeline, plan, "exchange-glob", body)
+			if turn.err != nil || turn.result.Outcome != AttemptSucceeded {
+				t.Fatalf("outcome=%s err=%v", turn.result.Outcome, turn.err)
+			}
+			if sent := decodeResponsesBody(t, provider.requestsSnapshot()[0]); sent.Model != test.upstream {
+				t.Errorf("upstream model = %q, want %q", sent.Model, test.upstream)
+			}
+			if message := accumulateClaude(t, turn.downstream.bytesSnapshot()); string(message.Model) != test.requested {
+				t.Errorf("Claude Code saw model %q, want %q", message.Model, test.requested)
+			}
+			lease, err := pipeline.bodyAdmission.AcquirePlan(t.Context(), plan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer lease.Release()
+			preview, err := pipeline.DryRun(t.Context(), mustClientRequestWithOptions(t, "exchange-glob-dry", plan, body,
+				WithBodyLease(lease), WithOriginalHeaders(claudeClientHeaders)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if preview.RequestedModel != test.requested || preview.EffectiveModel != test.upstream ||
+				preview.ModelMapped != (test.requested != test.upstream) {
+				t.Errorf("dry run = requested %q, effective %q, mapped %t", preview.RequestedModel, preview.EffectiveModel, preview.ModelMapped)
+			}
+		})
+	}
+}
