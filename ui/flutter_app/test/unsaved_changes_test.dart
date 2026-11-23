@@ -102,6 +102,7 @@ void main() {
     Future<(WorkbenchController, PreviewControlApi)> open(
       WidgetTester tester, {
       Size size = const Size(1280, 1400),
+      bool terminalManagement = false,
     }) async {
       await tester.binding.setSurfaceSize(size);
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -111,7 +112,7 @@ void main() {
         terminalCommands: PreviewTerminalCommandService(),
         previewMode: false,
         serverManagement: true,
-        terminalManagement: false,
+        terminalManagement: terminalManagement,
         runtimeTarget: 'server.local:9666',
         closeRuntime: api.close,
         initialPreferences: const WorkbenchPreferences(
@@ -201,6 +202,45 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.serverIpAllowlistDraft, isNull);
       expect(dot, findsNothing);
+      expect(tester.takeException(), isNull);
+      await close(tester, controller);
+    });
+
+    testWidgets('on the Mac layout it is open and in view when you return', (
+      tester,
+    ) async {
+      final (controller, _) = await open(tester, terminalManagement: true);
+      // Here the panel sits under two disclosures that start closed.
+      Future<void> tapText(String text) async {
+        final target = find.text(text);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      expect(field, findsNothing);
+      await tapText('Other ways to connect');
+      // Named for a browser on this Mac or for another device, by address.
+      await tapText(
+        find.text('Open in a browser on this Mac').evaluate().isEmpty
+            ? 'Browser or another device'
+            : 'Open in a browser on this Mac',
+      );
+      await type(tester, '198.51.100.0/24');
+
+      await tester.tap(find.byKey(const Key('workbench-tab-captures')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('workbench-settings-nav')));
+      await tester.pumpAndSettle();
+      controller.openAccessSettings();
+      await tester.pumpAndSettle();
+      // No disclosure to reopen: the edit is where it was left.
+      expect(field, findsOneWidget);
+      expect(
+        tester.widget<TextField>(field).controller!.text,
+        '198.51.100.0/24',
+      );
       expect(tester.takeException(), isNull);
       await close(tester, controller);
     });

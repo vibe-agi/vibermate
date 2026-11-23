@@ -1647,7 +1647,10 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
           ),
           title: copy('settings.access.other.title'),
           detail: copy('settings.access.other.detail'),
-          initiallyExpanded: controller.remoteConnectionGuideRequested,
+          // An unsaved allowlist edit opens the way back to it.
+          initiallyExpanded:
+              controller.remoteConnectionGuideRequested ||
+              controller.serverIpAllowlistDraft != null,
           children: [
             if (remote)
               KeyedSubtree(
@@ -1656,7 +1659,9 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
                   key: ValueKey(
                     'settings-remote-guide-${controller.remoteConnectionGuideRequested}',
                   ),
-                  initiallyExpanded: controller.remoteConnectionGuideRequested,
+                  initiallyExpanded:
+                      controller.remoteConnectionGuideRequested ||
+                      controller.serverIpAllowlistDraft != null,
                   // A part of 'Other ways to connect', indented under it in
                   // a quieter style than the section's own title.
                   tilePadding: const EdgeInsets.only(left: 12),

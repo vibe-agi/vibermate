@@ -1055,16 +1055,17 @@ final class PreviewControlApi
           : 'closed',
       bytesUp: 640 + index * 71,
       bytesDown: 2048 + index * 139,
-      // From the tenth on they are from the evening before, so the first
-      // page already shows how an earlier day's row reads.
+      // From the tenth on they are from the day before (over 24 hours back,
+      // so in every time zone), and the first page already shows how an
+      // earlier day's row reads.
       startedAt: index < 9
           ? _now.subtract(Duration(minutes: index * 3 + 1))
-          : _now.subtract(Duration(hours: 20, minutes: (index - 9) * 7 + 1)),
+          : _now.subtract(Duration(hours: 26, minutes: (index - 9) * 7 + 1)),
       endedAt: index < 3
           ? null
           : index < 9
           ? _now.subtract(Duration(minutes: index * 3))
-          : _now.subtract(Duration(hours: 20, minutes: (index - 9) * 7)),
+          : _now.subtract(Duration(hours: 26, minutes: (index - 9) * 7)),
       outcome: index < 3 ? null : 'completed',
       errorClass: null,
     ),

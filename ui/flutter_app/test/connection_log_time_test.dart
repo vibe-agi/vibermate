@@ -33,12 +33,12 @@ void main() {
     expect(times.compact(today), times.time(today));
     expect(find.text(times.time(today)), findsWidgets);
 
-    // The evening before keeps its date, so it can't pass for today, on the
+    // The day before keeps its date, so it can't pass for today, on the
     // first page and on the next.
-    final firstPage = anchor.subtract(const Duration(hours: 20, minutes: 1));
+    final firstPage = anchor.subtract(const Duration(hours: 26, minutes: 1));
     expect(find.text(times.compact(firstPage)), findsOneWidget);
     expect(times.compact(firstPage), times.dateTime(firstPage));
-    final yesterday = anchor.subtract(const Duration(hours: 20, minutes: 43));
+    final yesterday = anchor.subtract(const Duration(hours: 26, minutes: 43));
     final label = times.compact(yesterday);
     expect(label, times.dateTime(yesterday));
     final list = find
