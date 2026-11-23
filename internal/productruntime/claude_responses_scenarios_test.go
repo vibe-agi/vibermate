@@ -22,7 +22,7 @@ import (
 // The Claude Code to OpenAI Responses scenarios of design 15.5. Each runs the
 // installed Claude Code through the real runtime against fakeResponsesUpstream
 // on a published claude-openai routing set: the translated pair, the
-// vibermate wire profile and the exact model mapping.
+// vibermate wire profile and the preset's glob model mapping.
 
 // claudeOpusUpstream is the upstream model Claude Code's default model maps to.
 const claudeOpusUpstream = "gpt-6.2-astra"
@@ -519,6 +519,57 @@ func observeTurn(t *testing.T, ctx context.Context, run *claudeAcceptanceRun, up
 func jsonText(value any) string {
 	encoded, _ := json.Marshal(value)
 	return string(encoded)
+}
+
+// A5: the preset's glob rows (design 11.2). Each --model choice is one -p
+// turn. The upstream sees the model of the most specific matching row, and
+// Claude Code reports the model it asked for, never the upstream's.
+// Observed with 2.1.329 and pinned: the aliases resolve to claude-opus-5-5,
+// claude-sonnet-5-5 and claude-haiku-5-5; a dated or unknown Claude ID is
+// sent as typed (an unknown one only logs "unrecognized_model" on stderr);
+// each turn is one upstream request.
+func testClaudeOnResponsesGlobModelRows(t *testing.T, binary string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	run, upstream := newClaudeResponsesRun(t, ctx, binary, "", func(request fakeResponsesRequest) fakeResponsesReply {
+		return textReply(request, "resp_a5", claudeAcceptanceReply)
+	})
+	for _, choice := range []struct{ model, requested, upstream string }{
+		{"opus", "claude-opus-5-5", "gpt-6.2-astra"},
+		{"sonnet", "claude-sonnet-5-5", "gpt-6.2-sol"},
+		{"haiku", "claude-haiku-5-5", "gpt-6-luna"},
+		// claude-*opus* (11 literal bytes) wins over claude-* (7).
+		{"claude-opus-5-5-20261101", "claude-opus-5-5-20261101", "gpt-6.2-astra"},
+		// The "any other Claude model" row.
+		{"claude-next-1", "claude-next-1", "gpt-6.2-sol"},
+		// No row matches: the ID passes through unchanged.
+		{"gpt-6.1-terra", "gpt-6.1-terra", "gpt-6.1-terra"},
+	} {
+		before, _ := upstream.snapshot()
+		turn, _ := requireTurn(t, ctx, run, binary, []string{"-p", "Reply with the fixture text", "--model", choice.model, "--output-format", "json"}, claudeAcceptanceReply)
+		after, _ := upstream.snapshot()
+		sent := after[len(before):]
+		if len(sent) == 0 {
+			t.Errorf("--model %s sent no upstream request", choice.model)
+		}
+		for _, request := range sent {
+			if request.shape.Model != choice.upstream {
+				t.Errorf("--model %s: upstream request %d asked for %q, want %q", choice.model, request.ordinal, request.shape.Model, choice.upstream)
+			}
+		}
+		if len(turn.ModelUsage) == 0 {
+			t.Errorf("--model %s: Claude Code reported no model usage", choice.model)
+		}
+		for model := range turn.ModelUsage {
+			if model != choice.requested {
+				t.Errorf("--model %s: Claude Code reported model %q, want %q", choice.model, model, choice.requested)
+			}
+		}
+	}
+	task7Must(t, run.fixture.pipeline.Drain(ctx))
+	if _, other := upstream.snapshot(); len(other) != 0 {
+		t.Errorf("Claude Code reached the provider outside /v1/responses: %v", other)
+	}
 }
 
 // A6: the upstream reports a context overflow on the request after a tool
