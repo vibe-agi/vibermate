@@ -2468,6 +2468,9 @@ type testPlanOptions struct {
 	// restore builds the plan as a published revision is rebuilt, which
 	// skips the checks only candidates get.
 	restore bool
+	// requestPath resolves another operation of the client protocol than
+	// its create operation, such as Anthropic count_tokens.
+	requestPath string
 }
 
 type testAccount struct {
@@ -2646,6 +2649,9 @@ func testEnvironment(
 	}
 	if options.choice != nil {
 		aggregate.ClientEndpoints[0].ProtocolPlans[0].EgressProfile = *options.choice
+	}
+	if options.requestPath != "" {
+		requestPath = options.requestPath
 	}
 	return aggregate, catalog, clientOrigin, requestPath
 }

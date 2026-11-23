@@ -273,6 +273,16 @@ func (path *Path) AdmitProviderRequest(request protocolcore.Request) *protocolco
 	return admission.AdmitRequest(request)
 }
 
+// CountsInputTokens reports whether CountInputTokens is offered, so a caller
+// can decide before it reads a request body.
+func (path *Path) CountsInputTokens() bool {
+	if !path.IsComposed() {
+		return false
+	}
+	_, ok := path.composition.provider.(TokenCounter)
+	return ok
+}
+
 // CountInputTokens estimates the input tokens the provider side would send.
 func (path *Path) CountInputTokens(providerContext ProviderContext, request protocolcore.Request) (int, error) {
 	if !path.IsComposed() {
