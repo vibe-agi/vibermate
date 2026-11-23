@@ -1162,6 +1162,14 @@ func (handler *Handler) serveInner(
 		)
 		return
 	}
+	// A token count on a translated route is answered here, from what the
+	// route's provider side would send (design 10); it never reaches an
+	// origin. The arm is chosen from the frozen plan before any body is read,
+	// and every other plan keeps the refusal below.
+	if estimator, local := handler.localTokenCounter(operation, plan); local {
+		handler.serveTokenCount(writer, request, admission, plan, audit, estimator)
+		return
+	}
 	// Admission is decided from the frozen payload class before any body is
 	// read, so a request whose typed handling plan does not exist cannot place
 	// client payload in a buffer that outlives this decision.
@@ -1823,6 +1831,109 @@ func admitsLocalDispatch(
 		return true
 	}
 	return operation.PayloadClass().AllowsOriginalOrigin() && !(operation.BodyKind() == protocolspec.ClientOperationBodyNone && carriesBody(request))
+}
+
+// localTokenCounter selects the local token-count arm: the Anthropic
+// count_tokens operation on a plan whose destination is upstream and whose
+// codec plan crosses dialects, when the Exchange answers counts on that
+// route. Same-dialect and Original Destination plans never take it, so their
+// count_tokens keeps the payload-class refusal.
+func (handler *Handler) localTokenCounter(
+	operation protocolspec.ClientOperationDefinition,
+	plan environment.RequestPlan,
+) (exchange.InputTokenEstimator, bool) {
+	codecPlan := plan.CodecPlan()
+	if operation.ID().String() != operationcatalog.AnthropicMessagesCountTokensID ||
+		!plan.UsesUpstreamDestination() ||
+		codecPlan.ClientDialect() == codecPlan.ProviderDialect() {
+		return nil, false
+	}
+	estimator, ok := handler.exchanges.(exchange.InputTokenEstimator)
+	if !ok || !estimator.EstimatesInputTokens(plan) {
+		return nil, false
+	}
+	return estimator, true
+}
+
+// serveTokenCount answers count_tokens with {"input_tokens": N}. The body is
+// read under the same admission as a semantic request and is handed only to
+// the Exchange's estimate; no provider or origin request exists, and neither
+// Activity, content nor Raw ingress evidence is recorded for it.
+func (handler *Handler) serveTokenCount(
+	writer http.ResponseWriter,
+	request *http.Request,
+	admission captureadmission.Admission,
+	plan environment.RequestPlan,
+	audit *connectionevent.Connection,
+	estimator exchange.InputTokenEstimator,
+) {
+	operation := plan.Operation()
+	dialect := plan.ProtocolPlan().ClientDialect()
+	var bodyLease *exchange.BodyLease
+	if handler.bodyAdmission != nil {
+		if err := handler.bodyAdmission.CheckPlan(plan); err != nil {
+			writeReason(writer, http.StatusRequestEntityTooLarge, ReasonRequestBodyInvalid, "")
+			return
+		}
+		lease, err := handler.bodyAdmission.AcquirePlan(request.Context(), plan)
+		if err != nil {
+			writeReason(writer, http.StatusServiceUnavailable, ReasonProxyStopping, "")
+			return
+		}
+		bodyLease = lease
+		defer bodyLease.Release()
+		defer joinBodyCancellation(request.Context(), request.Body)()
+	}
+	body, err := readBounded(request.Body, operation.MaxBodyBytes())
+	if err != nil {
+		writeReason(writer, http.StatusRequestEntityTooLarge, ReasonRequestBodyInvalid, "")
+		return
+	}
+	requestID, err := handler.exchangeIDs.NewExchangeID(request.Context())
+	if err != nil {
+		writeReason(writer, http.StatusServiceUnavailable, ReasonProxyStopping, "")
+		return
+	}
+	evidence, err := exchange.NewClientOperationEvidence(
+		operation.ID(), operation.Revision(), request.Method, request.URL.Path, request.URL.RawQuery,
+	)
+	if err != nil {
+		writeReason(writer, http.StatusBadRequest, ReasonRequestBodyInvalid, "")
+		return
+	}
+	clientProtocol, err := downstreamProtocolOf(request)
+	if err != nil {
+		writeReason(writer, http.StatusBadRequest, ReasonRequestBodyInvalid, "")
+		return
+	}
+	options := []exchange.ClientRequestOption{
+		exchange.WithOriginalHeaders(request.Header),
+		exchange.WithIngressCorrelation(admission, audit.ID()),
+	}
+	if bodyLease != nil {
+		options = append(options, exchange.WithBodyLease(bodyLease))
+	}
+	if values := clientProtocolEvidenceFromHeaders(request.Header, dialect); len(values) != 0 {
+		options = append(options, exchange.WithClientProtocolEvidence(values))
+	}
+	countRequest, err := exchange.NewClientRequest(
+		requestID, plan, evidence, body, replayClassOf(operation.ReplayClass()), clientProtocol, options...,
+	)
+	if err != nil {
+		writeReason(writer, http.StatusBadRequest, ReasonRequestBodyInvalid, "")
+		return
+	}
+	tokens, err := estimator.EstimateInputTokens(request.Context(), countRequest)
+	if err != nil {
+		writeExchangeFailure(writer, dialect, err)
+		return
+	}
+	writer.Header().Set("Content-Type", "application/json")
+	writer.Header().Set("Cache-Control", "no-store")
+	writer.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(writer).Encode(struct {
+		InputTokens int `json:"input_tokens"`
+	}{InputTokens: tokens})
 }
 
 func carriesBody(request *http.Request) bool {
