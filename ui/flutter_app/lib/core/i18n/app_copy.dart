@@ -2172,7 +2172,7 @@ final class AppCopy {
     'environment.model.mapping_count': '{count} mappings',
     'environment.model.dialog.title': 'Model mappings',
     'environment.model.dialog.scope':
-        'Map exact requested model IDs to models at {endpoint}.',
+        'Map requested model IDs to models at {endpoint}.',
     'environment.model.request_catalog': 'Request model references',
     'environment.model.upstream_catalog': 'Selected account models',
     'environment.model.request_authority':
@@ -2198,6 +2198,20 @@ final class AppCopy {
         'Both sides of every mapping require an exact model ID.',
     'environment.model.mapping_duplicate':
         'Each requested model ID can appear only once.',
+    'environment.model.match.exact': 'Exact ID',
+    'environment.model.match.glob': 'Pattern',
+    'environment.model.glob.hint': 'Use * for any text, such as claude-*opus*',
+    'environment.model.glob.opus': 'All Opus models',
+    'environment.model.glob.sonnet': 'All Sonnet models',
+    'environment.model.glob.haiku': 'All Haiku models',
+    'environment.model.glob.fable': 'All Fable models',
+    'environment.model.glob.other': 'Any other Claude model',
+    'environment.model.glob.detail':
+        'Exact IDs win; otherwise the most specific pattern applies; unmatched IDs pass through.',
+    'environment.model.glob.invalid':
+        'A pattern needs one to four * and at least three other characters.',
+    'environment.model.glob.too_many':
+        'A route can hold up to {count} patterns.',
     'environment.model.client_load_error': 'Request model catalog unavailable.',
     'environment.model.upstream_load_error':
         'Upstream model discovery unavailable.',
@@ -5296,7 +5310,7 @@ final class AppCopy {
     'environment.model.map.detail': '仅改写精确匹配的请求模型；未匹配 ID 原样转发。',
     'environment.model.mapping_count': '{count} 条映射',
     'environment.model.dialog.title': '模型映射',
-    'environment.model.dialog.scope': '将请求侧模型 ID 精确映射到 {endpoint} 声明的不透明模型 ID。',
+    'environment.model.dialog.scope': '将请求侧模型 ID 映射到 {endpoint} 声明的不透明模型 ID。',
     'environment.model.request_catalog': '请求模型参考目录',
     'environment.model.upstream_catalog': '所选账号的上游模型',
     'environment.model.request_authority': '仅供输入参考 · 不代表当前客户端可用模型',
@@ -5316,6 +5330,17 @@ final class AppCopy {
     'environment.model.save': '保存映射',
     'environment.model.mapping_invalid': '每条映射都必须同时填写两个精确模型 ID。',
     'environment.model.mapping_duplicate': '同一请求模型 ID 只能出现一次。',
+    'environment.model.match.exact': '精确 ID',
+    'environment.model.match.glob': '通配模式',
+    'environment.model.glob.hint': '用 * 代表任意文字，例如 claude-*opus*',
+    'environment.model.glob.opus': '所有 Opus 模型',
+    'environment.model.glob.sonnet': '所有 Sonnet 模型',
+    'environment.model.glob.haiku': '所有 Haiku 模型',
+    'environment.model.glob.fable': '所有 Fable 模型',
+    'environment.model.glob.other': '其他 Claude 模型',
+    'environment.model.glob.detail': '精确 ID 优先；否则使用最具体的模式；未匹配的 ID 原样转发。',
+    'environment.model.glob.invalid': '通配模式需要 1 到 4 个 *，以及至少 3 个其他字符。',
+    'environment.model.glob.too_many': '每条路由最多可包含 {count} 个通配模式。',
     'environment.model.client_load_error': '请求模型目录不可用。',
     'environment.model.upstream_load_error': '无法探测上游模型。',
     'environment.model.manual_available': '仍可手动输入精确模型 ID。',

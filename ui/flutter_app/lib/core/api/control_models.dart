@@ -5104,10 +5104,32 @@ final class EnvironmentProviderTarget {
   };
 }
 
+/// How a model mapping compares its requested model with the client's.
+///
+/// [exact] is byte-for-byte and is the default. [glob] treats `*` as any run
+/// of characters; nothing else is special. Only `glob` has a wire value: an
+/// exact mapping is sent without `match`, so a runtime that predates patterns
+/// still accepts every draft without one.
+enum EnvironmentModelMatch { exact, glob }
+
+/// The most glob mappings one route may hold.
+const maxEnvironmentRouteModelGlobs = 32;
+
+/// Whether [pattern] is a model glob the runtime accepts: one to four `*` and
+/// at least three UTF-8 bytes besides them. It must also be a valid model ID.
+bool isValidEnvironmentModelGlob(String pattern) {
+  final wildcards = '*'.allMatches(pattern).length;
+  return wildcards >= 1 &&
+      wildcards <= 4 &&
+      utf8.encode(pattern).length - wildcards >= 3 &&
+      _validOpaqueModelId(pattern);
+}
+
 final class EnvironmentModelMapping {
   const EnvironmentModelMapping({
     required this.requestedModel,
     required this.upstreamModel,
+    this.match = EnvironmentModelMatch.exact,
   });
 
   factory EnvironmentModelMapping.fromJson(Object? json, String path) {
@@ -5116,26 +5138,54 @@ final class EnvironmentModelMapping {
       value,
       path,
       required: const {'requestedModel', 'upstreamModel'},
+      optional: const {'match'},
     );
     final requestedModel = requireString(value, 'requestedModel', path);
     final upstreamModel = requireString(value, 'upstreamModel', path);
+    var match = EnvironmentModelMatch.exact;
+    if (value.containsKey('match')) {
+      if (requireString(value, 'match', path) != 'glob') {
+        throw ControlContractException('$path model match is invalid');
+      }
+      match = EnvironmentModelMatch.glob;
+    }
     if (!_validOpaqueModelId(requestedModel) ||
-        !_validOpaqueModelId(upstreamModel)) {
+        !_validOpaqueModelId(upstreamModel) ||
+        (match == EnvironmentModelMatch.glob &&
+            !isValidEnvironmentModelGlob(requestedModel))) {
       throw ControlContractException('$path model mapping is invalid');
     }
     return EnvironmentModelMapping(
       requestedModel: requestedModel,
       upstreamModel: upstreamModel,
+      match: match,
     );
   }
 
   final String requestedModel;
   final String upstreamModel;
+  final EnvironmentModelMatch match;
+
+  bool get isGlob => match == EnvironmentModelMatch.glob;
 
   JsonObject toJson() => {
     'requestedModel': requestedModel,
     'upstreamModel': upstreamModel,
+    if (isGlob) 'match': 'glob',
   };
+}
+
+/// The runtime's canonical mapping order: requested model, then upstream
+/// model, then exact before glob.
+int compareEnvironmentModelMappings(
+  EnvironmentModelMapping left,
+  EnvironmentModelMapping right,
+) {
+  final requested = left.requestedModel.compareTo(right.requestedModel);
+  if (requested != 0) return requested;
+  final upstream = left.upstreamModel.compareTo(right.upstreamModel);
+  if (upstream != 0) return upstream;
+  return left.match.index.compareTo(right.match.index);
 }
 
 final class EnvironmentModelPolicy {
@@ -5162,12 +5212,16 @@ final class EnvironmentModelPolicy {
           ),
         )
         .toList(growable: false);
+    // An exact and a glob mapping may share a requested model; two of the
+    // same kind may not.
     final requestedModels = mappings
-        .map((item) => item.requestedModel)
+        .map((item) => (item.requestedModel, item.match))
         .toList();
     if (!const {'passthrough', 'map'}.contains(mode) ||
         (mode == 'map') != mappings.isNotEmpty ||
-        requestedModels.toSet().length != requestedModels.length) {
+        requestedModels.toSet().length != requestedModels.length ||
+        mappings.where((item) => item.isGlob).length >
+            maxEnvironmentRouteModelGlobs) {
       throw ControlContractException('$path model policy is invalid');
     }
     return EnvironmentModelPolicy(

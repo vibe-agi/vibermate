@@ -100,14 +100,17 @@ final class _EnvironmentDryRunDialogState
       return;
     }
     final plan = flows[_flowIndex].$2;
+    final mappings =
+        plan.routes.firstOrNull?.modelPolicy.mappings ??
+        const <EnvironmentModelMapping>[];
+    // A pattern is not a model ID: without an exact mapping, sample the first
+    // pattern with each * matching nothing, which that pattern matches.
     final requestedModel =
-        plan
-            .routes
-            .firstOrNull
-            ?.modelPolicy
-            .mappings
+        mappings
+            .where((mapping) => !mapping.isGlob)
             .firstOrNull
             ?.requestedModel ??
+        mappings.firstOrNull?.requestedModel.replaceAll('*', '') ??
         'example-model';
     switch (plan.clientProtocol) {
       case 'anthropic_messages':

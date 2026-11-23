@@ -705,6 +705,214 @@ void main() {
     );
   });
 
+  test(
+    'Route glob mappings keep their match, sort like the runtime and bound patterns',
+    () async {
+      final api = PreviewControlApi();
+      addTearDown(api.close);
+      final dashboard = await api.loadDashboard();
+      final work = dashboard.environments.firstWhere(
+        (value) => value.id == 'work',
+      );
+      final endpoint = work.clientEndpoints.first;
+      final plan = endpoint.protocolPlans.first;
+      final route = plan.routes.firstWhere(
+        (value) => value.id == 'anthropic-direct',
+      );
+      List<EnvironmentClientEndpoint> assign(
+        List<EnvironmentClientEndpoint> endpoints,
+        List<EnvironmentModelMapping> mappings,
+      ) => assignEnvironmentRouteModelMappings(
+        endpoints: endpoints,
+        clientEndpointId: endpoint.id,
+        protocolPlanId: plan.id,
+        routeId: route.id,
+        mappings: mappings,
+      );
+      EnvironmentRoute routeOf(List<EnvironmentClientEndpoint> endpoints) =>
+          endpoints.first.protocolPlans.first.routes.firstWhere(
+            (value) => value.id == route.id,
+          );
+
+      const preset = [
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*opus*',
+          upstreamModel: 'gpt-6.2-astra',
+          match: EnvironmentModelMatch.glob,
+        ),
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*',
+          upstreamModel: 'gpt-6.2-sol',
+          match: EnvironmentModelMatch.glob,
+        ),
+        // An exact entry may share a name with a pattern, and stays exact.
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*',
+          upstreamModel: 'gpt-6.2-sol',
+        ),
+      ];
+      final mapped = assign(work.clientEndpoints, preset);
+      final mappedRoute = routeOf(mapped);
+      expect(mappedRoute.modelPolicy.mode, 'map');
+      expect(
+        mappedRoute.modelPolicy.mappings.map(
+          (mapping) =>
+              '${mapping.requestedModel}->${mapping.upstreamModel}:${mapping.match.name}',
+        ),
+        [
+          'claude-*->gpt-6.2-sol:exact',
+          'claude-*->gpt-6.2-sol:glob',
+          'claude-*opus*->gpt-6.2-astra:glob',
+        ],
+      );
+      // An exact mapping is sent without match, so an older runtime still
+      // accepts it; a glob carries it, and both survive the contract.
+      final json = mappedRoute.modelPolicy.toJson();
+      expect(json['mappings'], [
+        {'requestedModel': 'claude-*', 'upstreamModel': 'gpt-6.2-sol'},
+        {
+          'requestedModel': 'claude-*',
+          'upstreamModel': 'gpt-6.2-sol',
+          'match': 'glob',
+        },
+        {
+          'requestedModel': 'claude-*opus*',
+          'upstreamModel': 'gpt-6.2-astra',
+          'match': 'glob',
+        },
+      ]);
+      expect(
+        EnvironmentModelPolicy.fromJson(
+          json,
+          'modelPolicy',
+        ).mappings.map((mapping) => mapping.match),
+        [
+          EnvironmentModelMatch.exact,
+          EnvironmentModelMatch.glob,
+          EnvironmentModelMatch.glob,
+        ],
+      );
+
+      // The same set in another order is no change; flipping only the match
+      // of one entry is.
+      expect(assign(mapped, preset.reversed.toList()), same(mapped));
+      final flipped = assign(mapped, const [
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*opus*',
+          upstreamModel: 'gpt-6.2-astra',
+        ),
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*',
+          upstreamModel: 'gpt-6.2-sol',
+          match: EnvironmentModelMatch.glob,
+        ),
+        EnvironmentModelMapping(
+          requestedModel: 'claude-*',
+          upstreamModel: 'gpt-6.2-sol',
+        ),
+      ]);
+      expect(flipped, isNot(same(mapped)));
+      expect(
+        routeOf(flipped).modelPolicy.revision,
+        mappedRoute.modelPolicy.revision + 1,
+      );
+
+      for (final invalid in [
+        // No star, five stars, too few literal bytes.
+        [
+          const EnvironmentModelMapping(
+            requestedModel: 'claude-opus',
+            upstreamModel: 'm',
+            match: EnvironmentModelMatch.glob,
+          ),
+        ],
+        [
+          const EnvironmentModelMapping(
+            requestedModel: '*a*b*c*d*',
+            upstreamModel: 'm',
+            match: EnvironmentModelMatch.glob,
+          ),
+        ],
+        [
+          const EnvironmentModelMapping(
+            requestedModel: 'a*b',
+            upstreamModel: 'm',
+            match: EnvironmentModelMatch.glob,
+          ),
+        ],
+        // The same pattern twice.
+        [
+          const EnvironmentModelMapping(
+            requestedModel: 'claude-*',
+            upstreamModel: 'a',
+            match: EnvironmentModelMatch.glob,
+          ),
+          const EnvironmentModelMapping(
+            requestedModel: 'claude-*',
+            upstreamModel: 'b',
+            match: EnvironmentModelMatch.glob,
+          ),
+        ],
+        // Two exact entries the sort does not keep adjacent.
+        [
+          const EnvironmentModelMapping(
+            requestedModel: 'x*yz',
+            upstreamModel: 'a',
+          ),
+          const EnvironmentModelMapping(
+            requestedModel: 'x*yz',
+            upstreamModel: 'b',
+            match: EnvironmentModelMatch.glob,
+          ),
+          const EnvironmentModelMapping(
+            requestedModel: 'x*yz',
+            upstreamModel: 'c',
+          ),
+        ],
+        // One pattern more than a route may hold.
+        [
+          for (var index = 0; index <= maxEnvironmentRouteModelGlobs; index++)
+            EnvironmentModelMapping(
+              requestedModel: 'model-$index-*',
+              upstreamModel: 'm',
+              match: EnvironmentModelMatch.glob,
+            ),
+        ],
+      ]) {
+        expect(
+          () => assign(work.clientEndpoints, invalid),
+          throwsArgumentError,
+        );
+      }
+      // Three bytes of one non-ASCII character are enough.
+      expect(
+        routeOf(
+          assign(work.clientEndpoints, const [
+            EnvironmentModelMapping(
+              requestedModel: '\u6a21*',
+              upstreamModel: 'm',
+              match: EnvironmentModelMatch.glob,
+            ),
+          ]),
+        ).modelPolicy.mappings.single.isGlob,
+        isTrue,
+      );
+      expect(
+        routeOf(
+          assign(work.clientEndpoints, [
+            for (var index = 0; index < maxEnvironmentRouteModelGlobs; index++)
+              EnvironmentModelMapping(
+                requestedModel: 'model-$index-*',
+                upstreamModel: 'm',
+                match: EnvironmentModelMatch.glob,
+              ),
+          ]),
+        ).modelPolicy.mappings.length,
+        maxEnvironmentRouteModelGlobs,
+      );
+    },
+  );
+
   test('adding a retargeted Endpoint requires an Account it owns', () async {
     final api = PreviewControlApi();
     addTearDown(api.close);
