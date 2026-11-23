@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/openai/openai-go/v3/responses"
+	"github.com/vibe-agi/vibermate/internal/environment"
 	"github.com/vibe-agi/vibermate/internal/exchange"
 	"github.com/vibe-agi/vibermate/internal/openairesponses"
 )
@@ -347,6 +349,8 @@ func openAIErrorReply(status int, kind, code, message string, headers map[string
 type recordingExchanges struct {
 	next           exchange.Executor
 	dropKeepalives atomic.Bool
+	// counted is how many token counts the proxy answered locally.
+	counted atomic.Int32
 
 	mu        sync.Mutex
 	exchanges []*recordedExchange
@@ -375,6 +379,23 @@ func (recorder *recordingExchanges) Execute(ctx context.Context, request exchang
 	record.result, record.err = result, err
 	record.mu.Unlock()
 	return result, err
+}
+
+// EstimatesInputTokens and EstimateInputTokens forward the local token count
+// the proxy finds on its Executor (design 10), so wrapping the Exchange does
+// not turn translated count_tokens back into a refusal.
+func (recorder *recordingExchanges) EstimatesInputTokens(plan environment.RequestPlan) bool {
+	estimator, ok := recorder.next.(exchange.InputTokenEstimator)
+	return ok && estimator.EstimatesInputTokens(plan)
+}
+
+func (recorder *recordingExchanges) EstimateInputTokens(ctx context.Context, request exchange.ClientRequest) (int, error) {
+	estimator, ok := recorder.next.(exchange.InputTokenEstimator)
+	if !ok {
+		return 0, errors.New("the wrapped Exchange does not count tokens")
+	}
+	recorder.counted.Add(1)
+	return estimator.EstimateInputTokens(ctx, request)
 }
 
 func (recorder *recordingExchanges) snapshot() []*recordedExchange {

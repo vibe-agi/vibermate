@@ -82,7 +82,7 @@ func TestInstalledClaudeOnResponses(t *testing.T) {
 		{"A10", "silent_upstream_kept_alive", "S13", testClaudeOnResponsesSilentUpstream},
 		{"A11", "chatgpt_early_envelope", "T6", nil},
 		{"A12", "approval_longer_than_byte_watchdog", "S13", testClaudeOnResponsesLongApproval},
-		{"A13", "count_tokens_answered_locally", "S16", nil},
+		{"A13", "count_tokens_answered_locally", "S16", testClaudeOnResponsesCountTokens},
 		{"A14", "auto_mode_safeguards_unsupported", "S13", testClaudeOnResponsesAutoModeSafeguards},
 		{"A15", "web_search_refused_visibly", "S13", testClaudeOnResponsesWebSearchRefused},
 		{"A16", "invalid_encrypted_content_heals", "S13", testClaudeOnResponsesInvalidEncryptedContent},

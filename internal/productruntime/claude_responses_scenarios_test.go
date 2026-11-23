@@ -3,9 +3,15 @@ package productruntime
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -1045,5 +1051,65 @@ func testClaudeOnResponsesLongApproval(t *testing.T, binary string) {
 	gap, keepalives := longestGap(events, asked, asked.Add(decision-time.Second))
 	if keepalives < 8 || gap > 25*time.Second {
 		t.Errorf("during the decision: %d keepalives, longest gap %s", keepalives, gap)
+	}
+}
+
+// A13: count_tokens on the translated route is answered by ViberMate from
+// what the route would send (design 10), never by the upstream. A Go client
+// sends Claude Code's request shape through the capture proxy: the beta
+// form, the managed placeholder token, no max_tokens and thinking with a
+// budget, so the scenario does not depend on when Claude Code counts and
+// starts no Claude Code process of its own.
+func testClaudeOnResponsesCountTokens(t *testing.T, binary string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	run, upstream := newClaudeResponsesRun(t, ctx, binary, "", func(request fakeResponsesRequest) fakeResponsesReply {
+		t.Errorf("a token count reached the upstream as request %d", request.ordinal)
+		return openAIErrorReply(http.StatusInternalServerError, "server_error", "server_error", "unexpected request", nil)
+	})
+	rootPEM, err := os.ReadFile(run.rootPEM)
+	task7Must(t, err)
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(rootPEM) {
+		t.Fatal("the runtime Root does not parse")
+	}
+	client := &http.Client{Timeout: time.Minute, Transport: &http.Transport{
+		Proxy: http.ProxyURL(run.proxy), TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	}}
+	var image64 bytes.Buffer
+	task7Must(t, png.Encode(&image64, image.NewGray(image.Rect(0, 0, 64, 64))))
+	body := `{"model":"claude-opus-5-5","thinking":{"type":"enabled","budget_tokens":1024},` +
+		`"tools":[{"name":"Bash","description":"Run a shell command.",` +
+		`"input_schema":{"type":"object","properties":{"command":{"type":"string"}},"required":["command"]}}],` +
+		`"messages":[{"role":"user","content":[` +
+		`{"type":"text","text":"Describe the attached image."},` +
+		`{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + base64.StdEncoding.EncodeToString(image64.Bytes()) + `"}},` +
+		`{"type":"text","text":"It is a 64 by 64 square."},` +
+		`{"type":"text","text":"Thanks, ` + strings.Repeat(string(rune(0x8c22)), 2) + `."}]}]}`
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.anthropic.com/v1/messages/count_tokens?beta=true", strings.NewReader(body))
+	task7Must(t, err)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Anthropic-Version", "2023-06-01")
+	request.Header.Set("Anthropic-Beta", "token-counting-2024-11-01")
+	request.Header.Set("Authorization", "Bearer vibermate-local-proxy")
+	response, err := client.Do(request)
+	task7Must(t, err)
+	answer, err := io.ReadAll(response.Body)
+	_ = response.Body.Close()
+	task7Must(t, err)
+	// The estimate by the rules of design 10, worked by hand: one user message
+	// item 4; "Describe the attached image." ceil(28/4) = 7; "It is a 64 by
+	// 64 square." ceil(24/4) = 6; "Thanks, " and "." ceil(9/4) plus two CJK
+	// runes = 5; the 64x64 PNG is one tile, 85 + 170 = 255; the tool is 8 plus
+	// its name ceil(4/4) = 1, description ceil(20/4) = 5 and 83 schema bytes
+	// ceil(83/4) = 21, so 35. In all 312.
+	if response.StatusCode != http.StatusOK || strings.TrimSpace(string(answer)) != `{"input_tokens":312}` {
+		t.Fatalf("count_tokens status=%d headers=%v body=%s", response.StatusCode, response.Header, answer)
+	}
+	if requests, other := upstream.snapshot(); len(requests) != 0 || len(other) != 0 {
+		t.Fatalf("a token count reached the upstream: %d requests, other %v", len(requests), other)
+	}
+	if exchanges, counted := len(run.exchanges.snapshot()), run.exchanges.counted.Load(); exchanges != 0 || counted != 1 {
+		t.Fatalf("the proxy ran %d exchanges and %d local counts, want none and one", exchanges, counted)
 	}
 }
