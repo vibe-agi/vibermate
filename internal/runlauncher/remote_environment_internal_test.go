@@ -29,3 +29,16 @@ func TestRemoteLaunchEnvironmentAcceptsBehaviorSettingsAndDeletions(t *testing.T
 		t.Fatalf("validateRemoteLaunchEnvironment() = %v", err)
 	}
 }
+
+func TestRemoteLaunchEnvironmentAllowsClaudeTranslationSettings(t *testing.T) {
+	if err := validateRemoteLaunchEnvironment(environment.LaunchEnvironmentPolicy{
+		SetEnv: map[string]string{
+			"CLAUDE_CODE_ATTRIBUTION_HEADER":     "0",
+			"CLAUDE_STREAM_IDLE_TIMEOUT_MS":      "1800000",
+			"CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS": "180000",
+			"CLAUDE_CODE_AUTO_COMPACT_WINDOW":    "272000",
+		},
+	}); err != nil {
+		t.Fatalf("validateRemoteLaunchEnvironment() refused Claude translation settings: %v", err)
+	}
+}
