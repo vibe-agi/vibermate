@@ -921,26 +921,32 @@ func testClaudeOnResponsesSilentUpstream(t *testing.T, binary string) {
 		elapsed := time.Since(started)
 		turn, parsed := claudeAcceptanceResult(stdout)
 		t.Logf("without keepalives Claude Code ended after %s: err=%v result=%q stderr=%s", elapsed.Round(time.Second), err, turn.Result, stderr)
-		if err == nil || (parsed && !turn.IsError) || elapsed >= silence {
-			t.Fatalf("the turn survived the silence without keepalives: err=%v parsed=%v elapsed=%s", err, parsed, elapsed)
+		requests, _ := upstream.snapshot()
+		if err == nil || (parsed && !turn.IsError) || strings.Contains(turn.Result, "a10 after the silence") {
+			t.Fatalf("the turn survived the silence without keepalives: err=%v parsed=%v elapsed=%s result=%q", err, parsed, elapsed, turn.Result)
 		}
 		// Observed with 2.1.329: its byte watchdog ends the turn at the
-		// 60-second limit, without a retry.
+		// 60-second limit on the first attempt. Observed from 2.1.331 onward:
+		// Claude Code retries a pre-first-event stream idle stall once before
+		// failing (~2m total). Every attempt must fail well before the 150 s
+		// scripted silence and be abandoned upstream.
 		if elapsed < 55*time.Second || !strings.Contains(turn.Result, "Stream idle timeout") {
 			t.Errorf("the turn ended after %s with %q, not at the byte watchdog", elapsed, turn.Result)
 		}
-		// Claude Code went away, so the Exchange abandons the silent upstream
-		// stream.
+		if len(requests) < 1 || len(requests) > 2 {
+			t.Errorf("want 1 or 2 upstream requests, got %d", len(requests))
+		}
+		if len(requests) > 0 && elapsed >= time.Duration(len(requests))*silence {
+			t.Errorf("elapsed %s reached %d * silence (%s); watchdog did not cut attempts short", elapsed, len(requests), silence)
+		}
+		// Claude Code went away, so the Exchange abandons every silent
+		// upstream stream.
 		deadline := time.Now().Add(30 * time.Second)
-		for upstream.abandoned.Load() == 0 && time.Now().Before(deadline) {
+		for int(upstream.abandoned.Load()) < len(requests) && time.Now().Before(deadline) {
 			time.Sleep(100 * time.Millisecond)
 		}
-		if upstream.abandoned.Load() == 0 {
-			t.Error("the silent upstream stream was not abandoned")
-		}
-		requests, _ := upstream.snapshot()
-		if len(requests) != 1 {
-			t.Errorf("want one upstream request, got %d", len(requests))
+		if abandoned := int(upstream.abandoned.Load()); abandoned < len(requests) {
+			t.Errorf("abandoned %d of %d silent upstream streams", abandoned, len(requests))
 		}
 		task7Must(t, run.fixture.pipeline.Drain(ctx))
 	})
