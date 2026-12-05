@@ -23,7 +23,7 @@ production catalog contains exactly these managed-route codec pairs:
 | --- | --- | --- | --- |
 | Claude Code | Anthropic Messages | Anthropic Messages | Supported |
 | Claude Code | Anthropic Messages | OpenAI Chat | Supported |
-| Claude Code | Anthropic Messages | OpenAI Responses | Unsupported |
+| Claude Code | Anthropic Messages | OpenAI Responses | Supported (translated) |
 | Codex CLI | OpenAI Responses | OpenAI Responses | Supported |
 | Codex CLI | OpenAI Responses | OpenAI Chat | Supported |
 | Codex CLI | OpenAI Responses | Anthropic Messages | Unsupported |
@@ -41,6 +41,12 @@ above. The supported paths are also covered below the catalog seam:
 - Anthropic Messages to OpenAI Chat: complete and streaming text/tool
   translation plus explicit cross-dialect loss/refusal in
   `internal/anthropicchat/codec_test.go`;
+- Anthropic Messages to OpenAI Responses: composable client/provider dialect
+  sides, shared stream `Assembler`, `vmr1.` encrypted reasoning replay, local
+  `count_tokens`, closed-vocabulary error rendering, honest-identity ChatGPT
+  opt-in guardrails and early envelope in `internal/anthropicresponses`,
+  `internal/openairesponses`, `internal/exchange`, and
+  `internal/productruntime/claude_responses_*_test.go`;
 - OpenAI Responses passthrough: portable conversation/reasoning history and
   incremental Responses events in `internal/openairesponses` and
   `internal/responseschat` tests;

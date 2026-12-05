@@ -309,3 +309,11 @@ _Avoid_: viewer, OS user, provider Account
 **Actor**:
 The client-native Agent or Subagent identity that owns a Conversation.
 _Avoid_: Account, model
+
+**Glob Model Mapping**:
+A route-scoped requested-model pattern configured by the owner using `*` wildcards. Exact mappings win first, then the most specific glob pattern (most literal characters, shortest pattern, then configured order); unmatched model IDs pass through unchanged.
+_Avoid_: Model alias inference, global model map
+
+**Translation Notice**:
+A closed-vocabulary record attached to an Exchange or dry-run preview naming one field or capability that was normalized, synthesized, or not forwarded during cross-dialect translation.
+_Avoid_: Silent drop, error log

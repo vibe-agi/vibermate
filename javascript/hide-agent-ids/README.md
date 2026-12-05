@@ -45,6 +45,7 @@ v1 只替换计费行，服务方仍能把替换值与原值对应起来。已�
 - **不经过消息转换的请求**：Claude Code 的遥测（如 `/api/event_logging/v2/batch`）、特性开关等仍带真实标识。
   需要时在 Claude Code 中关闭非必要流量（`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`），或用连接策略阻止这些请求。
 - 托管模式的 Codex 转发本就不发送 `X-Codex-Turn-Metadata`；正文 `client_metadata` 中的副本由本脚本替换。
+- 在跨协议转换路由（例如 Claude Code 到 OpenAI Responses）上，计费行（`x-anthropic-billing-header`）、`metadata.user_id` 以及 `X-Claude-Code-*` 会话请求头本就不会发往上游，会话 ID 会被单向哈希为 `prompt_cache_key`。
 
 ## 性能
 
