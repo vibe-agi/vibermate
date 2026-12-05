@@ -238,3 +238,82 @@ func TestChatGPTRouteGuardPrecedesCodecResolution(t *testing.T) {
 		t.Fatalf("OpenAI API route error = %v, want an unsupported codec pair", err)
 	}
 }
+
+func TestChatGPTTranslationOptInGuardrails(t *testing.T) {
+	t.Parallel()
+	optedInFixture := func(wire string) (Environment, accountCatalog) {
+		value := routedFixture(t, 0, "openai_responses", "https://chatgpt.com/backend-api/codex", chatGPTRealmID)
+		route := &value.ClientEndpoints[0].ProtocolPlans[0].Destination.Upstream.Routes[0]
+		route.WireProfileRef = wire
+		catalog := accountCatalogFor(value)
+		for id, desc := range catalog {
+			desc.AllowTranslatedClients = true
+			catalog[id] = desc
+		}
+		return value, catalog
+	}
+
+	// Both follow-client (preserving client TLS/UA fingerprint) and vibermate
+	// (honest own-identity) compile when a single fixed opted-in account is used.
+	for _, wire := range []string{wireprofile.UpstreamWireProfileFollowClientValue, wireprofile.UpstreamWireProfileViberMateValue} {
+		t.Run("opted_in_"+wire, func(t *testing.T) {
+			t.Parallel()
+			value, catalog := optedInFixture(wire)
+			snapshot, err := translatingTestCompiler(t, catalog).Compile(value)
+			if err != nil {
+				t.Fatalf("Compile(%s) error = %v", wire, err)
+			}
+			codec := compiledDefaultRoute(t, snapshot, 0).CodecPlan()
+			if codec.ClientDialect() != protocolspec.DialectAnthropicMessages ||
+				codec.ProviderDialect() != protocolspec.DialectOpenAIResponses {
+				t.Fatalf("codec = %s -> %s", codec.ClientDialect(), codec.ProviderDialect())
+			}
+		})
+	}
+
+	t.Run("product_emulation_refused", func(t *testing.T) {
+		t.Parallel()
+		value, catalog := optedInFixture(wireprofile.UpstreamWireProfileClaudeCodeValue)
+		if _, err := translatingTestCompiler(t, catalog).Compile(value); !errors.Is(err, ErrTranslatedChatGPTRoute) {
+			t.Fatalf("Compile(emulate) error = %v, want ErrTranslatedChatGPTRoute", err)
+		}
+	})
+
+	t.Run("allow_account_history_refused", func(t *testing.T) {
+		t.Parallel()
+		value, catalog := optedInFixture(wireprofile.UpstreamWireProfileFollowClientValue)
+		value.ClientEndpoints[0].ProtocolPlans[0].Destination.Upstream.Routes[0].AllowAccountHistory = true
+		if _, err := translatingTestCompiler(t, catalog).Compile(value); !errors.Is(err, ErrTranslatedChatGPTRoute) {
+			t.Fatalf("Compile(history) error = %v, want ErrTranslatedChatGPTRoute", err)
+		}
+	})
+
+	t.Run("multiple_accounts_refused", func(t *testing.T) {
+		t.Parallel()
+		value, catalog := optedInFixture(wireprofile.UpstreamWireProfileFollowClientValue)
+		route := &value.ClientEndpoints[0].ProtocolPlans[0].Destination.Upstream.Routes[0]
+		extra := route.AccountPolicy.Accounts[0]
+		extra.ID = "account.second"
+		extra.DisplayName = "Second"
+		route.AccountPolicy.Accounts = append(route.AccountPolicy.Accounts, extra)
+		desc := catalog[route.AccountPolicy.FixedAccountID]
+		desc.ID = extra.ID
+		desc.DisplayName = extra.DisplayName
+		catalog[extra.ID] = desc
+		if _, err := translatingTestCompiler(t, catalog).Compile(value); !errors.Is(err, ErrTranslatedChatGPTRoute) {
+			t.Fatalf("Compile(two accounts) error = %v, want ErrTranslatedChatGPTRoute", err)
+		}
+	})
+
+	t.Run("identity_header_policy_refused", func(t *testing.T) {
+		t.Parallel()
+		value, catalog := optedInFixture(wireprofile.UpstreamWireProfileFollowClientValue)
+		fixed := value.ClientEndpoints[0].ProtocolPlans[0].Destination.Upstream.Routes[0].AccountPolicy.FixedAccountID
+		desc := catalog[fixed]
+		desc.SetsIdentityHeader = true
+		catalog[fixed] = desc
+		if _, err := translatingTestCompiler(t, catalog).Compile(value); !errors.Is(err, ErrTranslatedChatGPTRoute) {
+			t.Fatalf("Compile(identity header) error = %v, want ErrTranslatedChatGPTRoute", err)
+		}
+	})
+}

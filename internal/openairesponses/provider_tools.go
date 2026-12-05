@@ -67,10 +67,12 @@ func structuredOutputName(schema []byte) string {
 
 // planTool is one function tool the body declares.
 type planTool struct {
+	clientName  string
 	name        string
 	description string
 	parameters  []byte
 	strict      bool
+	deferred    bool
 }
 
 // planTools lays out the tools the body declares: Request.LoadedTools() in
@@ -131,10 +133,12 @@ func planTools(request protocolcore.Request, notices *planNotices) ([]planTool, 
 		}
 		normalized = normalized || removed
 		tools = append(tools, planTool{
+			clientName:  tool.Name,
 			name:        name,
 			description: tool.Description,
 			parameters:  parameters,
 			strict:      tool.StrictKnown && tool.Strict,
+			deferred:    tool.DeferLoading,
 		})
 		if tool.EagerInputStreaming {
 			if err := notices.add(protocolcore.NoticeEagerToolInputStreamingNotForwarded, path+".eager_input_streaming"); err != nil {

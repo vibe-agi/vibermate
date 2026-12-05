@@ -46,6 +46,7 @@ const (
 	planItemFunctionCall
 	planItemFunctionCallOutput
 	planItemReasoning
+	planItemAdditionalTools
 )
 
 type planPartKind uint8
@@ -95,6 +96,9 @@ type planItem struct {
 	content       string
 	contentSource bool
 	encrypted     string
+	// additionalTools holds deferred tools loaded at a tool_reference site
+	// when ToolPlacementAdditionalTools is active.
+	additionalTools []planTool
 }
 
 type planFormat struct {
@@ -112,6 +116,7 @@ type requestPlan struct {
 	topP              *float64
 	effort            string
 	summary           string
+	reasoningContext  string
 	verbosity         string
 	format            *planFormat
 	toolChoice        string // auto, required or none; empty with namedTool
@@ -120,6 +125,10 @@ type requestPlan struct {
 	instructions      []string
 	hasInstructions   bool
 	tools             []planTool
+	leadingTools      []planTool
+	deferredTools     map[string]planTool
+	emittedDeferred   map[string]struct{}
+	additionalTools   bool
 	items             []planItem
 	imageDetail       string
 	// current is the neutral message being planned; -1 for the system prompt.
@@ -167,13 +176,14 @@ func (side *ProviderSide) planRequest(
 	if err := budget.Reserve(cost); err != nil {
 		return requestPlan{}, protocolcore.NewFailure(protocolcore.ReasonInvalidClientRequest, "$", err)
 	}
-	profile := side.options.Profile
+	profile := side.profileFor(providerContext)
 	notices := &planNotices{budget: budget}
 	plan := requestPlan{
-		model:       request.EffectiveModel,
-		imageDetail: profile.ImageDetail,
-		current:     -1,
-		sizeHint:    int(min(cost.PayloadBytes, uint64(side.options.MaxRequestBytes))) + planSizeSlackBytes,
+		model:           request.EffectiveModel,
+		imageDetail:     profile.ImageDetail,
+		additionalTools: profile.ToolPlacement == ToolPlacementAdditionalTools,
+		current:         -1,
+		sizeHint:        int(min(cost.PayloadBytes, uint64(side.options.MaxRequestBytes))) + planSizeSlackBytes,
 	}
 	fail := func(err error) (requestPlan, error) {
 		plan.report = notices.builder.Build()
@@ -188,8 +198,24 @@ func (side *ProviderSide) planRequest(
 		return fail(err)
 	}
 	plan.tools = tools
+	if plan.additionalTools && len(tools) != 0 {
+		plan.leadingTools = make([]planTool, 0, len(tools))
+		plan.deferredTools = make(map[string]planTool)
+		plan.emittedDeferred = make(map[string]struct{})
+		for _, tool := range tools {
+			if tool.deferred {
+				plan.deferredTools[tool.clientName] = tool
+			} else {
+				plan.leadingTools = append(plan.leadingTools, tool)
+			}
+		}
+	}
 	if err := plan.planToolChoice(request, byClient); err != nil {
 		return fail(err)
+	}
+	if providerContext.UseResponsesLite {
+		plan.parallelToolCalls = false
+		plan.reasoningContext = "all_turns"
 	}
 	if len(request.System) != 0 {
 		switch profile.InstructionPlacement {
@@ -221,6 +247,16 @@ func (side *ProviderSide) planRequest(
 			return fail(err)
 		}
 	}
+	if plan.additionalTools && len(plan.deferredTools) != 0 {
+		for _, tool := range plan.tools {
+			if !tool.deferred {
+				continue
+			}
+			if _, emitted := plan.emittedDeferred[tool.clientName]; !emitted {
+				plan.leadingTools = append(plan.leadingTools, tool)
+			}
+		}
+	}
 	plan.report = notices.builder.Build()
 	return plan, nil
 }
@@ -238,6 +274,12 @@ func (plan *requestPlan) planEnvelope(
 	notices *planNotices,
 ) error {
 	switch {
+	case profile.MaxOutputTokens == MaxOutputTokensOmit:
+		if request.MaxOutputTokens > 0 {
+			if err := notices.add(protocolcore.NoticeMaxOutputTokensNotForwarded, "$.max_tokens"); err != nil {
+				return err
+			}
+		}
 	case sendsMaxOutputTokens(request):
 		plan.maxOutputTokens = max(minimumOutputTokens, request.MaxOutputTokens)
 	case request.MaxOutputTokens >= maxOutputTokensCap:
@@ -541,6 +583,26 @@ func (plan *requestPlan) planUserMessage(
 				return err
 			}
 			plan.push(item)
+			if plan.additionalTools && block.ToolResult.Parts != nil {
+				var loaded []planTool
+				for _, part := range block.ToolResult.Parts.Items {
+					if part.Kind != protocolcore.ToolResultPartToolReference {
+						continue
+					}
+					tool, ok := plan.deferredTools[part.ToolName]
+					if !ok {
+						continue
+					}
+					if _, already := plan.emittedDeferred[part.ToolName]; already {
+						continue
+					}
+					plan.emittedDeferred[part.ToolName] = struct{}{}
+					loaded = append(loaded, tool)
+				}
+				if len(loaded) > 0 {
+					plan.push(planItem{kind: planItemAdditionalTools, additionalTools: loaded})
+				}
+			}
 		default:
 			return unsupportedPlanInput(blockPath, "user content block")
 		}

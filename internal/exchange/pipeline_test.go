@@ -2471,12 +2471,14 @@ type testPlanOptions struct {
 	// requestPath resolves another operation of the client protocol than
 	// its create operation, such as Anthropic count_tokens.
 	requestPath string
+	wireProfile string
 }
 
 type testAccount struct {
-	id       string
-	revision environment.Revision
-	epoch    uint64
+	id                     string
+	revision               environment.Revision
+	epoch                  uint64
+	allowTranslatedClients bool
 }
 
 type testAccountCatalog map[string]environment.AccountDescriptor
@@ -2550,7 +2552,8 @@ func testEnvironment(
 			ID: account.id, Revision: account.revision, DisplayName: account.id,
 			UpstreamEndpointID: "target.primary", UpstreamEndpointRevision: 3,
 			RealmID: realm, Active: true,
-			BackendProtocols: []string{string(options.backend)},
+			AllowTranslatedClients: account.allowTranslatedClients,
+			BackendProtocols:       []string{string(options.backend)},
 		}
 	}
 	if options.originalAccount {
@@ -2619,8 +2622,13 @@ func testEnvironment(
 					},
 				},
 				BackendProtocol: string(options.backend), AccountPolicy: accountPolicy,
-				ModelPolicy:    modelPolicy,
-				WireProfileRef: wireprofile.UpstreamWireProfileFollowClientValue,
+				ModelPolicy: modelPolicy,
+				WireProfileRef: func() string {
+					if options.wireProfile != "" {
+						return options.wireProfile
+					}
+					return wireprofile.UpstreamWireProfileFollowClientValue
+				}(),
 			}},
 		}
 	}
@@ -2994,6 +3002,7 @@ func (authority *accountAuthorityDouble) Acquire(
 		account: providerauth.AccountRef{
 			ID: account.id, Revision: uint64(account.revision), CredentialEpoch: account.epoch,
 			RealmID: request.RealmID(), SettingsRevision: 1, EgressProfile: request.EgressProfile(),
+			AllowTranslatedClients: account.allowTranslatedClients,
 			ResolvedEgress: func() egressprofile.Resolved {
 				r, _ := egressprofile.RestoreResolved(request.EgressProfile(), egressprofile.SelectionFlow, 0)
 				return r

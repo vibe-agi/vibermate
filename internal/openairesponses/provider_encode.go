@@ -46,7 +46,7 @@ func (plan *requestPlan) encode(limit int) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if plan.effort != "" || plan.summary != "" {
+	if plan.effort != "" || plan.summary != "" || plan.reasoningContext != "" {
 		out = append(out, `,"reasoning":{`...)
 		separator := ""
 		if plan.effort != "" {
@@ -57,6 +57,11 @@ func (plan *requestPlan) encode(limit int) ([]byte, error) {
 		if plan.summary != "" {
 			out = append(out, separator+`"summary":`...)
 			out = appendJSONString(out, plan.summary)
+			separator = ","
+		}
+		if plan.reasoningContext != "" {
+			out = append(out, separator+`"context":`...)
+			out = appendJSONString(out, plan.reasoningContext)
 		}
 		out = append(out, '}')
 	}
@@ -91,24 +96,11 @@ func (plan *requestPlan) encode(limit int) ([]byte, error) {
 		}
 		out = append(out, `,"parallel_tool_calls":`...)
 		out = strconv.AppendBool(out, plan.parallelToolCalls)
-		out = append(out, `,"tools":[`...)
-		for index, tool := range plan.tools {
-			if index > 0 {
-				out = append(out, ',')
-			}
-			out = append(out, `{"type":"function","name":`...)
-			out = appendJSONString(out, tool.name)
-			if tool.description != "" {
-				out = append(out, `,"description":`...)
-				out = appendJSONString(out, tool.description)
-			}
-			out = append(out, `,"parameters":`...)
-			out = append(out, tool.parameters...)
-			out = append(out, `,"strict":`...)
-			out = strconv.AppendBool(out, tool.strict)
-			out = append(out, '}')
+		if !plan.additionalTools {
+			out = append(out, `,"tools":[`...)
+			out = appendToolDefinitions(out, plan.tools)
+			out = append(out, ']')
 		}
-		out = append(out, ']')
 	}
 	if plan.hasInstructions {
 		out = append(out, `,"instructions":"`...)
@@ -118,15 +110,23 @@ func (plan *requestPlan) encode(limit int) ([]byte, error) {
 		out = append(out, '"')
 	}
 	out = append(out, `,"input":[`...)
+	writtenItems := 0
+	if plan.additionalTools && len(plan.leadingTools) != 0 {
+		out = append(out, `{"type":"additional_tools","role":"developer","tools":[`...)
+		out = appendToolDefinitions(out, plan.leadingTools)
+		out = append(out, `]}`...)
+		writtenItems++
+	}
 	extensions := extensionTally{}
 	for index := range plan.items {
-		if index > 0 {
+		if writtenItems > 0 {
 			out = append(out, ',')
 		}
 		item := &plan.items[index]
 		if out, err = plan.appendItem(out, item, &extensions); err != nil {
 			return nil, err
 		}
+		writtenItems++
 		if len(out) > limit {
 			return nil, oversizedBody(item.path())
 		}
@@ -136,6 +136,26 @@ func (plan *requestPlan) encode(limit int) ([]byte, error) {
 		return nil, oversizedBody("$")
 	}
 	return out, nil
+}
+
+func appendToolDefinitions(out []byte, tools []planTool) []byte {
+	for index, tool := range tools {
+		if index > 0 {
+			out = append(out, ',')
+		}
+		out = append(out, `{"type":"function","name":`...)
+		out = appendJSONString(out, tool.name)
+		if tool.description != "" {
+			out = append(out, `,"description":`...)
+			out = appendJSONString(out, tool.description)
+		}
+		out = append(out, `,"parameters":`...)
+		out = append(out, tool.parameters...)
+		out = append(out, `,"strict":`...)
+		out = strconv.AppendBool(out, tool.strict)
+		out = append(out, '}')
+	}
+	return out
 }
 
 func oversizedBody(path string) error {
@@ -254,6 +274,10 @@ func (plan *requestPlan) appendItem(out []byte, item *planItem, extensions *exte
 			return nil, err
 		}
 		return append(out, '}'), nil
+	case planItemAdditionalTools:
+		out = append(out, `{"type":"additional_tools","role":"developer","tools":[`...)
+		out = appendToolDefinitions(out, item.additionalTools)
+		return append(out, `]}`...), nil
 	default:
 		return nil, errors.New("planned item kind is invalid")
 	}

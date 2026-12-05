@@ -67,6 +67,17 @@ func (side *ProviderSide) newTranslatedStream(
 	if err != nil {
 		return nil, err
 	}
+	if providerContext.StreamPreStarted {
+		// Advance both the assembler and the underlying client stream encoder
+		// past Start without emitting bytes: the exchange already wrote the
+		// provisional message_start downstream.
+		if _, err := assembler.Start(protocolpath.StreamStart{
+			ResponseID:    side.messageID(),
+			ReportedModel: request.EffectiveModel,
+		}); err != nil {
+			return nil, err
+		}
+	}
 	framer, err := newResponsesEventFramer(side.admission.options.MaxResponseBytes, side.admission.responseBudget())
 	if err != nil {
 		return nil, err

@@ -55,7 +55,8 @@ func parseProviderError(body []byte) providerErrorFields {
 	}
 	var root struct {
 		providerErrorObjectWire
-		Error json.RawMessage `json:"error"`
+		Error  json.RawMessage `json:"error"`
+		Detail json.RawMessage `json:"detail"`
 	}
 	if json.Unmarshal(body, &root) != nil {
 		return providerErrorFields{}
@@ -67,6 +68,17 @@ func parseProviderError(body []byte) providerErrorFields {
 			object = nested
 		} else {
 			object = providerErrorObjectWire{Message: root.Error}
+		}
+	} else if rawPresent(root.Detail) {
+		// ChatGPT backend rejections may carry {"detail":"..."} or an error object under detail.
+		var nested providerErrorObjectWire
+		if json.Unmarshal(root.Detail, &nested) == nil {
+			object = nested
+		} else {
+			object = providerErrorObjectWire{Message: root.Detail}
+			if detailCode := strings.TrimSpace(jsonString(root.Detail)); protocolcore.KnownClassifiedErrorCode(detailCode) != "" {
+				object.Code = root.Detail
+			}
 		}
 	}
 	fields := providerErrorFields{
@@ -167,6 +179,9 @@ func (side *ProviderSide) classify(
 		Param:      protocolcore.KnownProviderErrorParam(fields.param),
 		RetryAfter: side.retryAfter(header, fields),
 	}
+	if fields.resetsAt != nil && *fields.resetsAt > 0 {
+		result.ResetsAt = int64(*fields.resetsAt)
+	}
 	clientError := status == 0 || (status >= 400 && status < 500)
 	contextWindow := hasCode("context_length_exceeded", "context_window_exceeded") ||
 		strings.Contains(message, "context window") || strings.Contains(message, "context length") ||
@@ -199,6 +214,8 @@ func (side *ProviderSide) classify(
 		result.Class = protocolcore.ProviderErrorStructuredOutput
 	case clientError && hasCode("cyber_policy", "bio_policy", "content_policy_violation", "invalid_prompt"):
 		result.Class = protocolcore.ProviderErrorPolicy
+	case clientError && hasCode("usage_not_included"):
+		result.Class = protocolcore.ProviderErrorPermission
 	case status == 400 || status == 422:
 		result.Class = protocolcore.ProviderErrorInvalidRequest
 	case status == 401 || hasCode("invalid_api_key"):
@@ -209,6 +226,8 @@ func (side *ProviderSide) classify(
 		result.Class = protocolcore.ProviderErrorNotFound
 	case status == 413:
 		result.Class = protocolcore.ProviderErrorRequestTooLarge
+	case (status == 429 || status == 0) && hasCode("usage_limit_reached"):
+		result.Class = protocolcore.ProviderErrorUsageLimit
 	case (status == 429 || status == 0) && hasCode("insufficient_quota", "credit_balance_exhausted"):
 		result.Class = protocolcore.ProviderErrorQuotaExhausted
 	case status == 429 || (status == 0 && hasCode("rate_limit_exceeded")):

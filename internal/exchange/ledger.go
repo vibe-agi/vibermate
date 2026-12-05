@@ -25,6 +25,7 @@ type ledgerState struct {
 	upstreamResponses          uint32
 	upstreamBodyBytes          int64
 	downstreamHoldEnvelope     bool
+	downstreamProvisionalStart bool
 	downstreamOrdinaryHeader   bool
 	downstreamProviderMetadata bool
 	downstreamSemanticBytes    int64
@@ -47,6 +48,7 @@ type LedgerSnapshot struct {
 	UpstreamResponses          uint32
 	UpstreamBodyBytes          int64
 	DownstreamHoldEnvelope     bool
+	DownstreamProvisionalStart bool
 	DownstreamOrdinaryHeaders  bool
 	DownstreamProviderMetadata bool
 	DownstreamSemanticBytes    int64
@@ -96,6 +98,29 @@ func (ledger *CommitLedger) RecordHoldEnvelope() error {
 		return errors.New("ordinary downstream headers are already committed")
 	}
 	ledger.state.downstreamHoldEnvelope = true
+	return nil
+}
+
+// RecordProvisionalStart records that a ViberMate-minted opening event (such as
+// an early Anthropic message_start with a msg_vm_... id) was written on an
+// already-open Hold envelope before upstream headers arrived. Because it carries
+// no provider metadata or semantic output, transport resends remain allowed
+// until real upstream semantics are written.
+func (ledger *CommitLedger) RecordProvisionalStart() error {
+	ledger.mu.Lock()
+	defer ledger.mu.Unlock()
+	if !ledger.state.downstreamHoldEnvelope {
+		return errors.New("provisional start requires an open Hold envelope")
+	}
+	if ledger.state.downstreamProvisionalStart {
+		return errors.New("downstream provisional start is already committed")
+	}
+	if ledger.state.downstreamSemanticWrites != 0 ||
+		ledger.state.downstreamTerminal ||
+		ledger.state.downstreamFailure {
+		return errors.New("cannot record provisional start after semantic or terminal state")
+	}
+	ledger.state.downstreamProvisionalStart = true
 	return nil
 }
 
@@ -223,6 +248,7 @@ func (ledger *CommitLedger) Snapshot() LedgerSnapshot {
 		UpstreamResponses:          ledger.state.upstreamResponses,
 		UpstreamBodyBytes:          ledger.state.upstreamBodyBytes,
 		DownstreamHoldEnvelope:     ledger.state.downstreamHoldEnvelope,
+		DownstreamProvisionalStart: ledger.state.downstreamProvisionalStart,
 		DownstreamOrdinaryHeaders:  ledger.state.downstreamOrdinaryHeader,
 		DownstreamProviderMetadata: ledger.state.downstreamProviderMetadata,
 		DownstreamSemanticBytes:    ledger.state.downstreamSemanticBytes,

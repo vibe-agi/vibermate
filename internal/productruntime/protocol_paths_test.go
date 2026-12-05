@@ -143,7 +143,7 @@ func TestProductionProtocolPathTableIsTheExistingFourAndTheTranslatedPair(t *tes
 		{anthropicchat.MessagesCodecPairID, anthropicchat.MessagesCodecRevision, ChatGPTTargetNative},
 		{responseschat.CodecPairID, responseschat.CodecRevision, ChatGPTTargetNative},
 		{responseschat.ResponsesPassthroughCodecPairID, responseschat.ResponsesPassthroughCodecRevision, ChatGPTTargetNative},
-		{anthropicresponses.CodecPairID, anthropicresponses.CodecRevision, ChatGPTTargetRefused},
+		{anthropicresponses.CodecPairID, anthropicresponses.CodecRevision, ChatGPTTargetOptIn},
 	}
 	if len(specs) != len(want) {
 		t.Fatalf("table has %d paths, want %d", len(specs), len(want))
@@ -162,8 +162,8 @@ func TestProductionProtocolPathTableIsTheExistingFourAndTheTranslatedPair(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		// Only the composed path carries the refused rule.
-		if path.IsComposed() != (spec.ChatGPTTarget == ChatGPTTargetRefused) {
+		// Only the composed path carries the opt-in rule.
+		if path.IsComposed() != (spec.ChatGPTTarget == ChatGPTTargetOptIn) {
 			t.Fatalf("%s composed=%v but ChatGPT rule %q", spec.Definition.ID.String(), path.IsComposed(), spec.ChatGPTTarget)
 		}
 	}

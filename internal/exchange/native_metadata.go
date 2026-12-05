@@ -11,16 +11,22 @@ import (
 
 	"github.com/vibe-agi/vibermate/internal/environment"
 	"github.com/vibe-agi/vibermate/internal/protocolcore"
+	"github.com/vibe-agi/vibermate/internal/protocolspec"
 	"github.com/vibe-agi/vibermate/internal/providerauth"
 	"github.com/vibe-agi/vibermate/internal/providertransport"
 )
 
 const codexTurnStateHeader = "X-Codex-Turn-State"
 
-// Only protocol metadata crosses a managed credential boundary. In particular,
-// never copy cookies, authentication, hop-by-hop fields or compressed-body
-// validators onto our normalized downstream representation.
+// nativeResponseHeaders filters upstream protocol metadata across a managed
+// credential boundary. For non-Anthropic dialects (Codex / OpenAI), Codex
+// metadata and metered quota headers are preserved; Anthropic clients use
+// nativeResponseHeadersForDialect so Codex-only headers never leak downstream.
 func nativeResponseHeaders(source http.Header) http.Header {
+	return nativeResponseHeadersForDialect(source, "")
+}
+
+func nativeResponseHeadersForDialect(source http.Header, clientDialect protocolspec.Dialect) http.Header {
 	result := make(http.Header)
 	hop := make(map[string]bool)
 	for _, connection := range headerValuesFold(source, "Connection") {
@@ -28,20 +34,23 @@ func nativeResponseHeaders(source http.Header) http.Header {
 			hop[strings.ToLower(strings.TrimSpace(name))] = true
 		}
 	}
+	anthropicClient := clientDialect == protocolspec.DialectAnthropicMessages
 	for name, values := range source {
 		lower := strings.ToLower(name)
 		allowed := false
 		switch lower {
-		case "x-request-id", "request-id", "retry-after", "retry-after-ms", "x-should-retry", "x-models-etag",
+		case "x-request-id", "request-id", "retry-after", "retry-after-ms", "x-should-retry":
+			allowed = true
+		case "x-models-etag",
 			"openai-model", "x-openai-model", "x-reasoning-included", "x-codex-turn-state",
 			"x-codex-promo-message", "x-codex-rate-limit-reached-type",
 			"x-codex-credits-has-credits", "x-codex-credits-unlimited", "x-codex-credits-balance",
 			"x-codex-safety-buffering-enabled", "x-codex-safety-buffering-faster-model":
-			allowed = true
+			allowed = !anthropicClient
 		default:
 			// Codex discovers metered families by suffix, including model-specific
 			// limits; enumerating individual models would lose new quota windows.
-			if strings.HasPrefix(lower, "x-") {
+			if !anthropicClient && strings.HasPrefix(lower, "x-") {
 				for _, suffix := range []string{"-primary-used-percent", "-primary-window-minutes",
 					"-primary-reset-at", "-secondary-used-percent", "-secondary-window-minutes",
 					"-secondary-reset-at", "-limit-name"} {
@@ -224,7 +233,7 @@ func (pipeline *Pipeline) replayCodexTurnState(request ClientRequest, selection 
 }
 
 func (pipeline *Pipeline) managedResponseHeaders(request ClientRequest, selection frozenSelection, frozen providertransport.Request, decoded protocolcore.Request, source http.Header) http.Header {
-	headers := nativeResponseHeaders(source)
+	headers := nativeResponseHeadersForDialect(source, selection.codecPlan.ClientDialect())
 	if isNativeCodexSelection(request, selection) {
 		rewriteMappedModelHeaders(headers, decoded.RequestedModel, decoded.EffectiveModel)
 	}

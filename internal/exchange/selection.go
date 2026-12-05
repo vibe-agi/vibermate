@@ -112,8 +112,9 @@ type frozenSelection struct {
 	codecPlan            protocolspec.CodecPlan
 	policySet            environment.PolicySet
 	// chatGPTPlan marks a target that is a ChatGPT plan, which serves only
-	// clients of its own dialect (the frozen target's IsChatGPTPlan).
-	chatGPTPlan bool
+	// clients of its own dialect unless explicitly opted in.
+	chatGPTPlan            bool
+	allowTranslatedChatGPT bool
 }
 
 func validateFrozenRequestPlan(plan environment.RequestPlan) error {
@@ -299,6 +300,7 @@ func selectFrozenPlan(plan environment.RequestPlan) (frozenSelection, error) {
 		selection.targetRealm = targetResource.RealmID
 		selection.target = target
 		selection.chatGPTPlan = targetResource.IsChatGPTPlan()
+		selection.allowTranslatedChatGPT = route.AllowsTranslatedChatGPT()
 		selection.provenance = provenance
 	default:
 		return frozenSelection{}, errors.New("Environment Destination is unsupported")

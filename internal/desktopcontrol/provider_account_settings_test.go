@@ -37,6 +37,7 @@ func (control *settingsAccountControl) SetSettings(_ context.Context, command pr
 	control.view.Account.EgressProfile = command.EgressProfile
 	control.view.Account.AutomaticRefresh = command.AutomaticRefresh
 	control.view.Account.CyberAccessProgram = command.CyberAccessProgram
+	control.view.Account.AllowTranslatedClients = command.AllowTranslatedClients
 	return control.view, nil
 }
 

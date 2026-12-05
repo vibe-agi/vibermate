@@ -101,7 +101,7 @@ func TestControlProtocolPathsMatchTable(t *testing.T) {
 			ClientProtocol:  string(environment.ClientProtocolAnthropicMessages),
 			BackendProtocol: string(environment.ClientProtocolOpenAIResponses),
 			Translated:      true,
-			ChatGPTTarget:   string(productruntime.ChatGPTTargetRefused),
+			ChatGPTTarget:   string(productruntime.ChatGPTTargetOptIn),
 		},
 	}
 	if !slices.Equal(page.Items, want) {

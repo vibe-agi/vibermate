@@ -308,3 +308,20 @@ func (path *Path) RenderProviderError(
 	}
 	return path.composition.client.RenderProviderError(request, providerError), nil
 }
+
+// StartProvisionalStream renders the client's stream-opening bytes before an
+// upstream stream exists (for example, an early message_start when a ChatGPT
+// upstream withholds headers past the early-envelope budget).
+func (path *Path) StartProvisionalStream(
+	request protocolcore.Request,
+	start StreamStart,
+) ([]byte, error) {
+	if !path.IsComposed() {
+		return nil, ErrCapabilityUnsupported
+	}
+	encoder, err := path.composition.client.NewStreamEncoder(request)
+	if err != nil {
+		return nil, err
+	}
+	return encoder.Start(start)
+}
