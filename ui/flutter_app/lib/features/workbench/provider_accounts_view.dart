@@ -129,6 +129,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
         PageHeading(
           title: copy('provider_accounts.title'),
           help: copy('provider_accounts.subtitle'),
+          summary: copy('provider_accounts.summary'),
           copy: copy,
           trailing: LayoutBuilder(
             builder: (context, constraints) {

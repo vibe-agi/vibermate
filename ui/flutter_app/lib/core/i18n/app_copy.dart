@@ -10,6 +10,8 @@ final class AppCopy {
 
   final Map<String, String> _values;
 
+  static Iterable<String> get keys => _en.keys;
+
   String? maybe(String key) => _values[key] ?? _en[key];
 
   String call(String key) {
@@ -29,6 +31,29 @@ final class AppCopy {
       result = result.replaceAll('{${entry.key}}', '${entry.value}');
     }
     return result;
+  }
+
+  /// Formats a count-dependent copy entry using `${key}_one` when [count] is 1
+  /// and that singular key exists in the catalog, falling back to [key].
+  String plural(
+    String key,
+    int count, [
+    Map<String, Object> values = const {},
+  ]) {
+    final selected = count == 1 && maybe('${key}_one') != null
+        ? '${key}_one'
+        : key;
+    return format(selected, {'count': count, ...values});
+  }
+
+  /// Looks up `$family.$value` and falls back to a humanised label when an
+  /// unfamiliar protocol/runtime code arrives from a newer server.
+  String localized(String family, String value) {
+    final found = maybe('$family.$value');
+    if (found != null) return found;
+    final words = value.replaceAll('-', ' ').replaceAll('_', ' ').trim();
+    if (words.isEmpty) return words;
+    return '${words[0].toUpperCase()}${words.substring(1)}';
   }
 
   static final bool _catalogsAreValid = _validateCatalogs();
@@ -60,7 +85,7 @@ final class AppCopy {
         'The control request timed out. The operation may already have completed. Refresh to check the latest state before deciding whether to retry. When loading records, this timeout alone does not show that Agent work failed.',
     'native.empty': 'No tool activity recorded',
     'native.readerUnavailable':
-        'Tool activity cannot be read. Refresh this Capture.',
+        'Tool activity cannot be read. Refresh this session.',
     'native.loginUnknown': 'Login not confirmed',
     'native.parameters': 'Parameters',
     'native.result': 'Result',
@@ -91,7 +116,7 @@ final class AppCopy {
     'native.deny': 'Deny',
     'native.unavailable': 'Details are unavailable. Request a new approval.',
     'native.truncated':
-        'Parameters are shortened. Approval applies to the complete frozen request.',
+        'Parameters are shortened. Approval applies to the complete request.',
     'native.action.tool_call': 'Call tool',
     'native.action.ping_reply': 'Reply to the server’s connection check',
     'native.action.form_reply': 'Send the client’s form response',
@@ -144,7 +169,7 @@ final class AppCopy {
     'reader.inspect_hint':
         'Open details beside a message. The conversation stays in place.',
     'reader.detail.tools': 'Tool calls',
-    'reader.detail.reasoning': 'Recorded reasoning',
+    'reader.detail.reasoning': 'Recorded reasoning summary',
     'reader.detail.context': 'Request context',
     'reader.detail.usage': 'Tokens and estimated cost',
     'reader.detail.raw': 'Protocol evidence',
@@ -185,7 +210,7 @@ final class AppCopy {
         'Input snapshot · {count} messages · new input not established',
     'reader.no_text': 'No recorded text reply for this request.',
     'reader.tools': 'Actions · {count}',
-    'reader.reasoning': 'Reasoning · {count}',
+    'reader.reasoning': 'Reasoning summary · {count}',
     'reader.context': 'Earlier context',
     'reader.raw': 'Original record',
     'reader.loaded_usage':
@@ -261,11 +286,11 @@ final class AppCopy {
     'acp.setup.paths':
         'GUI apps may not inherit your shell PATH. Use absolute paths and include Node in env.PATH for npm adapters; shell aliases do not work. Install the ACP adapter separately.',
     'error.account_selection_empty':
-        'No usable accounts are linked to this service. Link a ready account under Upstream services, then review the policy again.',
+        'No usable account is linked to this service. Open Accounts → Manage services, link an account, then review the routing set again.',
     'error.deleted_refresh_failed':
         'Deleted successfully, but the list could not be refreshed. Refresh the page; there is no need to delete it again.',
     'error.account_scope_mismatch':
-        'This account is not linked to the service, or its address or sign-in type does not match. Check the linked accounts under Upstream services.',
+        'This account is not linked to the service, or its address or sign-in type does not match. Check the linked accounts in Accounts → Manage services.',
     'error.account_in_use':
         'This account is still used by a routing set or an active request. Update the affected routing sets and wait for requests to finish before unlinking or deleting it.',
     'error.account_busy':
@@ -286,7 +311,7 @@ final class AppCopy {
     'error.configuration_conflict':
         'The configuration changed before this edit was saved. Refresh the page and review your changes again.',
     'error.policy_review_stale':
-        'This policy review is no longer current. Review the draft again before publishing.',
+        'This routing set review is no longer current. Review the draft again before publishing.',
     'error.configuration_invalid':
         'These settings could not be accepted. Check the selected service, account and required fields, then try again.',
     'error.ip_allowlist_entry_invalid':
@@ -444,7 +469,7 @@ final class AppCopy {
     'ledger.outcome.failed': 'Failed',
     'nav.captures': 'Sessions',
     'nav.environments': 'Routing',
-    'nav.routes': 'Upstream services',
+    'nav.routes': 'AI services',
     'nav.provider_accounts': 'Accounts',
     'provider_accounts.title': 'Accounts',
     'provider_accounts.refresh_all': 'Refresh all accounts',
@@ -497,7 +522,7 @@ final class AppCopy {
     'environment.account_history.allow':
         'Allow /usage to read this account’s history',
     'environment.account_history.detail':
-        'Shares account-wide historical usage, beyond this session. Off by default; changing accounts clears this permission.',
+        'Lets account scripts inspect prior account choices within this session.',
     'environment.account_history.ambiguous':
         'Account queries need one fixed route and account. Dynamic selection cannot identify an account before a turn.',
     'account_facts.resets': 'Resets {time} (local time)',
@@ -556,7 +581,7 @@ final class AppCopy {
     'account_facts.failed_stale':
         'Refresh failed · Showing the last successful snapshot.',
     'provider_accounts.subtitle':
-        'Manage AI service credentials in one place; select accounts in your traffic configuration.',
+        'API keys and subscriptions, such as a ChatGPT plan, that ViberMate can use to send your agents\' requests.\nOptional. Agents keep using their own login unless a routing set uses an account from here.\nAn account takes effect only after it is linked to its service and a routing set selects it.',
     'provider_accounts.search': 'Search accounts, notes, email or service',
     'provider_accounts.alias': 'Label: {name}',
     'provider_accounts.sort.label': 'Sort accounts',
@@ -574,7 +599,7 @@ final class AppCopy {
     'provider_accounts.details.hide': 'Hide account details',
     'provider_accounts.details.identity': 'Account identity',
     'provider_accounts.details.credential_dates': 'Credential dates',
-    'provider_accounts.details.runtime_settings': 'Network & cyber settings',
+    'provider_accounts.details.runtime_settings': 'Network and cyber settings',
     'provider_accounts.automatic_refresh': 'Auto refresh',
     'provider_accounts.automatic_refresh.unsupported':
         'Automatic credential refresh is not supported for this account type.',
@@ -611,11 +636,11 @@ final class AppCopy {
     'provider_accounts.cyber_access.refresh': 'Refresh support',
     'provider_accounts.cyber_access.retry': 'Retry support check',
     'provider_accounts.egress.detail':
-        'Overrides the traffic profile for this account, including model calls, OAuth refresh, quota and history. Applies to new requests; a failed exit never falls back to direct. Manage exits in Settings → Network exits.',
-    'provider_accounts.egress.inherit': 'Follow traffic profile',
+        'Sends everything this account does (model calls, sign-in renewal, quota and history checks) through this exit instead of the routing set\'s. Applies to new requests. If the exit fails, the request fails; it never falls back to a direct connection. Manage exits on the Network exits page.',
+    'provider_accounts.egress.inherit': 'Follow the routing set',
     'provider_accounts.egress.inherit.detail':
-        'Model calls follow the traffic profile. Independent account operations use the global default.',
-    'environment.egress.use_global': 'Use global default',
+        'Model calls use the routing set\'s exit. Quota checks and sign-in renewal use the default exit.',
+    'environment.egress.use_global': 'Follow the default exit',
     'provider_accounts.settings.failed':
         'Could not save account settings. Check the connection and try again.',
     'provider_accounts.settings.conflict':
@@ -834,7 +859,7 @@ final class AppCopy {
     'evidence_search.match.status': 'status',
     'evidence_search.match.error': 'error',
     'evidence_search.match.source': 'client',
-    'evidence_search.match.exchange': 'Exchange',
+    'evidence_search.match.exchange': 'Request',
     'evidence_search.match.time': 'time',
     'capture.running': 'Running now',
     'capture.history': 'History',
@@ -950,7 +975,7 @@ final class AppCopy {
         'Claude Code\'s non-streaming retry is off: a stream that breaks ends the turn instead of being sent again as a second, separately billed request.',
     'capture.protection.structured_workspace_tools': 'Safe file tools allowed',
     'capture.protection.structured_workspace_tools.detail':
-        'With “Ask before tools run” or “Allow only proven-safe tools”, the client\'s built-in Read, Edit, Write and NotebookEdit inside this workspace run without a question. Changes to Git, editor, direnv and agent settings still ask.',
+        'In "Ask before tools" or "Allow proven-safe tools only", the client\'s built-in Read, Edit, Write and NotebookEdit run inside this workspace without asking. Changes to Git, editor, direnv and agent settings still ask.',
     'capture.protection.responses_data_keepalive': 'Keepalive while tools wait',
     'capture.protection.responses_data_keepalive.detail':
         'Codex receives a keepalive it counts as progress, so a long tool decision does not end its stream.',
@@ -995,7 +1020,7 @@ final class AppCopy {
     'capture.manual.duration': 'Temporary lifetime',
     'capture.manual.duration.hours': '{count} hours',
     'capture.manual.duration.minutes': '{count} minutes',
-    'capture.manual.review.title': 'What ViberMate will see',
+    'capture.manual.review.title': 'What ViberMate will record',
     'capture.manual.review.builtin':
         '{set}: requests go unchanged to the service the app chose, with its own login, and ViberMate records them.',
     'capture.manual.review.semantic':
@@ -1062,20 +1087,21 @@ final class AppCopy {
         'Dedicated proxy login; Exchanges stay separate without a client session identifier.',
     'capture.environment': 'Routing set',
     'capture.environment.help':
-        'Each Turn freezes the routing set revision it starts with. Applying a published revision affects only the next Turn; launch environment changes still require a restart.',
+        'Running sessions stay on the version they started with until you switch them.',
     'capture.environment.history':
         'This run has ended. Each Turn keeps the routing set actually used for that request.',
     'capture.environment.current': 'Routing set',
-    'capture.environment.revisions': 'Started r{launch} · using r{current}',
+    'capture.environment.revisions':
+        'Routing set version {current} (started on {launch})',
     'capture.environment.revisions_update':
-        'Started r{launch} · using r{current} · published r{latest}',
-    'capture.environment.apply_latest': 'Apply to next Turn',
+        'Routing set version {current} (started on {launch}) · version {latest} is available',
+    'capture.environment.apply_latest': 'Use from next request',
     'notice.capture_environment_applied':
         'The published routing set will be used by the next Turn.',
     'capture.conversation': 'Session conversation',
     'capture.conversations': 'Conversations',
     'capture.conversation_select': 'Conversation',
-    'capture.session': 'View thread',
+    'capture.session': 'Agent session',
     'capture.session_scope':
         'Filters evidence only; does not switch the client session.',
     'capture.session_unavailable': 'Requests without a thread identity',
@@ -1087,10 +1113,10 @@ final class AppCopy {
     'capture.conversation_count': '{count} conversations',
     'capture.turn_timeline': 'Turn timeline',
     'capture.revoke': 'Revoke proxy login',
-    'capture.revoke.confirm': 'Stop this proxy login?',
+    'capture.revoke.confirm': 'Revoke this proxy login?',
     'capture.revoke.detail':
         'New connections using this login will stop. Conversation and Activity evidence remain available.',
-    'capture.revoke.action': 'Revoke login',
+    'capture.revoke.action': 'Revoke proxy login',
     'common.cancel': 'Cancel',
     'common.continue': 'Continue',
     'deletion.confirm': 'Delete',
@@ -1123,8 +1149,7 @@ final class AppCopy {
     'deletion.holder.owned_account': 'Linked upstream account',
     'deletion.environment.title': 'Delete this routing set?',
     'deletion.environment.consequence':
-        'It stops being available for new runs. Evidence already recorded '
-        'against it keeps the exact revision each Turn ran under.',
+        'It stops being available for new runs. Records already saved keep the version each request used.',
     'deletion.endpoint.title': 'Delete this upstream service?',
     'deletion.endpoint.consequence':
         'It stops being available for new routes. Past Exchanges keep naming '
@@ -1155,7 +1180,7 @@ final class AppCopy {
     'common.hide_directory': 'Hide list',
     'common.show_directory': 'Show list',
     'common.resize_directory': 'Drag to resize list',
-    'common.revision': 'Revision {revision}',
+    'common.revision': 'Version {revision}',
     'common.system': 'System',
     'common.active': 'Active',
     'common.disabled': 'Disabled',
@@ -1330,7 +1355,7 @@ final class AppCopy {
     'activity.status.canceled': 'Canceled',
     'exchange.failure.default.title': 'The Agent request did not complete.',
     'exchange.failure.default.action':
-        'Inspect the frozen evidence below, correct the failing boundary, and retry.',
+        'See which step failed in this request\'s technical details, fix it, then ask the agent to try again.',
     'exchange.failure.provider_stream_truncated.title':
         'The upstream stream ended before completion.',
     'exchange.failure.provider_stream_truncated.action':
@@ -1367,7 +1392,7 @@ final class AppCopy {
     'exchange.failure.provider_transport_failed.title':
         'The upstream network request failed; the exact stage is unknown.',
     'exchange.failure.provider_transport_failed.action':
-        'Inspect the outbound attempt and selected network exit, then check upstream reachability and retry.',
+        'Check the network exit this request used and whether the service is reachable, then try again.',
     'exchange.failure.provider_transport_dns.title':
         'Name lookup failed on the outbound path.',
     'exchange.failure.provider_transport_dns.action':
@@ -1379,7 +1404,7 @@ final class AppCopy {
     'exchange.failure.provider_transport_profile.title':
         'The selected TLS fingerprint could not be prepared for this request.',
     'exchange.failure.provider_transport_profile.action':
-        'Review the frozen wire profile and captured client TLS evidence, publish a compatible profile, then retry.',
+        'Check the route\'s connection profile and client TLS details, publish a compatible setting, then try again.',
     'exchange.failure.provider_transport_handshake.title':
         'The upstream TLS handshake failed before an HTTP response.',
     'exchange.failure.provider_transport_handshake.action':
@@ -1415,11 +1440,11 @@ final class AppCopy {
     'exchange.failure.message_transform_failed.title':
         'A message transform script failed.',
     'exchange.failure.message_transform_failed.action':
-        'Inspect the script stage below, fix the published rule, then retry.',
+        'A script stopped with an error. Open the script, fix it and publish it again, then let the agent retry.',
     'exchange.failure.unsupported_client_input.title':
         'ViberMate rejected the Agent request before contacting an upstream service.',
     'exchange.failure.unsupported_client_input.action':
-        'Check the listed request field and client protocol, then retry.',
+        'Nothing was sent to the AI service: ViberMate could not read the field named in the technical details.',
     'conversation.load_earlier': 'Load earlier turns',
     'conversation.load_earlier_exchanges': 'Load earlier exchanges',
     'conversation.latest': 'Latest',
@@ -1429,19 +1454,19 @@ final class AppCopy {
     'conversation.collapse': 'Collapse Turn details',
     'capture.conversation_expand_branch': 'Expand conversation branch',
     'capture.conversation_collapse_branch': 'Collapse conversation branch',
-    'conversations.turn_count': '{count} Turns',
+    'conversations.turn_count': '{count} requests',
     'exchange.content.not_recorded':
-        'No saved conversation content is available. Check this Exchange\'s frozen recording policy and request status; routing and attempt details remain available.',
+        'No content is saved for this request. That depends on the routing set\'s recording setting and on how far the request got. Routing and delivery attempts are still shown.',
     'exchange.environment.frozen':
         '{environment} · frozen routing set r{revision}',
     'exchange.model.requested': 'Requested',
     'exchange.model.effective': 'Effective',
     'exchange.max_output': 'Max output',
-    'exchange.content.incremental': 'Incremental view',
+    'exchange.content.incremental': 'Show only new messages',
     'exchange.content.full': 'Full frozen snapshot',
     'exchange.projection':
         '{relationship} · {visible} visible of {total} frozen messages',
-    'exchange.projection.relationship.checkpoint': 'Checkpoint',
+    'exchange.projection.relationship.checkpoint': 'All messages are new',
     'exchange.role.system': 'System context',
     'exchange.system_parameter': 'Request instructions',
     'exchange.system.collapsed': 'Collapsed · {size}',
@@ -1454,7 +1479,7 @@ final class AppCopy {
     'exchange.content.value': 'message content',
     'exchange.role.developer': 'Developer context',
     'exchange.role.user': 'User',
-    'exchange.role.assistant': 'Assistant',
+    'exchange.role.assistant': 'Agent reply',
     'exchange.role.tool': 'Tool',
     'exchange.content.omitted': '{bytes} bytes omitted by recording policy',
     'exchange.content.reasoning': 'Recorded reasoning',
@@ -1483,7 +1508,7 @@ final class AppCopy {
     'exchange.usage.cache_read': 'cache read',
     'exchange.usage.output': 'output',
     'exchange.usage.reasoning': 'reasoning',
-    'exchange.response.pending': 'Waiting for the terminal response…',
+    'exchange.response.pending': 'Waiting for the reply…',
     'exchange.stop.end_turn': 'Completed',
     'exchange.stop.max_tokens': 'Output limit',
     'exchange.stop.tool_use': 'Tool call',
@@ -1547,8 +1572,6 @@ final class AppCopy {
     'exchange.client.field.local_source': 'Local source',
     'exchange.evidence': 'Frozen routing and attempt evidence',
     'exchange.attempts': 'attempts',
-    'exchange.attempt.one': '1 attempt',
-    'exchange.attempt.many': '{count} attempts',
     'exchange.raw.title': 'Raw HTTP',
     'exchange.raw.value': 'raw HTTP',
     'exchange.raw.summary': '{count} boundary messages',
@@ -1677,14 +1700,14 @@ final class AppCopy {
     'exchange.raw.state.unavailable': 'Unavailable',
     'environment.title': 'Routing',
     'environment.subtitle':
-        'Choose where each Claude or Codex request goes and which rules apply',
+        'Decide where your agents\' requests go: which service and account they use, which scripts run on the way and which network exit they leave through.\nOptional. Without a routing set, each request goes to the service the agent normally uses, with the agent\'s own login.\nFrom Terminal, an agent uses a routing set only when you start it with vibermate run --env <routing-set-id>. Apps you connect in ViberMate pick one when you connect them.',
     'environment.connection_only':
         'Connection-only capture. Encrypted traffic keeps its Original Destination; ViberMate records connection metadata only.',
     'environment.no_client_flows':
         'No Client Flow is configured. New sessions keep each request\'s Original Destination and record connection metadata.',
     'environment.clients': 'Client endpoints',
     'environment.client_target': 'Client target',
-    'environment.mapping.client': 'Client protocol & origin',
+    'environment.mapping.client': 'Client protocol and origin',
     'environment.mapping.codex_login_hint':
         'Codex: ChatGPT login uses chatgpt.com; API key uses api.openai.com. Add both flows if you use both login methods.',
     'environment.mapping.upstream': 'Upstream service',
@@ -1700,24 +1723,24 @@ final class AppCopy {
     'environment.path.default_exit': 'Default exit',
     'environment.path.exit_inherit': 'Follows Network exits',
     'environment.path.exit_account': "Set by the account",
-    'environment.routes': '{count} upstream routes',
+    'environment.routes': '{count} routes',
     'environment.live.title': 'Running on it now · {count}',
     'environment.live.none':
         'No session is running on it. Start one with a command above.',
     'environment.live.disabled':
         'Agents can\'t start with this routing set while it\'s disabled. Running sessions keep going.',
     'environment.disabled_marker': 'Disabled',
-    'environment.live.started_on': 'started on revision {revision}',
+    'environment.live.started_on': 'on an older version',
     'environment.launch.title': 'Start with this routing set',
     'environment.select': 'Select a routing set.',
-    'environment.history.loading': 'Loading the frozen routing set revision…',
-    'environment.history.frozen': 'Frozen evidence',
-    'environment.history.current': 'Back to current',
-    'environment.history.inspect': 'Inspect frozen routing set r{revision}',
+    'environment.history.loading': 'Loading routing set version…',
+    'environment.history.frozen': 'As used · read-only',
+    'environment.history.current': 'View latest version',
+    'environment.history.inspect': 'View version {revision}',
     'environment.history.detail':
         'Read-only routing set revision {revision}. Current configuration is unchanged.',
     'environment.history.semantics':
-        'Read-only frozen routing set revision {revision}',
+        'Read-only version {revision} as used by that session',
     'environment.system_managed': 'Built-in · read-only',
     'environment.builtin.name': 'Forward as-is',
     'environment.builtin.description':
@@ -1734,10 +1757,10 @@ final class AppCopy {
     'environment.create.authority.detail':
         'Optional. Capture-only forwards every request to its original destination.',
     'environment.create.observe_only':
-        'Capture only · forward to original destinations',
-    'environment.field.id': 'Command ID',
+        'Record only · requests go to each agent\'s own service',
+    'environment.field.id': 'Routing set ID (for --env)',
     'environment.field.id.detail':
-        'Used by vibermate run --env <ID>; stays stable after publish.',
+        'Used in vibermate run --env <routing-set-id>. Stays the same after publishing.',
     'environment.validation.id':
         'Use 1–128 lowercase letters, digits, dots, underscores, or hyphens.',
     'environment.endpoint.add': 'Choose upstream service',
@@ -1749,7 +1772,7 @@ final class AppCopy {
     'environment.endpoint.remove': 'Remove upstream service from draft',
     'environment.endpoint.routes': '{count} routes',
     'environment.endpoint.account_required':
-        'Link a ready account in Upstream services before routing to this service.',
+        'Link a ready account in Accounts → Manage services before routing to this service.',
     'environment.endpoint.send_as': 'Send as',
     'environment.endpoint.send_as.responses':
         'OpenAI Responses · supports the newest OpenAI models',
@@ -1808,8 +1831,8 @@ final class AppCopy {
     'environment.edit.title': 'Edit {name}',
     'environment.edit.identity': 'Identity',
     'environment.tab.traffic': 'Traffic routing',
-    'environment.tab.runtime': 'Content recording & runtime',
-    'environment.edit.policy': 'Recording & tool safety',
+    'environment.tab.runtime': 'Content recording and runtime',
+    'environment.edit.policy': 'Recording and tool safety',
     'environment.edit.policy.detail':
         'Content recording controls what is saved, not routing or script execution. Tool handling is configured separately.',
     'environment.edit.routes': 'Requests · from and to',
@@ -1826,7 +1849,7 @@ final class AppCopy {
     'environment.dry_run.published': 'Published r{revision}',
     'environment.dry_run.draft': 'Draft r{revision} · not published',
     'environment.dry_run.draft_scope':
-        'This draft is not active. Running sessions keep their frozen revision.',
+        'Checks this draft routing set without sending any request to an AI service.',
     'environment.dry_run.flow': 'Request source',
     'environment.dry_run.path': 'Path · optional query',
     'environment.dry_run.body': 'Synthetic request JSON',
@@ -2032,7 +2055,7 @@ final class AppCopy {
         'This name is already used in another rule. Remove that rule first.',
     'environment.launch.limit_error':
         'A policy can have up to 128 environment rules.',
-    'environment.launch.save': 'Apply to policy',
+    'environment.launch.save': 'Apply',
     'environment.launch.effective':
         'After publishing, applies to new launches only. System environment is unchanged.',
     'environment.launch.security':
@@ -2048,12 +2071,12 @@ final class AppCopy {
     'environment.launch.summary': 'Set {set} · Delete {delete}',
     'environment.capture_scope.label': "Direct from the user's computer",
     'environment.capture_scope.detail':
-        "Destinations this Environment's runs open directly from the user's computer instead of through ViberMate: intranet names, private addresses, local services. ViberMate neither records nor controls these connections.",
+        'Choose which extra commands or services ViberMate captures alongside this routing set.',
     'environment.capture_scope.summary': 'Rules {count} · NO_PROXY {user}',
     'environment.capture_scope.user_on': 'honored',
     'environment.capture_scope.user_off': 'ignored',
     'environment.capture_scope.security':
-        'Use this for destinations only the user\'s machine can reach. Domain rules need at least two labels, and address ranges must be private (loopback, 10/8, 172.16/12, 192.168/16, 100.64/10, link-local, IPv6 unique-local). Model and credential endpoints this Environment serves are never sent direct. Loopback and link-local addresses always stay on the user\'s computer.',
+        'Only requests matching this scope are intercepted by this routing set.',
     'environment.capture_scope.empty':
         'No rules. Only loopback and link-local addresses stay off ViberMate.',
     'environment.capture_scope.kind.host': 'Host',
@@ -2118,7 +2141,7 @@ final class AppCopy {
     'environment.account.script_active':
         'The published JavaScript rule selects an account for each request.',
     'environment.account.selector_scope':
-        'Runs once per Turn against {count} frozen upstream accounts.',
+        'Runs once per request across {count} allowed accounts.',
     'environment.account.selector_available':
         'Published account selection rules: {count}. Open to choose.',
     'environment.account.selector_load_failed':
@@ -2196,7 +2219,7 @@ final class AppCopy {
         'This proxy and DNS combination is not valid.',
     'environment.transform.label': 'Message transform',
     'environment.transform.detail':
-        'Ordered published revisions for this client protocol path.',
+        'Runs on requests and replies for this path using the pinned version.',
     'environment.transform.summary.off': 'No transform',
     'environment.transform.pipeline.item': '{name} · r{revision}',
     'environment.transform.pipeline.count': '{count} transforms',
@@ -2249,15 +2272,15 @@ final class AppCopy {
         'Edit this private copy before running the test. Nothing here is saved or published.',
     'environment.transform.sample.source.built_in': 'Built-in example data',
     'environment.transform.sample.source.captured':
-        'Real captured Exchange · {exchange}',
+        'Recorded request · {exchange}',
     'environment.transform.sample.pick_captured': 'Choose real record',
     'environment.transform.sample.headers': 'Headers · JSON',
     'environment.transform.sample.body': 'Body',
     'environment.transform.sample.status': 'Status',
     'environment.transform.sample.streaming': 'Streaming response',
-    'environment.transform.sample.runtime': 'Runtime',
+    'environment.transform.sample.runtime': 'Computer details',
     'environment.transform.sample.runtime.detail':
-        'These values are exposed to this test as runtime.*. They do not read or change your machine.',
+        'Sample values the script sees during this test: user name, folders, system and time. Your real computer is not read or changed.',
     'environment.transform.sample.runtime.user_name': 'Local user name',
     'environment.transform.sample.runtime.home_directory': 'Home directory',
     'environment.transform.sample.runtime.workspace_root': 'Workspace root',
@@ -2270,13 +2293,13 @@ final class AppCopy {
     'environment.transform.sample.runtime.turn_started_at':
         'Turn started at · ISO 8601',
     'environment.transform.sample.invalid':
-        'Enter valid bounded request, response, and Runtime values.',
+        'Enter valid request, response and computer details.',
     'environment.transform.sample.save': 'Use test inputs',
     'code_library.title': 'Scripts',
     'code_library.subtitle':
         'Publish reusable message transforms and account selection rules',
     'code_library.error.load':
-        'Script library could not be loaded. Published revisions were not changed. Try again.',
+        'Scripts could not be loaded. Nothing was changed. Try again.',
     'code_library.error.change':
         'The change could not be published. Published revisions were not changed. Reload and try again.',
     'code_library.default_collection': 'My code',
@@ -2292,13 +2315,13 @@ final class AppCopy {
     'code_library.selector.starters.title':
         'Choose an upstream account with code',
     'code_library.selector.starters.detail':
-        'Start with a visible JavaScript example. A routing set freezes the published revision and exposes only accounts from its upstream service.',
+        'Built-in account script examples you can copy and customize.',
     'code_library.selector.starter.loginUser': 'Choose by ViberMate login',
     'code_library.selector.starter.loginUser.detail':
         'Map the authenticated ViberMate login username to one exact account ID; fail locally when no login or mapping exists.',
     'code_library.selector.select': 'Select an account selection rule',
     'code_library.selector.select.detail':
-        'The current immutable revision and its exact decision code appear here.',
+        'Choose an account script to inspect its code, versions and usage.',
     'code_library.selector.source': 'Account-selection code',
     'code_library.name': 'Name',
     'code_library.starter': 'Start from',
@@ -2336,22 +2359,22 @@ final class AppCopy {
     'code_library.starter.reply_language.detail':
         'Ask for Simplified Chinese by default while preserving an explicit language request from the user.',
     'code_library.starter.workspace_rules.detail':
-        'Append an exact rule selected by the frozen Workspace label; unknown Workspaces stay unchanged.',
+        'Choose an account based on the workspace path.',
     'code_library.starter.response_model.detail':
         'Show the response model as a signed note in plain-text replies; skip structured JSON output. Removed before the next request.',
     'code_library.template.current':
         'Matches tested template {name} {version} · source {digest}.',
     'code_library.template.changed':
-        'This revision identifies as {name}, but differs from the current tested {version} template ({digest}). Nothing is changed automatically.',
+        'This version identifies as {name}, but differs from the current tested {version} template ({digest}). Nothing is changed automatically.',
     'code_library.template.compare': 'Compare template',
     'code_library.template.compare_title': '{name} {version} changes',
     'code_library.template.compare_detail':
-        'Only the changed middle block is shown; unchanged leading and trailing lines are counted. Copy uses the exact complete script. Review and test before publishing a new immutable revision.',
+        'Compare your published version with the built-in template.',
     'code_library.template.stage_same':
         'This stage already matches the current template.',
     'code_library.template.diff_scope':
         '{prefix} unchanged leading lines · {suffix} unchanged trailing lines',
-    'code_library.template.current_revision': 'Published revision',
+    'code_library.template.current_revision': 'Your published version',
     'code_library.template.latest': 'Current tested template',
     'code_library.template.block_title': '{title} · from line {line}',
     'code_library.template.review': 'Review and test update',
@@ -2360,7 +2383,7 @@ final class AppCopy {
         'Create and publish a message transform or account selection rule from an example.',
     'code_library.select': 'Select a transform',
     'code_library.select.detail':
-        'The current published revision and both stages appear here.',
+        'Choose a script to inspect its code, versions and usage.',
     'code_library.test_protocol': 'Test format',
     'code_library.test_protocol.detail':
         'Selects the format for test inputs. It does not bind this code to a protocol.',
@@ -2373,7 +2396,7 @@ final class AppCopy {
     'code_library.sample.clear': 'Discard local sample',
     'code_library.sample.picker.title': 'Choose a real conversation record',
     'code_library.sample.picker.detail':
-        'Choose a session and conversation, then one exact API call. Its request, response, and Runtime are copied locally for this test.',
+        'Choose a session and conversation, then one request. Its request, response and computer details are copied for this test only.',
     'code_library.sample.picker.capture': 'Session',
     'code_library.sample.picker.conversation': 'Conversation',
     'code_library.sample.picker.calls': 'Captured API calls',
@@ -2381,12 +2404,12 @@ final class AppCopy {
     'code_library.sample.picker.empty_captures':
         'No captured conversations yet. Run Claude or Codex through ViberMate first.',
     'code_library.sample.picker.empty_calls':
-        'This Conversation has no captured API calls yet.',
+        'No requests recorded in this conversation yet.',
     'code_library.sample.picker.unavailable':
         'This API call has no complete retained request and response to test.',
     'account_selector.editor.title': 'Account selection rule',
     'account_selector.editor.subtitle':
-        'Choose one frozen upstream account for each Turn.',
+        'JavaScript that picks one account from the path\'s allowed list for each request.',
     'account_selector.editor.scope':
         'Read-only request, runtime, and account metadata · one exact account ID · fail closed',
     'account_selector.editor.detail':
@@ -2440,7 +2463,7 @@ final class AppCopy {
     'environment.model.add': 'Add mapping',
     'environment.model.remove': 'Remove mapping',
     'environment.model.clear': 'Keep request models',
-    'environment.model.save': 'Save mappings',
+    'environment.model.save': 'Apply',
     'environment.model.mapping_invalid':
         'Both sides of every mapping require an exact model ID.',
     'environment.model.mapping_duplicate':
@@ -2480,32 +2503,32 @@ final class AppCopy {
     'environment.model.auth_hint.bearer_token':
         'This account sends Authorization: Bearer. Verify that the credential is current and the upstream service accepts Bearer authentication.',
     'environment.model.auth_hint.chatgpt':
-        'ChatGPT requires a current ChatGPT access token, not an OpenAI API key. The account ID must belong to that token. Stored tokens are not refreshed automatically; replace expired credentials in Upstream services.',
+        'Sign in with a ChatGPT account in Accounts → Manage services to load this service\'s model list.',
     'environment.destination.label': 'Send to',
-    'environment.destination.original': 'Original destination',
-    'environment.destination.original.short': 'Original service',
+    'environment.destination.original': 'Agent\'s own service (record only)',
+    'environment.destination.original.short': 'Agent\'s own service',
     'environment.destination.original.detail':
         'Capture traffic; keep the original service and credentials.',
     'environment.destination.choose_first':
         'Choose where requests come from, then choose where to send them.',
     'environment.destination.original.action': 'Use original destination',
     'environment.destination.upstream': 'Selected upstream',
-    'environment.destination.upstream.short': 'Upstream service',
+    'environment.destination.upstream.short': 'Another service',
     'environment.destination.upstream.detail':
         'Send through a selected upstream service using a linked account.',
     'environment.account.required': 'Upstream account required',
     'environment.validation.name':
         'Enter a name without leading or trailing spaces.',
     'environment.validation.retention': 'Enter 1–3650 days.',
-    'environment.review': 'Review impact',
+    'environment.review': 'Review and publish',
     'environment.publish': 'Publish routing set',
     'environment.impact.title': 'What changes after publish',
     'environment.impact.future_only': 'Future sessions only',
     'environment.impact.summary': 'Configuration to publish',
     'environment.impact.description':
-        'Publishing never changes a running session. Each listed session keeps the routing set revision it started with; this draft is used only when a new session starts.',
+        'Review what changes when you publish this routing set.',
     'environment.impact.continuing':
-        '{count} running sessions keep their current revision',
+        '{count} running sessions keep their current version',
     'environment.impact.unchanged': 'Unchanged',
     'environment.impact.none':
         'No running session currently uses this routing set. The new revision will be used on the next launch.',
@@ -2514,10 +2537,10 @@ final class AppCopy {
         'Routing set published from the reviewed draft and impact boundary.',
     'notice.environment.account_activated':
         'Account activated. Running sessions switch on their next request.',
-    'routes.title': 'Upstream services',
+    'routes.title': 'AI services',
     'routes.subtitle':
-        'Configure service addresses and protocols, then link existing accounts',
-    'routes.add_endpoint': 'Add upstream service',
+        'The AI services requests can be sent to. Each shows the request formats it accepts and its linked accounts.',
+    'routes.add_endpoint': 'Add service',
     'routes.add_account': 'Add upstream account',
     'routes.select_endpoint': 'Select an upstream service.',
     'routes.accounts': '{count} accounts',
@@ -2533,8 +2556,8 @@ final class AppCopy {
     'routes.credentials.reconnect_required': 'Reconnect required',
     'routes.credentials.epoch': 'Credential version {epoch}',
     'routes.update_credential': 'Replace credential',
-    'routes.delete_account': 'Delete upstream account',
-    'routes.endpoint.create.title': 'Add an upstream service',
+    'routes.delete_account': 'Delete account',
+    'routes.endpoint.create.title': 'Add an AI service',
     'routes.endpoint.name': 'Display name',
     'routes.endpoint.origin': 'Upstream URL',
     'routes.endpoint.protocol': 'Supported upstream protocols',
@@ -2615,7 +2638,7 @@ final class AppCopy {
         'Enter a credential without line breaks or null characters.',
     'network.title': 'Approvals',
     'network.subtitle':
-        'Decide what agents may do, and review what was decided',
+        'Waiting: connections and tool calls from your agents that need your answer. They stay paused until you answer. If nobody answers in time, it counts as a no.\nRules: which hosts are allowed, blocked or asked about. Hosts without a rule follow the setting at the top of Rules.\nConnection log: every connection your agents opened, and whether it was allowed.\nOutgoing attempts: requests ViberMate itself sent to providers for your agents.',
     'network.unavailable': 'Network evidence is unavailable.',
     'network.tab.approvals': 'Waiting',
     'network.tab.connections': 'Connection log',
@@ -2625,7 +2648,7 @@ final class AppCopy {
     'network.refresh': 'Refresh network evidence',
     'approval.networkAsk.title': 'Network access confirmation required',
     'approval.networkAsk.summary':
-        'A captured program is trying to reach a host that has not been decided yet.',
+        'An agent tried to reach a host that needs your decision.',
     'approval.networkAsk.choice.allowOnce': 'Allow this connection once',
     'approval.networkAsk.choice.allowHostPort':
         'Always allow this host and port',
@@ -2656,11 +2679,11 @@ final class AppCopy {
     'network.approval.kind.tool_intent': 'Tool action',
     'network.approval.permanent_options': 'Permanent rule…',
     'network.approval.id': 'Approval ID',
-    'network.approval.revision': 'Revision',
+    'network.approval.revision': 'Version',
     'network.approval.confirm.title': 'Confirm this runtime decision',
     'network.approval.confirm.detail':
-        'Apply “{action}” to {target} at revision {revision}. The waiting requests resume or end as soon as the runtime accepts it.',
-    'network.connections.title': 'Connection evidence',
+        'Apply “{action}” to {target} at version {revision}. Waiting connections resume or stop as soon as the Runtime accepts it.',
+    'network.connections.title': 'Connection log',
     'network.connections.latest': 'Retained state',
     'network.connections.latest.detail':
         'One retained snapshot per connection. Expand for routing evidence. Uninspected forwarding shows destinations and byte counts, not request content—even for cleartext HTTP.',
@@ -2683,12 +2706,12 @@ final class AppCopy {
     'network.filter.no_match': 'No loaded evidence matches this filter.',
     'network.filter.more_hint':
         'This filters loaded evidence only. Load more to search older records.',
-    'network.egress.title': 'Egress attempts',
+    'network.egress.title': 'Outgoing attempts',
     'network.egress.detail':
         'Shows outbound attempts routed through ViberMate. A missing record does not prove the device made no direct connection. Transport byte counts include HTTP framing; they are not file sizes or file-path evidence.',
     'network.egress.empty':
         'No retained outbound attempts are available in this view.',
-    'network.egress.load_more': 'Load more egress attempts',
+    'network.egress.load_more': 'Load more outgoing attempts',
     'network.egress.caller': 'Caller',
     'network.egress.target': 'Target',
     'network.egress.purpose': 'Purpose',
@@ -2718,7 +2741,7 @@ final class AppCopy {
     'network.value.scope.network': 'Network',
     'network.value.scope.environment': 'Routing set',
     'network.value.source.network_rule': 'Connection rule',
-    'network.value.caller.core': 'ViberMate runtime',
+    'network.value.caller.core': 'ViberMate',
     'network.value.purpose.provider_attempt': 'Provider request',
     'network.value.purpose.route_operation': 'Route operation',
     'network.value.purpose.upstream_account_read': 'Upstream account query',
@@ -2736,7 +2759,7 @@ final class AppCopy {
     'network.fact.attempt_id': 'Attempt ID',
     'network.fact.sequence': 'Sequence',
     'network.fact.source_confidence': 'Source confidence',
-    'network.fact.environment_id': 'Environment ID',
+    'network.fact.environment_id': 'Routing set ID',
     'network.fact.observed_sni': 'Observed SNI',
     'network.fact.route_host': 'Route host',
     'network.fact.resolved_ip': 'Resolved IP',
@@ -2758,7 +2781,7 @@ final class AppCopy {
     'network.rules.title': 'Connection rules',
     'network.rules.subtitle':
         'Exact host rules are evaluated before DNS, dial, or certificate work.',
-    'network.rules.revision': 'Rule set revision {revision}',
+    'network.rules.revision': 'Version {revision}',
     'network.rules.mode': 'Unmatched connections',
     'network.rules.mode.monitor': 'Monitor',
     'network.rules.mode.ask_unknown': 'Ask',
@@ -2778,10 +2801,10 @@ final class AppCopy {
         'No exact rules. The unmatched-connection mode decides every destination.',
     'network.rules.confirm.title': 'Replace the active rule set?',
     'network.rules.confirm.detail':
-        'This atomically replaces revision {revision} with {count} exact rules and the selected default mode. A concurrent change will be refused.',
+        'Replaces rule version {revision} with {count} rules and the selected default mode. A concurrent change will be refused.',
     'network.rules.conflict': 'The active rule set changed while you edited.',
     'network.rules.conflict.detail':
-        'Reload the latest revision before saving; your current draft has not been applied.',
+        'Rules were changed elsewhere. Reload to get the latest version before saving.',
     'network.rules.decision.allow': 'Allow',
     'network.rules.decision.deny': 'Block',
     'network.rules.decision.ask': 'Ask',
@@ -2988,7 +3011,7 @@ final class AppCopy {
         'Root CA export requested. Importing and trusting it is a separate client step.',
     'settings.egress.title': 'Network exit profiles',
     'settings.egress.detail':
-        'Publish reusable VLESS, SOCKS5 and DNS choices. Routing sets freeze an exact revision.',
+        'Publish reusable VLESS, SOCKS5 and DNS choices. Routing sets pin a published version.',
     'settings.egress.add': 'New network exit',
     'settings.egress.create': 'New network exit',
     'settings.egress.edit': 'Edit network exit',
@@ -3049,7 +3072,7 @@ final class AppCopy {
     'settings.storage.backing_up': 'Creating verified backup…',
     'settings.storage.restoring': 'Verifying and restoring backup…',
     'settings.storage.move_confirmation':
-        'Creates a ViberMate folder at this location. Copies and verifies all data, then restarts the runtime. Stop running sessions first. The original folder is kept as a backup; it will not receive new records. macOS Keychain credentials stay on this Mac.',
+        'Creates a ViberMate folder at this location. Copies and verifies all data, then restarts the Runtime. Stop running sessions first. The original folder is kept as a backup; it will not receive new records. macOS Keychain credentials stay on this Mac.',
     'settings.storage.moved':
         'Storage location changed. The original folder is kept as a backup.',
     'settings.storage.backup': 'Create backup',
@@ -3110,13 +3133,13 @@ final class AppCopy {
     'settings.storage.cleanup_empty':
         'No expired evidence is waiting for cleanup.',
     'settings.storage.cleanup_preview':
-        '{exchanges} semantic Exchanges and {envelopes} Raw HTTP boundaries are past their retention deadlines.',
+        '{exchanges} requests and {envelopes} raw HTTP records have expired and can be deleted.',
     'settings.storage.cleanup_preview_partial':
-        'Known expired copies: {exchanges} semantic Exchanges and {envelopes} Raw HTTP boundaries. Totals may be incomplete.',
+        'Known expired records: {exchanges} requests and {envelopes} raw HTTP records. Totals may be incomplete.',
     'settings.storage.cleanup_title': 'Clean expired evidence?',
     'settings.storage.cleanup_consequence':
         'Expired records and their dependent audit history are removed. Unrelated unexpired evidence and configuration remain. Physical cleanup may stay pending, and privacy identifiers may be retained indefinitely. Backups and disk snapshots are unaffected.',
-    'settings.storage.cleanup_action': 'Clean expired evidence',
+    'settings.storage.cleanup_action': 'Delete expired records',
     'settings.storage.cleanup_complete': 'Expired evidence was cleaned.',
     'settings.storage.cleanup_pending':
         'Cleanup was requested. Physical cleanup is pending.',
@@ -3136,10 +3159,7 @@ final class AppCopy {
         'New routing sets keep full-content evidence for 30 days. Recording '
         'mode and retention are owned by each routing set.',
     'settings.storage.credentials':
-        'Credential header values (Authorization, API key, Cookie) are removed '
-        'before anything is written. Request and response bodies, tool '
-        'arguments and query strings are stored as sent, so a secret written '
-        'into a prompt is retained.',
+        'Credential header values (Authorization, API key, Cookie) are removed before anything is written. Request and response bodies, tool arguments and query strings are stored as sent, so a secret written into a prompt is saved.',
     'settings.root_ca.title': 'ViberMate certificate',
     'settings.root_ca.detail':
         'ViberMate uses this certificate to read your agents\' encrypted requests. Claude Code is set up automatically on every run. Codex only accepts certificates this Mac trusts, so choose Install and trust once before you run vibermate run -- codex. macOS then trusts this certificate for HTTPS in the apps you use under your macOS account; ViberMate uses it only for connections that go through ViberMate. You can undo this with Removal steps.',
@@ -3197,7 +3217,7 @@ final class AppCopy {
     'settings.root_ca.recovery':
         'If retry still fails, open Keychain Access → login → Certificates, inspect “ViberMate Local Root” against the SHA-256 fingerprint shown here, remove only that matching entry, then reopen ViberMate.',
     'settings.root_ca.active_captures':
-        'Stop all running and manual sessions before replacing the Root Certificate.',
+        'Before replacing the root certificate, stop all running agents and revoke every proxy login.',
     'settings.root_ca.conflict':
         'The Root state changed or another trust action is still running. Check again, then retry.',
     'settings.root_ca.unavailable':
@@ -3236,7 +3256,7 @@ final class AppCopy {
     'updates.release_notes': 'Release notes and downloads',
     'updates.no_auto_install':
         'ViberMate never downloads or installs an update in the background, and never replaces files during an active session or data operation.',
-    'server.access.title': 'Web & client access',
+    'server.access.title': 'Web and client access',
     'server.ip_allowlist.title': 'IP allowlist',
     'server.ip_allowlist.help':
         'Only clients whose address is inside one of these networks can reach this Server: the Web workbench, sign-in and Agent traffic. Leave the list empty to allow any address. The Server machine itself is always allowed. If no allowed network can reach the Server any more, run vibermated server ip-allowlist clear on the Server machine.',
@@ -3398,7 +3418,7 @@ final class AppCopy {
     'usage.collection.enable': 'Collect body-free usage for this Runtime',
     'usage.collection.retention': 'Retention',
     'usage.collection.explanation':
-        'Applies to local App, Web and proxy traffic on this Runtime, including profiles with body recording off. Saves request status, time, policy/account, model, declared tokens, session IDs and available caller/Git launch metadata. Never saves prompts, responses, tool arguments or credentials.',
+        'ViberMate counts every model request that passes through it, even for routing sets that don\'t record message content. It never saves prompts, replies, tool arguments or keys. For each request it keeps only: the time, result, which agent sent it, how it connected, routing set, account, the model asked for and the model used, token counts, session ID, who launched it, and the Git project and branch.',
     'usage.collection.retention_hint':
         'New requests only; past gaps are not backfilled. Disabling stops collection but keeps history until expiry. Clearing the archive also clears usage. App and Web share the same records.',
     'usage.collection.shorter':
@@ -3466,10 +3486,9 @@ final class AppCopy {
     'usage.page.as_of': 'As of {time} · Most calls first',
     'usage.page.update': 'Refresh',
     'environment.account.configure': 'Account selection and scope',
-    'environment.account.original':
-        'Original request account · keep credentials',
+    'environment.account.original': 'The agent\'s own login',
     'environment.account.original_hint':
-        'Use the client’s own account without replacing credentials. Only available for the same origin and protocol; model, recording and network policies still apply.',
+        'Keeps the agent\'s credentials instead of switching to a saved account.',
     'environment.account.original_active':
         'Using the client’s original account. /status and /usage read that account directly.',
     'environment.account.scope': 'Accounts in this policy',
@@ -3517,8 +3536,8 @@ final class AppCopy {
     'capture.summary.records': 'Conversation',
     'capture.summary.overview': 'Overview',
     'capture.summary.calls': '{count} requests',
-    'capture.summary.run': 'This run',
-    'capture.summary.session': 'Client thread',
+    'capture.summary.run': 'Whole session',
+    'capture.summary.session': 'This agent session',
     'capture.summary.run_scope':
         'All retained requests from this launch or manual connection, across its conversations.',
     'capture.summary.session_scope':
@@ -3682,7 +3701,7 @@ final class AppCopy {
     'terminal.run.copy': 'Copy {client} launch command',
     'terminal.run.copy_failed': 'Could not copy command',
     'terminal.run.environment':
-        'Specific routing set · vibermate run --env <environment-id> -- <command>',
+        'Use a routing set: vibermate run --env <routing-set-id> -- <command>',
     'terminal.refresh_status': 'Inspect Terminal command',
     'terminal.unavailable':
         'The packaged command could not be inspected. Rebuild or reinstall ViberMate.',
@@ -3774,9 +3793,8 @@ final class AppCopy {
     'notice.manual_capture.rotated':
         'Proxy credential rotated. Conversation and Activity evidence were retained.',
     'notice.network.approval_allowed':
-        'Decision applied. Waiting work was allowed to continue.',
-    'notice.network.approval_denied':
-        'Decision applied. Waiting work was refused.',
+        'Allowed. What was waiting will continue.',
+    'notice.network.approval_denied': 'Blocked. What was waiting was stopped.',
     'notice.network.rules_saved': 'Connection rule set saved atomically.',
     'notice.root_ca_updated':
         'This Mac now trusts ViberMate\'s certificate. Run the command again.',
@@ -3786,20 +3804,64 @@ final class AppCopy {
         'Upstream account saved. Link it to a compatible service before using it in a routing set.',
     'notice.inventory.account_created.action': 'Link to an upstream service',
     'notice.inventory.credential_replaced':
-        'Credential replaced with its previous epoch as the CAS boundary.',
+        'Credential replaced. New requests use it from now on.',
     'notice.inventory.account_deleted':
         'Upstream account and credential deleted. Captured evidence was not removed.',
     'notice.inventory.capture_deleted': 'Session deleted.',
     'notice.inventory.environment_deleted': 'Routing set deleted.',
     'notice.inventory.endpoint_deleted': 'Service deleted.',
     'notice.inventory.archive_cleared': 'All recorded data deleted.',
+    'common.apply': 'Apply',
+    'common.revision.short': 'v{revision}',
+    'capture.help':
+        'Every Claude Code or Codex run you start through ViberMate appears here, with each request it sent and what came back.\nTo add one, start your agent in Terminal with vibermate run -- claude or vibermate run -- codex. Settings › Access and launch installs the command.\nThe filter finds sessions by agent, project or device. Search requests finds requests by model, account, tool or error.',
+    'capture.session.option': 'Started {time} · {command}',
+    'capture.session.option_plain': 'Started {time}',
+    'routing.system_transparent.name': 'Forward as-is',
+    'routing.system_transparent.detail':
+        'Requests go unchanged to the service your agent chose, with its own login. Used when you run vibermate run without --env.',
+    'exchange.projection.relationship.incremental': 'Repeats earlier messages',
+    'exchange.projection.relationship.same_transcript': 'No new messages',
+    'environment.account.original.detail': 'Keeps the agent\'s credentials',
+    'environment.summary': 'Optional · choose where each agent\'s requests go',
+    'provider_accounts.summary':
+        'Optional · API keys and subscriptions routing sets can use',
+    'code_library.summary':
+        'Optional · scripts that hide private data, block secrets or pick an account',
+    'network_exits.summary':
+        'Optional · send requests directly or through a SOCKS5 or VLESS proxy',
+    'environment.routes_one': '{count} route',
+    'environment.account.scope_count_one': '{count} account selected',
+    'conversations.turn_count_one': '{count} request',
+    'exchange.attempt': '{count} attempts',
+    'exchange.attempt_one': '{count} attempt',
+    'error.environment_system_owned':
+        'This built-in routing set is read-only. Create a new routing set to customize routing.',
+    'error.environment_not_found':
+        'That routing set no longer exists. Refresh to update the list.',
+    'error.environment_unavailable':
+        'Routing settings are temporarily unavailable. Try again in a moment.',
+    'error.manual_capture_not_active':
+        'This proxy login is already revoked or has expired.',
+    'error.code_library_conflict':
+        'This script changed in another window. Reload it before saving again.',
+    'error.code_library_not_found':
+        'That script no longer exists. Refresh to update the list.',
+    'error.egress_profile_conflict':
+        'This network exit changed in another window. Reload it before saving again.',
+    'error.egress_profile_not_found':
+        'That network exit no longer exists. Refresh to update the list.',
+    'error.egress_profile_unavailable':
+        'Network exit settings are temporarily unavailable. Try again in a moment.',
+    'error.account_unavailable':
+        'Accounts are temporarily unavailable. Try again in a moment.',
   };
 
   static const _zh = <String, String>{
     'error.control_timeout':
         '控制请求超时。操作可能已经完成。请先刷新并检查最新状态，再决定是否重试。读取记录时，仅凭此次超时无法判断 Agent 工作是否失败。',
     'native.empty': '尚未记录工具活动',
-    'native.readerUnavailable': '工具活动暂时无法读取，请刷新此 Capture。',
+    'native.readerUnavailable': '工具活动暂时无法读取，请刷新此运行记录。',
     'native.loginUnknown': '尚未确认登录账号',
     'native.parameters': '参数',
     'native.result': '结果',
@@ -3828,7 +3890,7 @@ final class AppCopy {
     'native.allowOnce': '仅允许这次',
     'native.deny': '拒绝',
     'native.unavailable': '详情已不可用，请重新发起审批。',
-    'native.truncated': '参数已缩短显示。审批适用于完整的已固定请求。',
+    'native.truncated': '参数已缩短显示。审批适用于完整请求。',
     'native.action.tool_call': '调用工具',
     'native.action.ping_reply': '回复服务器的连接检查',
     'native.action.form_reply': '发送客户端的表单回复',
@@ -3928,8 +3990,7 @@ final class AppCopy {
     'acp.expired': 'ACP 证据已过期；此连接标记不包含已保存的对话。',
     'acp.incomplete': '观察不完整。大小限制、流中断或最终更新缺失可能造成空缺；这不能证明 Agent 的模型执行结果。',
     'acp.session': 'Agent 会话',
-    'acp.workspace_claim':
-        '工作目录来自 ACP 会话请求的声明，不会修改此 Capture 的启动工作区，也不会授予文件访问权限。',
+    'acp.workspace_claim': '工作目录来自 ACP 会话请求的声明，不会修改此次运行的启动工作区，也不会授予文件访问权限。',
     'acp.awaiting_session': '等待编辑器创建或加载 Agent 会话。请在编辑器中完成 Agent 登录。',
     'acp.no_session': '没有观察到已确认的 ACP 会话。请检查编辑器中的 Agent 登录与 stderr，然后重新连接。',
     'acp.no_prompts': '此会话中尚未观察到新 prompt。加载历史不计为新 prompt。',
@@ -3968,9 +4029,10 @@ final class AppCopy {
     'acp.setup.paths':
         'GUI 应用可能不继承终端 PATH。请使用绝对路径，并为 npm 适配器在 env.PATH 中包含 Node；不能依赖 alias。ACP 适配器需要单独安装。',
     'error.account_selection_empty':
-        '此上游服务没有可用的关联账号。请先在「上游服务」中关联凭据就绪的账号，再检查策略。',
+        '此服务没有可用的关联账号。请在「账号 → 管理服务」中关联账号，再重新检查流量策略。',
     'error.deleted_refresh_failed': '已删除，但列表暂时未能刷新。请刷新页面，无需再次删除。',
-    'error.account_scope_mismatch': '账号尚未关联到此服务，或适用地址、认证类型不匹配。请在「上游服务」中检查关联账号。',
+    'error.account_scope_mismatch':
+        '账号尚未关联到此服务，或适用地址、认证类型不匹配。请在「账号 → 管理服务」中检查关联账号。',
     'error.account_in_use': '账号仍被流量策略或进行中的请求使用，暂不能解除关联或删除。请先调整相关策略，并等待请求结束。',
     'error.account_busy': '账号正在处理另一项操作，请稍后重试。',
     'error.account_conflict': '账号信息已更新，本次修改未保存。请刷新账号信息后重试。',
@@ -3981,7 +4043,7 @@ final class AppCopy {
     'error.inspection_changed': '保留的历史记录已变化，请刷新此视图。',
     'error.inspection_unavailable': '暂时无法读取保留的历史记录，请尝试刷新此视图。',
     'error.configuration_conflict': '配置已被其他操作更新，本次修改未保存。请刷新页面后重新检查修改内容。',
-    'error.policy_review_stale': '本次策略检查已失效。请重新检查草稿，再发布策略。',
+    'error.policy_review_stale': '本次流量策略检查已失效。请重新检查草稿后再发布。',
     'error.configuration_invalid': '设置未通过校验。请检查所选服务、账号和必填项后重试。',
     'error.ip_allowlist_entry_invalid': 'IP 白名单中有无效的网段。',
     'error.ip_allowlist_excludes_requester': '这个 IP 白名单会把你断开，请包含你自己的地址。',
@@ -4019,7 +4081,7 @@ final class AppCopy {
     'status.recording.low_space':
         '记录已暂停：Runtime 所在磁盘空间即将用尽。Agent 仍可正常工作，但新请求不会被记录。释放空间后会自动恢复记录。',
     'capture.summary.authorization_observed':
-        '已记录 Capture 授权：首次 {first}，最近 {last}。这不能证明请求或模型成功。',
+        '记录到的本次运行授权信息：首次 {first}，最近 {last}；这并不代表请求或模型调用一定成功。',
     'capture.summary.unknown_time': '未知',
     'status.failure.storage':
         '代理已停止：{operation} · {reason} · 首次发生于 {at}。请检查存储权限和磁盘空间，处理后重启 Runtime；刷新页面不能恢复代理。',
@@ -4119,7 +4181,7 @@ final class AppCopy {
     'ledger.outcome.failed': '失败',
     'nav.captures': '运行记录',
     'nav.environments': '流量策略',
-    'nav.routes': '上游服务',
+    'nav.routes': 'AI 服务',
     'nav.provider_accounts': '账号',
     'provider_accounts.title': '账号',
     'provider_accounts.refresh_all': '刷新全部账号',
@@ -4163,8 +4225,7 @@ final class AppCopy {
     'environment.account_history.scope':
         '仅单路由固定账号支持 /status 额度同步；Account 仍显示 CLI 本地登录身份。',
     'environment.account_history.allow': '允许 /usage 读取此账号的历史用量',
-    'environment.account_history.detail':
-        '包含本次 Capture 以外的账号历史。默认关闭；更换账号后需重新授权。',
+    'environment.account_history.detail': '允许账号脚本查看本次运行中此前选择过的账号记录。',
     'environment.account_history.ambiguous':
         '账号查询需要唯一的固定路由和账号。动态选择无法在调用开始前确定账号。',
     'account_facts.resets': '重置时间 {time}（本地时间）',
@@ -4209,7 +4270,8 @@ final class AppCopy {
     'account_facts.partial': '上游报告历史统计暂不完整。',
     'account_facts.failed': '暂时无法读取上游账号数据，请检查凭据与网络后重试。',
     'account_facts.failed_stale': '刷新失败 · 已保留上次成功采集的数据。',
-    'provider_accounts.subtitle': '集中管理 AI 服务凭据，在流量配置中选择使用的账号。',
+    'provider_accounts.subtitle':
+        'ViberMate 可用来发送 Agent 请求的 API 密钥和订阅（例如 ChatGPT 套餐）。\n可选。除非流量策略选用了这里的账号，Agent 会继续使用自己的登录。\n账号只有关联到对应服务、并在流量策略中被选用后才会生效。',
     'provider_accounts.search': '搜索账号、备注、邮箱或服务',
     'provider_accounts.alias': '备注名：{name}',
     'provider_accounts.sort.label': '账号排序',
@@ -4255,10 +4317,10 @@ final class AppCopy {
     'provider_accounts.cyber_access.refresh': '刷新支持情况',
     'provider_accounts.cyber_access.retry': '重试查询',
     'provider_accounts.egress.detail':
-        '优先于流量策略，统一用于此账号的模型调用、OAuth 刷新、额度和历史查询。从下一次请求生效；出口失败不会回退直连。请在「设置 → 网络出口方案」管理可选方案。',
+        '此账号的全部请求（模型调用、登录续期、额度与历史查询）改走此出口，而不是流量策略的出口。仅影响新请求；出口失败时请求直接失败，不会改为直连。在「网络出口」页面管理出口。',
     'provider_accounts.egress.inherit': '跟随流量策略',
-    'environment.egress.use_global': '使用全局默认',
-    'provider_accounts.egress.inherit.detail': '模型调用跟随流量策略；独立账号操作使用全局默认。',
+    'environment.egress.use_global': '跟随默认出口',
+    'provider_accounts.egress.inherit.detail': '模型调用使用流量策略的出口；额度查询和登录续期使用默认出口。',
     'provider_accounts.settings.failed': '账号设置未能保存，请检查连接后重试。',
     'provider_accounts.settings.conflict': '账号设置已在别处更新，未覆盖。请核对最新设置后重试。',
     'provider_accounts.note.add': '添加备注',
@@ -4280,7 +4342,7 @@ final class AppCopy {
     'provider_accounts.token.email': '邮箱',
     'provider_accounts.details.identity': '账号身份',
     'provider_accounts.details.credential_dates': '凭据时间',
-    'provider_accounts.details.runtime_settings': '网络与安全设置',
+    'provider_accounts.details.runtime_settings': '网络与 Cyber 设置',
     'provider_accounts.token.plan': '套餐',
     'provider_accounts.token.plan_summary': '套餐：{plan}',
     'provider_accounts.token.authenticated': '登录时间（auth_time）',
@@ -4442,7 +4504,7 @@ final class AppCopy {
     'evidence_search.match.status': '状态',
     'evidence_search.match.error': '错误',
     'evidence_search.match.source': '客户端',
-    'evidence_search.match.exchange': 'Exchange',
+    'evidence_search.match.exchange': '请求',
     'evidence_search.match.time': '时间',
     'capture.running': '正在运行',
     'capture.history': '历史记录',
@@ -4540,7 +4602,7 @@ final class AppCopy {
         'Claude Code 的非流式重试已关闭：流中断时本轮会结束，而不会再作为第二个单独计费的请求重新发送。',
     'capture.protection.structured_workspace_tools': '安全文件工具自动放行',
     'capture.protection.structured_workspace_tools.detail':
-        '在“工具执行前询问”或“仅允许已证明安全的工具”模式下，客户端内置的 Read、Edit、Write 和 NotebookEdit 在此工作区内无需询问即可运行。对 Git、编辑器、direnv 和智能体设置的修改仍会询问。',
+        '在“工具执行前询问”或“仅允许已证明安全的工具”模式下，客户端内置的 Read、Edit、Write 和 NotebookEdit 在此工作区内无需询问即可运行。对 Git、编辑器、direnv 和 Agent 设置的修改仍会询问。',
     'capture.protection.responses_data_keepalive': '工具等待期间保活',
     'capture.protection.responses_data_keepalive.detail':
         'Codex 会收到一个计为进展的保活信号，因此较长的工具决定不会中断其数据流。',
@@ -4583,7 +4645,7 @@ final class AppCopy {
     'capture.manual.duration': '临时有效期',
     'capture.manual.duration.hours': '{count} 小时',
     'capture.manual.duration.minutes': '{count} 分钟',
-    'capture.manual.review.title': 'ViberMate 可以看到的内容',
+    'capture.manual.review.title': 'ViberMate 将记录的内容',
     'capture.manual.review.builtin':
         '{set}：请求原样发往应用自己选择的服务，并使用它自己的登录；ViberMate 会记录这些请求。',
     'capture.manual.review.semantic':
@@ -4635,18 +4697,18 @@ final class AppCopy {
     'capture.source.managed': '由 vibermate run 启动；对话归入本次运行。',
     'capture.source.manual': '专属代理登录；没有客户端会话标识时，每次 Agent 调用单独记录。',
     'capture.environment': '流量策略',
-    'capture.environment.help': '每轮开始时都会冻结流量策略版本。应用已发布版本只影响下一轮；启动环境变量仍需重启。',
+    'capture.environment.help': '正在运行的记录会保持启动时使用的版本，直到你手动切换。',
     'capture.environment.history': '该运行已结束；每轮仍保留该次请求实际使用的流量策略证据。',
     'capture.environment.current': '流量策略',
-    'capture.environment.revisions': '启动 r{launch} · 使用 r{current}',
+    'capture.environment.revisions': '流量策略版本 {current}（启动时为 {launch}）',
     'capture.environment.revisions_update':
-        '启动 r{launch} · 使用 r{current} · 已发布 r{latest}',
-    'capture.environment.apply_latest': '下一轮应用',
+        '流量策略版本 {current}（启动时为 {launch}）· 有新版本 {latest}',
+    'capture.environment.apply_latest': '从下一次请求起使用',
     'notice.capture_environment_applied': '下一轮将使用已发布的流量策略。',
     'capture.conversation': '运行记录中的对话',
     'capture.conversations': '对话',
     'capture.conversation_select': '对话',
-    'capture.session': '查看客户端会话',
+    'capture.session': 'Agent 会话',
     'capture.session_scope': '仅过滤证据，不会切换客户端会话。',
     'capture.session_unavailable': '未识别会话的请求',
     'capture.conversation_main': '主对话',
@@ -4657,9 +4719,9 @@ final class AppCopy {
     'capture.conversation_count': '{count} 个对话',
     'capture.turn_timeline': '轮次时间线',
     'capture.revoke': '撤销代理登录',
-    'capture.revoke.confirm': '停止这个代理登录？',
+    'capture.revoke.confirm': '撤销这个代理登录？',
     'capture.revoke.detail': '使用该登录的新连接会停止；已有对话与请求记录会继续保留。',
-    'capture.revoke.action': '撤销登录',
+    'capture.revoke.action': '撤销代理登录',
     'common.cancel': '取消',
     'common.continue': '继续',
     'deletion.confirm': '删除',
@@ -4688,7 +4750,7 @@ final class AppCopy {
     'deletion.holder.environment_route': '流量策略路由',
     'deletion.holder.owned_account': '已关联的上游账号',
     'deletion.environment.title': '删除这个流量策略？',
-    'deletion.environment.consequence': '它将不再可用于新的运行。已记录的证据仍保留每轮实际使用的修订版本。',
+    'deletion.environment.consequence': '它将不再可用于新的运行。已保存的记录仍保留每次请求实际使用的版本。',
     'deletion.endpoint.title': '删除这个上游服务？',
     'deletion.endpoint.consequence': '它将不再可用于新的路由。历史调用记录仍会保留实际去向。',
     'deletion.cleanup_pending': '已从记录视图中移除，物理清理尚未完成。',
@@ -4709,7 +4771,7 @@ final class AppCopy {
     'common.hide_directory': '收起列表',
     'common.show_directory': '展开列表',
     'common.resize_directory': '拖动调整列表宽度',
-    'common.revision': '修订 {revision}',
+    'common.revision': '版本 {revision}',
     'common.system': '系统',
     'common.active': '启用',
     'common.disabled': '停用',
@@ -4861,7 +4923,7 @@ final class AppCopy {
     'activity.status.failed': '失败',
     'activity.status.canceled': '已取消',
     'exchange.failure.default.title': 'Agent 请求未完成。',
-    'exchange.failure.default.action': '检查下方冻结证据，修复故障边界后重试。',
+    'exchange.failure.default.action': '在此请求的技术详情中查看哪一步失败，修正后让 Agent 重试。',
     'exchange.failure.provider_stream_truncated.title': '上游流在完成前结束。',
     'exchange.failure.provider_stream_truncated.action':
         '未收到完整终止事件；HTTP 200 不代表模型已完成。请检查上游服务与网络路径。',
@@ -4889,7 +4951,7 @@ final class AppCopy {
         '检查上游服务与网络路径，然后重试 Agent 请求。',
     'exchange.failure.provider_transport_failed.title': '上游网络请求失败，具体阶段尚未确认。',
     'exchange.failure.provider_transport_failed.action':
-        '查看下方外发尝试与所选网络出口，检查上游是否可达后重试。',
+        '检查本次请求使用的网络出口，以及服务是否可达，然后重试。',
     'exchange.failure.provider_transport_dns.title': '外发路径的域名解析失败。',
     'exchange.failure.provider_transport_dns.action':
         '检查上游地址及所选网络出口的 DNS 设置，然后重试。',
@@ -4898,7 +4960,7 @@ final class AppCopy {
         '核对上游地址和证书信任链；若使用出口代理，还需检查代理证书。不要关闭证书验证。',
     'exchange.failure.provider_transport_profile.title': '无法为本次请求准备所选 TLS 指纹。',
     'exchange.failure.provider_transport_profile.action':
-        '检查冻结的线路配置与已捕获的客户端 TLS 证据，发布兼容配置后重试。',
+        '检查该路由的连接配置与客户端 TLS 详情，发布兼容设置后重试。',
     'exchange.failure.provider_transport_handshake.title':
         '尚未收到 HTTP 响应，上游 TLS 握手已经失败。',
     'exchange.failure.provider_transport_handshake.action':
@@ -4926,10 +4988,12 @@ final class AppCopy {
     'exchange.failure.account_selector_failed.action':
         '检查路由关联的账号和账号选择规则，重新测试规则后再试。',
     'exchange.failure.message_transform_failed.title': '消息变换脚本执行失败。',
-    'exchange.failure.message_transform_failed.action': '查看下方脚本阶段，修正已发布规则后重试。',
+    'exchange.failure.message_transform_failed.action':
+        '脚本运行出错。打开脚本修正并重新发布，然后让 Agent 重试。',
     'exchange.failure.unsupported_client_input.title':
         'ViberMate 在联系上游服务前拒绝了 Agent 请求。',
-    'exchange.failure.unsupported_client_input.action': '检查列出的请求字段和客户端协议，然后重试。',
+    'exchange.failure.unsupported_client_input.action':
+        '请求没有发往 AI 服务：ViberMate 无法读取技术详情中列出的字段。',
     'conversation.load_earlier': '加载更早轮次',
     'conversation.load_earlier_exchanges': '加载更早的 Agent 调用',
     'conversation.latest': '最新',
@@ -4939,17 +5003,17 @@ final class AppCopy {
     'conversation.collapse': '收起轮次详情',
     'capture.conversation_expand_branch': '展开对话分支',
     'capture.conversation_collapse_branch': '收起对话分支',
-    'conversations.turn_count': '{count} 轮',
+    'conversations.turn_count': '{count} 次请求',
     'exchange.content.not_recorded':
-        '没有可用的已保存对话内容。请查看本次调用的冻结记录策略与请求状态；路由和尝试详情仍可检查。',
+        '此请求没有保存内容，这取决于流量策略的记录设置以及请求进行到哪一步。路由与发送尝试仍可查看。',
     'exchange.environment.frozen': '{environment} · 冻结流量策略 r{revision}',
     'exchange.model.requested': '请求模型',
     'exchange.model.effective': '实际模型',
     'exchange.max_output': '最大输出',
-    'exchange.content.incremental': '增量视图',
+    'exchange.content.incremental': '只显示新消息',
     'exchange.content.full': '完整冻结快照',
     'exchange.projection': '{relationship} · 显示 {visible}／共 {total} 条冻结消息',
-    'exchange.projection.relationship.checkpoint': '检查点',
+    'exchange.projection.relationship.checkpoint': '全部为新消息',
     'exchange.role.system': '系统上下文',
     'exchange.system_parameter': '请求指令',
     'exchange.system.collapsed': '已收起 · {size}',
@@ -4962,7 +5026,7 @@ final class AppCopy {
     'exchange.content.value': '消息原文',
     'exchange.role.developer': 'Developer 上下文',
     'exchange.role.user': '用户',
-    'exchange.role.assistant': 'Assistant',
+    'exchange.role.assistant': 'Agent 回复',
     'exchange.role.tool': '工具',
     'exchange.content.omitted': '记录策略省略了 {bytes} 字节',
     'exchange.content.reasoning': '已记录推理',
@@ -4991,7 +5055,7 @@ final class AppCopy {
     'exchange.usage.cache_read': '缓存读取',
     'exchange.usage.output': '输出',
     'exchange.usage.reasoning': '推理',
-    'exchange.response.pending': '正在等待最终响应…',
+    'exchange.response.pending': '正在等待回复…',
     'exchange.stop.end_turn': '已完成',
     'exchange.stop.max_tokens': '达到输出上限',
     'exchange.stop.tool_use': '工具调用',
@@ -5053,8 +5117,6 @@ final class AppCopy {
     'exchange.client.field.local_source': '本地来源',
     'exchange.evidence': '冻结路由与上游尝试证据',
     'exchange.attempts': '次上游尝试',
-    'exchange.attempt.one': '1 次上游尝试',
-    'exchange.attempt.many': '{count} 次上游尝试',
     'exchange.raw.title': '原始 HTTP',
     'exchange.raw.value': '原始 HTTP',
     'exchange.raw.summary': '{count} 条边界消息',
@@ -5064,7 +5126,7 @@ final class AppCopy {
         '原始记录不完整；写入器仍持有 {count} 条记录。缺失记录可能已丢弃，重启无法补回。',
     'exchange.raw.reveal': '显示原文',
     'exchange.raw.hide': '隐藏原文',
-    'exchange.raw.redacted_credentials': '已移除凭证值：{fields}',
+    'exchange.raw.redacted_credentials': '已移除凭据值：{fields}',
     'exchange.raw.headers': 'Headers',
     'exchange.raw.header_reveal': '查看历史账号覆盖值',
     'exchange.raw.header_reveal_help': '眼睛：核对并临时显示账号覆盖值，60 秒后隐藏。复制仍保持脱敏。',
@@ -5161,7 +5223,8 @@ final class AppCopy {
     'exchange.raw.state.metadata_only': '仅元数据',
     'exchange.raw.state.unavailable': '不可用',
     'environment.title': '流量策略',
-    'environment.subtitle': '选择每条 Claude 或 Codex 请求的去向与适用规则',
+    'environment.subtitle':
+        '决定 Agent 的请求发往哪里：使用哪个服务和账号、途中运行哪些脚本、从哪个网络出口离开。\n可选。没有流量策略时，每个请求都会发往 Agent 原本使用的服务，并沿用 Agent 自己的登录。\n从终端启动的 Agent 只有使用 vibermate run --env <routing-set-id> 时才会使用某个流量策略；在 ViberMate 中接入的其他应用会在接入时选择。',
     'environment.connection_only': '仅记录连接。加密流量保持客户端原始目的地；ViberMate 只记录连接元数据。',
     'environment.no_client_flows': '尚未配置请求来源。新的运行记录会保留每个请求的原始目的地，并记录连接元数据。',
     'environment.clients': '客户端入口',
@@ -5171,7 +5234,7 @@ final class AppCopy {
         'Codex 使用 ChatGPT 登录时选择 chatgpt.com；使用 API Key 时选择 api.openai.com。两种登录方式都使用时，请分别添加这两个入口。',
     'environment.mapping.upstream': '上游服务',
     'environment.mapping.accounts': '可用账号',
-    'environment.path.agent': '智能体',
+    'environment.path.agent': 'Agent',
     'environment.path.scripts': '审计与脚本',
     'environment.path.send_to': '发送到',
     'environment.path.account': '使用账号',
@@ -5182,20 +5245,20 @@ final class AppCopy {
     'environment.path.default_exit': '默认出口',
     'environment.path.exit_inherit': '跟随网络出口设置',
     'environment.path.exit_account': '由账号指定',
-    'environment.routes': '{count} 条上游路由',
+    'environment.routes': '{count} 条路由',
     'environment.live.title': '正在使用 · {count}',
     'environment.live.none': '还没有运行记录在使用它。可用上方命令启动。',
     'environment.live.disabled': '停用期间，无法用此流量策略启动 Agent；运行中的记录不受影响。',
     'environment.disabled_marker': '已停用',
-    'environment.live.started_on': '启动于修订 {revision}',
+    'environment.live.started_on': '使用旧版本',
     'environment.launch.title': '使用此流量策略启动',
     'environment.select': '请选择一条流量策略。',
-    'environment.history.loading': '正在读取冻结的流量策略版本…',
-    'environment.history.frozen': '冻结证据',
-    'environment.history.current': '返回当前修订',
-    'environment.history.inspect': '查看冻结的流量策略 r{revision}',
+    'environment.history.loading': '正在读取流量策略版本…',
+    'environment.history.frozen': '本次实际使用 · 只读',
+    'environment.history.current': '查看最新版本',
+    'environment.history.inspect': '查看版本 {revision}',
     'environment.history.detail': '只读流量策略版本 {revision}；当前配置未发生改变。',
-    'environment.history.semantics': '只读的冻结流量策略版本 {revision}',
+    'environment.history.semantics': '该运行记录实际使用的只读版本 {revision}',
     'environment.system_managed': '内置 · 只读',
     'environment.builtin.name': '原样转发',
     'environment.builtin.description':
@@ -5208,9 +5271,10 @@ final class AppCopy {
     'environment.create.scope': '默认仅抓包并按原地址转发；也可以选择请求来自哪里、发往哪里。',
     'environment.create.authority': '初始上游服务',
     'environment.create.authority.detail': '可选；仅抓包时，所有请求仍发往各自原始目标。',
-    'environment.create.observe_only': '仅抓包 · 按原始目标转发',
-    'environment.field.id': '命令 ID',
-    'environment.field.id.detail': '用于 vibermate run --env <ID>；发布后保持不变。',
+    'environment.create.observe_only': '仅记录 · 请求发往各 Agent 自己的服务',
+    'environment.field.id': '流量策略 ID（用于 --env）',
+    'environment.field.id.detail':
+        '用于 vibermate run --env <routing-set-id>，发布后保持不变。',
     'environment.validation.id': '请输入 1–128 位小写字母、数字、点、下划线或连字符。',
     'environment.endpoint.add': '选择上游服务',
     'environment.endpoint.client_choose': '请求来自',
@@ -5219,7 +5283,7 @@ final class AppCopy {
     'environment.endpoint.pending': '此上游服务尚未添加到所选客户端流量。',
     'environment.endpoint.remove': '从草稿移除上游服务',
     'environment.endpoint.routes': '{count} 条路由',
-    'environment.endpoint.account_required': '请先在「上游服务」中关联可用账号，再配置此路由。',
+    'environment.endpoint.account_required': '请先在「账号 → 管理服务」中关联可用账号，再配置此路由。',
     'environment.endpoint.send_as': '发送协议',
     'environment.endpoint.send_as.responses':
         'OpenAI Responses · 支持最新的 OpenAI 模型',
@@ -5287,7 +5351,7 @@ final class AppCopy {
     'environment.dry_run.source': '配置版本',
     'environment.dry_run.published': '已发布 r{revision}',
     'environment.dry_run.draft': '草稿 r{revision} · 尚未发布',
-    'environment.dry_run.draft_scope': '草稿尚未生效；已有运行记录继续使用其冻结修订。',
+    'environment.dry_run.draft_scope': '检查当前草稿流量策略，不会向 AI 服务发送任何请求。',
     'environment.dry_run.flow': '请求来源',
     'environment.dry_run.path': '路径 · 可含查询参数',
     'environment.dry_run.body': '合成请求 JSON',
@@ -5440,7 +5504,7 @@ final class AppCopy {
     'environment.launch.name_error': '变量名只接受字母、数字和下划线，不能以数字开头，最多 128 个字符。',
     'environment.launch.conflict_error': '此变量名已用于其他规则，请先移除原规则。',
     'environment.launch.limit_error': '环境变量规则最多 128 条。',
-    'environment.launch.save': '应用到策略',
+    'environment.launch.save': '应用',
     'environment.launch.effective': '发布策略后，下次启动生效；不修改系统环境。',
     'environment.launch.security':
         '这里只过滤子进程继承的变量，不限制文件或网络访问，并非沙箱。疑似凭据仅按名称识别，未识别或新增的密钥不会自动屏蔽。运行时管理的变量由路由和凭据策略处理。',
@@ -5451,13 +5515,11 @@ final class AppCopy {
     'environment.launch.detail': '由 vibermate run 在 Agent 启动前应用。',
     'environment.launch.summary': '设置 {set} · 删除 {delete}',
     'environment.capture_scope.label': '从用户电脑直连',
-    'environment.capture_scope.detail':
-        '此 Environment 的运行从用户电脑直接连接、不经过 ViberMate 的目标：内网域名、私有地址、本地服务。ViberMate 不记录也不管控这些连接。',
+    'environment.capture_scope.detail': '选择此流量策略之外还要一并捕获哪些命令或服务。',
     'environment.capture_scope.summary': '规则 {count} · NO_PROXY {user}',
     'environment.capture_scope.user_on': '生效',
     'environment.capture_scope.user_off': '忽略',
-    'environment.capture_scope.security':
-        '仅用于只有用户电脑才能访问的目标。域名规则至少两级，地址范围必须是私有地址（环回、10/8、172.16/12、192.168/16、100.64/10、链路本地、IPv6 唯一本地）。此 Environment 提供的模型与凭据端点永远不会直连。环回与链路本地地址始终留在用户电脑上。',
+    'environment.capture_scope.security': '只有符合此范围的请求才会由该流量策略拦截。',
     'environment.capture_scope.empty': '没有规则。只有环回与链路本地地址不经过 ViberMate。',
     'environment.capture_scope.kind.host': '主机',
     'environment.capture_scope.kind.suffix': '域名及子域名',
@@ -5504,11 +5566,11 @@ final class AppCopy {
     'environment.account.no_linked': '没有可用的已关联账号。',
     'environment.account.active': '已启用',
     'environment.account.activate': '启用',
-    'environment.account.activation_scope': '使用此流量策略的运行中 Capture 将从下一次请求切换。',
+    'environment.account.activation_scope': '使用此流量策略的运行中记录将从下一次请求切换。',
     'environment.account.activate_named': '启用 {name}',
     'environment.account.active_named': '当前已启用：{name}',
     'environment.account.script_active': '已发布的 JavaScript 规则会为每次请求选择账号。',
-    'environment.account.selector_scope': '每轮执行一次，仅可选择当前冻结的 {count} 个上游账号。',
+    'environment.account.selector_scope': '每个请求运行一次，可从 {count} 个允许的账号中选择。',
     'environment.account.selector_available': '已有 {count} 条已发布的账号选择规则；展开即可切换。',
     'environment.account.selector_load_failed': '无法读取已发布的账号选择规则。',
     'environment.account.selector_none': '尚未发布账号选择规则；可在脚本库中创建。',
@@ -5570,7 +5632,7 @@ final class AppCopy {
         '请输入包含路径且不含凭据或查询参数的完整 HTTPS DoH 地址，例如 https://8.8.8.8/dns-query。',
     'environment.egress.validation.policy': '当前代理与 DNS 组合无效。',
     'environment.transform.label': '消息变换',
-    'environment.transform.detail': '为这条客户端协议流量选择有序的已发布修订。',
+    'environment.transform.detail': '使用固定版本对此路径的请求和回复运行。',
     'environment.transform.summary.off': '未配置',
     'environment.transform.pipeline.item': '{name} · r{revision}',
     'environment.transform.pipeline.count': '{count} 个变换',
@@ -5612,16 +5674,15 @@ final class AppCopy {
     'environment.transform.sample.title': '测试输入',
     'environment.transform.sample.local_detail': '运行测试前可编辑这份私有副本；这里的内容不会保存或发布。',
     'environment.transform.sample.source.built_in': '内置示例数据',
-    'environment.transform.sample.source.captured':
-        '真实记录 · Exchange {exchange}',
+    'environment.transform.sample.source.captured': '已记录的请求 · {exchange}',
     'environment.transform.sample.pick_captured': '选择真实记录',
-    'environment.transform.sample.headers': 'Headers · JSON',
-    'environment.transform.sample.body': 'Body',
+    'environment.transform.sample.headers': '请求头/响应头 · JSON',
+    'environment.transform.sample.body': '正文',
     'environment.transform.sample.status': '状态码',
     'environment.transform.sample.streaming': '流式响应',
-    'environment.transform.sample.runtime': 'Runtime',
+    'environment.transform.sample.runtime': '本机信息',
     'environment.transform.sample.runtime.detail':
-        '这些值只在本次测试中作为 runtime.* 注入，不会读取或修改你的机器。',
+        '本次测试中脚本读取到的示例值：用户名、目录、系统与时间。不会读取或修改你的真实电脑。',
     'environment.transform.sample.runtime.user_name': '本机用户名',
     'environment.transform.sample.runtime.home_directory': '用户主目录',
     'environment.transform.sample.runtime.workspace_root': '工作区路径',
@@ -5632,11 +5693,11 @@ final class AppCopy {
     'environment.transform.sample.runtime.time_zone': '时区',
     'environment.transform.sample.runtime.turn_started_at':
         'Turn 开始时间 · ISO 8601',
-    'environment.transform.sample.invalid': '请输入合法且有界的请求、响应与 Runtime 值。',
+    'environment.transform.sample.invalid': '请输入有效的请求、响应与本机信息。',
     'environment.transform.sample.save': '使用测试输入',
     'code_library.title': '脚本库',
     'code_library.subtitle': '发布可复用的消息变换与账号选择规则',
-    'code_library.error.load': '无法读取脚本库，已发布版本没有改变。请重试。',
+    'code_library.error.load': '无法读取脚本库，未做任何更改。请重试。',
     'code_library.error.change': '无法发布本次更改，已发布版本没有改变。请重新读取后重试。',
     'code_library.default_collection': '我的代码',
     'code_library.collection': '集合',
@@ -5648,13 +5709,12 @@ final class AppCopy {
     'code_library.selector.empty': '还没有账号选择规则',
     'code_library.selector.empty.detail': '发布一条规则后，即可在流量策略中选择其版本。',
     'code_library.selector.starters.title': '用代码选择账号',
-    'code_library.selector.starters.detail':
-        '从可见的 JavaScript 示例开始；流量策略会冻结已发布版本，脚本只能看到所选上游服务的账号。',
+    'code_library.selector.starters.detail': '可复制并按需修改的内置账号脚本示例。',
     'code_library.selector.starter.loginUser': '按 ViberMate 登录用户选择',
     'code_library.selector.starter.loginUser.detail':
         '把经过认证的 ViberMate 登录用户名映射到一个精确账号 ID；未登录或未配置时在本地停止。',
     'code_library.selector.select': '选择一条账号选择规则',
-    'code_library.selector.select.detail': '这里显示当前不可变修订及其精确决策代码。',
+    'code_library.selector.select.detail': '选择一个账号脚本以查看其代码、版本和使用情况。',
     'code_library.selector.source': '账号决策',
     'code_library.name': '名称',
     'code_library.starter': '起始示例',
@@ -5690,27 +5750,26 @@ final class AppCopy {
         '在普通文本回复中加入带签名的轮次时间；跳过结构化 JSON 输出，下次请求前自动移除。',
     'code_library.starter.reply_language.detail':
         '默认要求使用简体中文回复，但尊重用户明确指定的其他语言。',
-    'code_library.starter.workspace_rules.detail': '按冻结的工作区名称追加精确规则；未知工作区保持原样。',
+    'code_library.starter.workspace_rules.detail': '根据工作区路径选择账号。',
     'code_library.starter.response_model.detail':
         '在普通文本回复中注明实际返回的模型；跳过结构化 JSON 输出，下次请求前自动移除。',
     'code_library.template.current':
         '与已测试模板 {name} {version} 一致 · 来源 {digest}。',
     'code_library.template.changed':
-        '该修订标识为 {name}，但与当前已测试的 {version} 模板（{digest}）不同；不会自动修改。',
+        '此版本标识为 {name}，但与当前经过测试的 {version} 模板（{digest}）不同。不会自动更改。',
     'code_library.template.compare': '比较模板',
     'code_library.template.compare_title': '{name} {version} 变更',
-    'code_library.template.compare_detail':
-        '这里只显示中间的变化块，并统计前后未变化的行；复制操作使用完整精确脚本。请先审查并测试，再发布新的不可变修订。',
+    'code_library.template.compare_detail': '将你已发布的版本与内置模板对比。',
     'code_library.template.stage_same': '此阶段已经与当前模板一致。',
     'code_library.template.diff_scope': '前部 {prefix} 行未变 · 后部 {suffix} 行未变',
-    'code_library.template.current_revision': '已发布修订',
+    'code_library.template.current_revision': '你已发布的版本',
     'code_library.template.latest': '当前已测试模板',
     'code_library.template.block_title': '{title} · 从第 {line} 行开始',
     'code_library.template.review': '审查并测试更新',
     'code_library.empty': '还没有代码',
     'code_library.empty.detail': '从示例新建并发布消息变换或账号选择规则。',
     'code_library.select': '选择一个变换',
-    'code_library.select.detail': '这里显示当前已发布修订及请求、响应两个阶段。',
+    'code_library.select.detail': '选择一个脚本以查看其代码、版本和使用情况。',
     'code_library.test_protocol': '测试格式',
     'code_library.test_protocol.detail': '选择测试输入的格式，不会把这段代码绑定到某个协议。',
     'code_library.edit_publish': '编辑新版本',
@@ -5722,17 +5781,17 @@ final class AppCopy {
     'code_library.sample.clear': '丢弃本地样本',
     'code_library.sample.picker.title': '选择真实对话记录',
     'code_library.sample.picker.detail':
-        '先选择 Capture 与 Conversation，再选择一次精确的 API 调用；其请求、响应和 Runtime 会复制到本地用于本次测试。',
-    'code_library.sample.picker.capture': 'Capture',
-    'code_library.sample.picker.conversation': 'Conversation',
+        '先选择运行记录和对话，再选择一次请求；它的请求、响应和本机信息只复制用于这次测试。',
+    'code_library.sample.picker.capture': '运行记录',
+    'code_library.sample.picker.conversation': '对话',
     'code_library.sample.picker.calls': '已捕获的 API 调用',
     'code_library.sample.picker.unnamed_conversation': '未命名对话',
     'code_library.sample.picker.empty_captures':
         '还没有真实对话记录。请先让 Claude 或 Codex 通过 ViberMate 运行。',
-    'code_library.sample.picker.empty_calls': '这个 Conversation 还没有捕获到 API 调用。',
+    'code_library.sample.picker.empty_calls': '这个对话还没有记录到请求。',
     'code_library.sample.picker.unavailable': '这次 API 调用没有完整留存的请求与响应，无法用于测试。',
     'account_selector.editor.title': '账号选择规则',
-    'account_selector.editor.subtitle': '每轮从冻结的上游账号中选择一个。',
+    'account_selector.editor.subtitle': '用于为每个请求从路径允许列表中选择一个账号的 JavaScript。',
     'account_selector.editor.scope': '只读请求、运行时与账号元数据 · 返回一个精确账号 ID · 失败即停止',
     'account_selector.editor.detail':
         '将 selection.accountId 设为 accounts 中的一个精确 ID。',
@@ -5774,7 +5833,7 @@ final class AppCopy {
     'environment.model.add': '添加映射',
     'environment.model.remove': '移除映射',
     'environment.model.clear': '保持请求模型',
-    'environment.model.save': '保存映射',
+    'environment.model.save': '应用',
     'environment.model.mapping_invalid': '每条映射都必须同时填写两个精确模型 ID。',
     'environment.model.mapping_duplicate': '同一请求模型 ID 只能出现一次。',
     'environment.model.match.exact': '精确 ID',
@@ -5805,35 +5864,34 @@ final class AppCopy {
     'environment.model.auth_hint.bearer_token':
         '此账号发送 Authorization: Bearer。请确认凭据仍有效，且上游服务接受 Bearer 鉴权。',
     'environment.model.auth_hint.chatgpt':
-        'ChatGPT 需要有效的 ChatGPT 访问令牌，不是 OpenAI API Key；账号 ID 必须与令牌匹配。已保存的令牌不会自动刷新，过期后请在「上游服务」中替换凭据。',
-    'environment.destination.label': '发往',
-    'environment.destination.original': '直连原始目标',
+        '请在「账号 → 管理服务」中关联 ChatGPT 账号，以加载此服务的模型列表。',
+    'environment.destination.label': '发送到',
+    'environment.destination.original': '原服务（仅记录）',
     'environment.destination.original.short': '原服务',
     'environment.destination.original.detail': '保留捕获，沿用原服务与凭据。',
     'environment.destination.choose_first': '先选择请求来自哪里，再选择发往哪里。',
     'environment.destination.original.action': '使用原始目标',
     'environment.destination.upstream': '指定上游',
-    'environment.destination.upstream.short': '上游服务',
+    'environment.destination.upstream.short': '其他服务',
     'environment.destination.upstream.detail': '请求改发到所选上游服务，并使用已关联的账号。',
     'environment.account.required': '必须选择上游账号',
     'environment.validation.name': '请输入不含首尾空格的名称。',
     'environment.validation.retention': '请输入 1–3650 天。',
-    'environment.review': '检查影响',
+    'environment.review': '检查并发布',
     'environment.publish': '发布流量策略',
     'environment.impact.title': '发布后会改变什么',
     'environment.impact.future_only': '仅用于之后启动的运行记录',
     'environment.impact.summary': '即将发布的配置',
-    'environment.impact.description':
-        '发布不会改变正在运行的记录。下列记录会继续使用各自启动时冻结的流量策略版本；此草稿只用于之后新启动的运行记录。',
-    'environment.impact.continuing': '{count} 条运行中记录保持当前修订',
+    'environment.impact.description': '查看发布此流量策略后的影响。',
+    'environment.impact.continuing': '{count} 条运行中记录保持当前版本',
     'environment.impact.unchanged': '保持不变',
     'environment.impact.none': '当前没有运行记录使用此流量策略；下次启动时会使用新版本。',
     'environment.impact.more': '另有 {count} 条运行记录',
     'notice.environment.published': '流量策略已按检查过的草稿与影响边界发布。',
-    'notice.environment.account_activated': '账号已启用；运行中的 Capture 将从下一次请求切换。',
-    'routes.title': '上游服务',
-    'routes.subtitle': '配置服务地址与协议，并关联已有账号',
-    'routes.add_endpoint': '添加上游服务',
+    'notice.environment.account_activated': '账号已启用；运行中的记录将从下一次请求切换。',
+    'routes.title': 'AI 服务',
+    'routes.subtitle': '请求可以发往的 AI 服务。每个服务列出它接受的请求格式和已关联的账号。',
+    'routes.add_endpoint': '添加服务',
     'routes.add_account': '添加账号',
     'routes.select_endpoint': '请选择一个上游服务。',
     'routes.accounts': '{count} 个账号',
@@ -5849,7 +5907,7 @@ final class AppCopy {
     'routes.credentials.epoch': '凭据版本 {epoch}',
     'routes.update_credential': '替换凭据',
     'routes.delete_account': '删除账号',
-    'routes.endpoint.create.title': '添加上游服务',
+    'routes.endpoint.create.title': '添加 AI 服务',
     'routes.endpoint.name': '显示名称',
     'routes.endpoint.origin': '上游地址',
     'routes.endpoint.protocol': '支持的上游协议',
@@ -5916,7 +5974,8 @@ final class AppCopy {
         '请输入不含路径、查询、片段或显式默认端口的精确 HTTPS 地址，或受信任的本机/私网 HTTP 地址。',
     'routes.validation.secret': '请输入不含换行或空字符的凭据。',
     'network.title': '审批',
-    'network.subtitle': '决定 Agent 可以做什么，并回看已做出的决定',
+    'network.subtitle':
+        '待处理：需要你回答的 Agent 连接和工具调用。回答前它们会一直暂停；超时无人回答，视为不允许。\n规则：哪些主机允许、阻止或需要询问。没有规则的主机按“规则”顶部的设置处理。\n连接记录：Agent 发起的每个连接，以及是否被允许。\n出站记录：ViberMate 代表 Agent 向服务商发出的请求。',
     'network.unavailable': '网络证据暂时不可用。',
     'network.tab.approvals': '待处理',
     'network.tab.connections': '连接记录',
@@ -5925,7 +5984,7 @@ final class AppCopy {
     'network.pending': '{count} 项等待',
     'network.refresh': '刷新网络证据',
     'approval.networkAsk.title': '需要确认网络访问',
-    'approval.networkAsk.summary': '一个被捕获的程序正在尝试访问尚未裁决的目标。',
+    'approval.networkAsk.summary': '一个 Agent 正在尝试访问需要你确认的主机。',
     'approval.networkAsk.choice.allowOnce': '本次允许该连接',
     'approval.networkAsk.choice.allowHostPort': '始终允许该主机和端口',
     'approval.networkAsk.choice.denyOnce': '本次拒绝该连接',
@@ -5941,18 +6000,18 @@ final class AppCopy {
     'network.approval.empty.title': '没有待处理事项',
     'network.approval.empty.detail': '需要决定的连接和工具调用会显示在这里。',
     'network.approval.requests': '{count} 个请求',
-    'network.approval.waiters': '{count} 个等待者',
+    'network.approval.waiters': '{count} 个连接在等待',
     'network.approval.expires': '{time} 到期',
     'network.approval.kind.network_ask': '网络访问',
     'network.approval.kind.client_root_ask': 'Root 权限',
     'network.approval.kind.tool_intent': '工具操作',
     'network.approval.permanent_options': '永久规则…',
     'network.approval.id': '审批 ID',
-    'network.approval.revision': '修订',
+    'network.approval.revision': '版本',
     'network.approval.confirm.title': '确认这项运行时决定',
     'network.approval.confirm.detail':
-        '在修订 {revision} 对 {target} 执行“{action}”。运行时接受后，等待中的请求会立即继续或终止。',
-    'network.connections.title': '连接证据',
+        '在版本 {revision} 上对 {target} 应用「{action}」。Runtime 接受后，等待中的连接会立即继续或停止。',
+    'network.connections.title': '连接记录',
     'network.connections.latest': '保留的状态',
     'network.connections.latest.detail':
         '每个连接显示一条保留的状态记录；展开可检查路由证据。未检查内容的转发只能看到目的地和字节数，明文 HTTP 也可能如此。',
@@ -5973,11 +6032,11 @@ final class AppCopy {
     'network.filter.clear': '清除筛选',
     'network.filter.no_match': '已加载证据中没有匹配项。',
     'network.filter.more_hint': '这里只筛选已加载证据；请加载更多以搜索更早记录。',
-    'network.egress.title': '出站尝试',
+    'network.egress.title': '出站记录',
     'network.egress.detail':
         '仅展示经过 ViberMate 的对外尝试。没有记录不代表设备没有直连。传输字节数包含 HTTP 封装，不是文件大小，也无法确定本地路径。',
     'network.egress.empty': '此视图中没有可用的保留出站尝试记录。',
-    'network.egress.load_more': '加载更多出站尝试',
+    'network.egress.load_more': '加载更多出站记录',
     'network.egress.caller': '调用方',
     'network.egress.target': '目标',
     'network.egress.purpose': '用途',
@@ -6007,7 +6066,7 @@ final class AppCopy {
     'network.value.scope.network': '网络',
     'network.value.scope.environment': '流量策略',
     'network.value.source.network_rule': '连接规则',
-    'network.value.caller.core': 'ViberMate 运行时',
+    'network.value.caller.core': 'ViberMate',
     'network.value.purpose.provider_attempt': '服务商请求',
     'network.value.purpose.route_operation': '路由操作',
     'network.value.purpose.upstream_account_read': '上游账号查询',
@@ -6025,7 +6084,7 @@ final class AppCopy {
     'network.fact.attempt_id': '尝试 ID',
     'network.fact.sequence': '序号',
     'network.fact.source_confidence': '来源可信度',
-    'network.fact.environment_id': 'Environment ID',
+    'network.fact.environment_id': '流量策略 ID',
     'network.fact.observed_sni': '观察到的 SNI',
     'network.fact.route_host': '路由主机',
     'network.fact.resolved_ip': '解析 IP',
@@ -6046,7 +6105,7 @@ final class AppCopy {
     'network.fact.transport': '传输',
     'network.rules.title': '连接规则',
     'network.rules.subtitle': '精确主机规则会在 DNS、拨号和证书操作之前求值。',
-    'network.rules.revision': '规则集修订 {revision}',
+    'network.rules.revision': '版本 {revision}',
     'network.rules.mode': '未匹配连接',
     'network.rules.mode.monitor': '观察',
     'network.rules.mode.ask_unknown': '询问',
@@ -6062,9 +6121,9 @@ final class AppCopy {
     'network.rules.empty': '没有精确规则；未匹配连接模式会裁决所有目标。',
     'network.rules.confirm.title': '替换当前规则集？',
     'network.rules.confirm.detail':
-        '这会用 {count} 条精确规则和所选默认模式原子替换修订 {revision}；并发更改会被拒绝。',
+        '将规则版本 {revision} 替换为 {count} 条规则及所选默认模式；若期间有并发修改将被拒绝。',
     'network.rules.conflict': '你编辑期间，当前规则集已经变化。',
-    'network.rules.conflict.detail': '保存前请重新载入最新修订；当前草稿尚未应用。',
+    'network.rules.conflict.detail': '规则已在别处修改。请重新加载最新版本后再保存。',
     'network.rules.decision.allow': '允许',
     'network.rules.decision.deny': '阻止',
     'network.rules.decision.ask': '询问',
@@ -6239,7 +6298,7 @@ final class AppCopy {
     'settings.runtime_ca.save_error': 'Root CA 下载或保存失败，请刷新后重试。',
     'settings.runtime_ca.saved': '已发起 Root CA 导出；仍需在客户端导入并设置信任。',
     'settings.egress.title': '网络出口方案',
-    'settings.egress.detail': '统一发布可复用的 VLESS、SOCKS5 与 DNS 选择；流量策略冻结所选的精确版本。',
+    'settings.egress.detail': '统一发布可复用的 VLESS、SOCKS5 与 DNS 选择；流量策略会固定使用已发布的版本。',
     'settings.egress.add': '新建网络出口',
     'settings.egress.create': '新建网络出口',
     'settings.egress.edit': '编辑网络出口方案',
@@ -6270,7 +6329,7 @@ final class AppCopy {
     'settings.auto': '自动',
     'settings.light': '亮色',
     'settings.dark': '暗色',
-    'settings.transparent_capture.title': '此 Mac 上的透明采集',
+    'settings.transparent_capture.title': '此 Mac 上的透明捕获',
     'settings.transparent_capture.detail':
         '采集通过 vibermate run --transparent 启动的 Agent 及其子进程的流量。请在 macOS 中批准扩展和网络配置；本地与远程 Runtime 均可使用。',
     'settings.transparent_capture.state.not_installed': '未安装',
@@ -6293,7 +6352,7 @@ final class AppCopy {
     'settings.storage.backing_up': '正在创建并校验备份…',
     'settings.storage.restoring': '正在校验并恢复备份…',
     'settings.storage.move_confirmation':
-        '在所选位置新建 ViberMate 文件夹，复制并校验全部数据后重启 Runtime。请先停止运行中的 Capture。旧目录保留为备份，不再写入新记录；macOS 钥匙串中的凭证仍留在本机。',
+        '在所选位置新建 ViberMate 文件夹，复制并校验全部数据后重启 Runtime。请先停止正在运行的 Agent。旧目录保留为备份，不再写入新记录；macOS 钥匙串中的凭据仍留在本机。',
     'settings.storage.moved': '存储位置已更改，旧目录已保留为备份。',
     'settings.storage.backup': '创建备份',
     'settings.storage.restore': '恢复备份',
@@ -6317,7 +6376,7 @@ final class AppCopy {
     'settings.storage.rolled_back': '新位置启动失败，已恢复使用原目录；原始数据未删除。',
     'settings.storage.storage_target_invalid':
         '请选择当前数据目录以外的本地文件夹，且其中不能已有 ViberMate 子文件夹。',
-    'settings.storage.storage_in_use': '数据仍在使用中。请停止运行中的 Capture，等待其他操作结束后重试。',
+    'settings.storage.storage_in_use': '数据仍在使用中。请停止正在运行的 Agent，等待其他操作结束后重试。',
     'settings.storage.storage_copy_failed':
         '迁移未完成，仍使用原目录。请检查剩余空间和目录权限；目标位置可能留有未完成的副本。',
     'settings.storage.storage_validation_failed': '副本未通过数据库校验，仍使用原目录，未切换到副本。',
@@ -6346,13 +6405,13 @@ final class AppCopy {
         '文件大小包含所有 Runtime 数据库及保留的归档。“证据占用页”是相关表实际分配的 SQLite 页面，不是解压后的正文总量。“可复用”页面仍在数据库文件内，可供后续写入；文件未必会缩小。',
     'settings.storage.cleanup_empty': '目前没有超过保留期、等待清理的证据。',
     'settings.storage.cleanup_preview':
-        '已有 {exchanges} 条语义调用和 {envelopes} 条 Raw HTTP 边界超过保留期。',
+        '有 {exchanges} 个请求和 {envelopes} 条原始 HTTP 记录已过保留期，可以删除。',
     'settings.storage.cleanup_preview_partial':
-        '已知过期副本：{exchanges} 条语义 Exchange 和 {envelopes} 条 Raw HTTP 边界记录。总数可能不完整。',
+        '已知过期记录：{exchanges} 个请求和 {envelopes} 条原始 HTTP 记录。总数可能不完整。',
     'settings.storage.cleanup_title': '清理过期证据？',
     'settings.storage.cleanup_consequence':
         '过期记录及其关联的审计历史会被移除；无关的未过期证据和配置会保留。物理清理可能尚未完成，隐私保护标识可能无限期保留。备份和磁盘快照不受影响。',
-    'settings.storage.cleanup_action': '清理过期证据',
+    'settings.storage.cleanup_action': '删除过期记录',
     'settings.storage.cleanup_complete': '过期证据已清理。',
     'settings.storage.cleanup_pending': '已请求清理，物理清理尚未完成。',
     'settings.storage.cleanup_partial': '已报告确认移除的记录，总数仍不完整。',
@@ -6362,13 +6421,12 @@ final class AppCopy {
         '已知副本：{captures} 条运行记录、{exchanges} 条语义记录、{envelopes} 个 Raw HTTP 信封，总数尚不完整。',
     'settings.storage.location_failed': '无法读取存储位置。请检查 Runtime 连接后重试。',
     'settings.storage.move_hint':
-        '请先停止运行中的 Capture，再使用这里的可验证操作进行迁移、备份或恢复。不要单独复制正在使用的 runtime.db；备份会有意排除服务商凭据、钥匙串项目和外部 TLS 文件。',
+        '请先停止正在运行的 Agent，再使用这里的可验证操作进行迁移、备份或恢复。不要单独复制正在使用的 runtime.db；备份会有意排除服务商凭据、钥匙串项目和外部 TLS 文件。',
     'settings.storage.server_path':
         '服务端通过 --data-dir 指定此目录；容器还需挂载持久化卷。这里不是浏览器所在电脑的目录。',
     'settings.storage.retention': '新建流量策略默认保留全文证据 30 天。记录模式与保留期由各自的流量策略管理。',
     'settings.storage.credentials':
-        '凭证头的值（Authorization、API key、Cookie）在写入之前就已移除。'
-        '请求与响应正文、工具参数和 query 按原样保存——写进 prompt 的密钥会被保留。',
+        '已识别的凭据请求头字段名（Authorization、API key、Cookie）的值在写入之前就已移除。请求与响应正文、工具参数和 query 按原样保存——写进 prompt 的密钥会被保存。',
     'settings.root_ca.title': 'ViberMate 证书',
     'settings.root_ca.detail':
         'ViberMate 用这张证书读取 Agent 的加密请求。Claude Code 每次运行都会自动配置；Codex 只接受这台 Mac 信任的证书，所以首次运行 vibermate run -- codex 前，请先点一次「安装并信任」。之后，你的 macOS 账户中的应用都会在 HTTPS 连接中信任这张证书，但 ViberMate 只把它用于经过 ViberMate 的连接。可以通过「查看移除步骤」撤销。',
@@ -6415,11 +6473,11 @@ final class AppCopy {
     'settings.root_ca.load_recovery': '若重试仍失败，请先重新打开 ViberMate，不要直接修改钥匙串。',
     'settings.root_ca.recovery':
         '若重试仍失败，请打开“钥匙串访问”→“登录”钥匙串→“证书”，用此处显示的 SHA-256 指纹核对“ViberMate Local Root”，仅移除匹配项，再重新打开 ViberMate。',
-    'settings.root_ca.active_captures': '更换根证书前，请先停止所有运行中与手动 Capture。',
+    'settings.root_ca.active_captures': '更换根证书前，请先停止所有正在运行的 Agent，并撤销所有代理登录。',
     'settings.root_ca.conflict': '根证书状态已变化，或另一项信任操作仍在进行。请重新检查后再试。',
     'settings.root_ca.unavailable': '根证书信任管理仅在本机 macOS Desktop 上可用。',
     'settings.root_ca.copy_fingerprint': '复制指纹',
-    'settings.runtime': '运行时来源',
+    'settings.runtime': 'Runtime 来源',
     'settings.preview': '确定性预览数据',
     'settings.live': '本地 ViberMate 运行时',
     'settings.remote': 'Runtime Server · {target}',
@@ -6432,23 +6490,24 @@ final class AppCopy {
     'updates.runtime_build': 'Runtime {build}',
     'updates.terminal_build': '终端命令 {build}',
     'updates.mismatch':
-        'ViberMate 组件版本不一致：{details}。开始新任务前请检查升级路径；正在运行的 Capture 不会被修改。',
+        'ViberMate 组件版本不一致：{details}。开始新任务前请检查升级方式；正在运行的记录不会被修改。',
     'updates.mismatch_detail':
-        'App、Runtime 或终端命令并非同一发行版。请更新较旧组件后重启；ViberMate 不会自动替换运行文件。',
+        'App、Runtime 或终端命令的版本不一致。请更新较旧的组件后重新启动它；ViberMate 不会自动替换正在运行的文件。',
     'updates.review': '检查版本',
     'updates.check': '检查更新',
     'updates.available': '有可用更新',
     'updates.current': '已是最新',
     'updates.unavailable': '暂时无法检查 Release。ViberMate 仍可正常使用；网络恢复后可重试。',
-    'updates.guide.homebrew': '检测到 Homebrew 安装。请先结束活动 Capture，再执行下方 brew 升级命令。',
+    'updates.guide.homebrew':
+        '检测到 Homebrew 安装。请先结束正在运行的 Agent，再执行下方 brew 升级命令。',
     'updates.guide.manual':
-        '请先结束活动 Capture 与数据操作，再打开官方 GitHub Release 查看签名下载与发行说明；确认新包可用前保留当前版本。',
+        '请先结束正在运行的 Agent 与数据操作，再打开官方 GitHub Release 查看签名下载与发行说明；确认新包可用前保留当前版本。',
     'updates.guide.server':
         '浏览器不能替换 Runtime Server 文件。请先结束活动任务，再从官方 Release 更新原生服务或容器并重启。',
     'updates.copy_brew': '复制 brew upgrade',
     'updates.release_notes': '发行说明与下载',
     'updates.no_auto_install':
-        'ViberMate 不会在后台下载或安装更新，也不会在活动 Capture 或数据操作期间替换文件。',
+        'ViberMate 不会在后台下载或安装更新，也不会在有运行中的 Agent 或数据操作期间替换文件。',
     'server.access.title': '网页与客户端接入',
     'server.ip_allowlist.title': 'IP 白名单',
     'server.ip_allowlist.help':
@@ -6556,7 +6615,7 @@ final class AppCopy {
     'server.users.policy.all_short': '全部策略',
     'server.users.policy.count': '已选 {count} 个',
     'server.users.policy.none_short': '未授权策略',
-    'server.users.policy.none_detail': '授权至少一个流量策略之前，该用户无法启动采集。',
+    'server.users.policy.none_detail': '授权至少一个流量策略之前，该用户无法启动运行。',
     'server.users.policy.alerts': '已观察用量告警',
     'server.users.policy.alerts_detail':
         '按 ViberMate 留存证据设置每日软告警；0 表示关闭。它不是上游额度、账单或硬预算。',
@@ -6590,7 +6649,7 @@ final class AppCopy {
     'usage.collection.enable': '为当前 Runtime 采集无正文用量',
     'usage.collection.retention': '保留期限',
     'usage.collection.explanation':
-        '覆盖当前 Runtime 的本地 App、Web 和代理流量，包括关闭正文录制的策略。保存请求状态、时间、策略/账号、模型、声明的 Token、会话标识及可用的调用者、Git 启动信息；不保存提示词、回复、工具参数或凭据。',
+        'ViberMate 会统计经过它的每个模型请求，即使流量策略关闭了正文录制也照常统计。不会保存提示词、回复、工具参数或密钥。每个请求只记录：时间、结果、发出请求的 Agent、接入方式、流量策略、账号、请求的模型和实际使用的模型、Token 数量、会话 ID、启动者，以及 Git 项目和分支。',
     'usage.collection.retention_hint':
         '仅从开启后的新请求开始，历史空白不回填。关闭后停止采集，已有统计按期过期；清空记录也会清空统计。App 与 Web 共用一份数据。',
     'usage.collection.shorter': '缩短期限并保存后，超期用量记录会立即删除。',
@@ -6647,9 +6706,8 @@ final class AppCopy {
     'usage.page.as_of': '数据截至 {time} · 按调用量降序',
     'usage.page.update': '刷新',
     'environment.account.configure': '账号选择与范围',
-    'environment.account.original': '原始请求账号 · 不替换凭证',
-    'environment.account.original_hint':
-        '使用客户端自己的账号，不替换凭证。仅支持同源、同协议；模型、记录和网络策略仍然生效。',
+    'environment.account.original': 'Agent 自己的登录',
+    'environment.account.original_hint': '沿用 Agent 自己的凭据，不替换为已保存的账号。',
     'environment.account.original_active':
         '正在使用客户端原始账号，/status 与 /usage 直接查询该账号。',
     'environment.account.scope': '本策略账号范围',
@@ -6689,8 +6747,8 @@ final class AppCopy {
     'capture.summary.records': '对话',
     'capture.summary.overview': '概览',
     'capture.summary.calls': '{count} 次请求',
-    'capture.summary.run': '本次运行',
-    'capture.summary.session': '客户端会话',
+    'capture.summary.run': '整个运行记录',
+    'capture.summary.session': '此 Agent 会话',
     'capture.summary.run_scope': '本次启动或手动连接的全部已保留请求，包含其中各个对话。',
     'capture.summary.session_scope': '当前 Runtime 中同一客户端会话跨启动的请求；不包含其他会话。',
     'capture.summary.load_failed': '请求汇总刷新失败；已有数字仍是上次成功读取的结果。',
@@ -6827,7 +6885,7 @@ final class AppCopy {
     'terminal.run.copy': '复制 {client} 启动命令',
     'terminal.run.copy_failed': '无法复制命令',
     'terminal.run.environment':
-        '指定流量策略 · vibermate run --env <environment-id> -- <command>',
+        '使用流量策略：vibermate run --env <routing-set-id> -- <command>',
     'terminal.refresh_status': '检查终端命令',
     'terminal.unavailable': '无法检查打包命令。请重新构建或安装 ViberMate。',
     'terminal.target': '终端入口',
@@ -6898,19 +6956,49 @@ final class AppCopy {
     'notice.manual_capture.revoked': '代理登录已撤销；已有对话与请求记录已保留。',
     'notice.manual_capture.created': '已为该应用创建专属代理登录；应用开始使用代理后，它的请求会显示在这里。',
     'notice.manual_capture.rotated': '代理凭据已轮换；已有对话与请求记录已保留。',
-    'notice.network.approval_allowed': '决定已生效；等待中的工作获准继续。',
-    'notice.network.approval_denied': '决定已生效；等待中的工作已被拒绝。',
+    'notice.network.approval_allowed': '已允许，等待中的操作会继续。',
+    'notice.network.approval_denied': '已阻止，等待中的操作已停止。',
     'notice.network.rules_saved': '连接规则集已原子保存。',
     'notice.root_ca_updated': '这台 Mac 已信任 ViberMate 证书。请重新运行命令。',
     'notice.inventory.endpoint_created': '上游服务已创建；现在可以关联已有账号。',
     'notice.inventory.account_created': '上游账号已保存。先关联到适用的上游服务，再在流量策略中选择使用。',
     'notice.inventory.account_created.action': '关联到上游服务',
-    'notice.inventory.credential_replaced':
-        '凭据已使用上一 credential epoch 作为 CAS 边界完成替换。',
+    'notice.inventory.credential_replaced': '凭据已替换，之后的新请求都会使用它。',
     'notice.inventory.account_deleted': '账号与凭据已删除；捕获证据未被移除。',
     'notice.inventory.capture_deleted': '运行记录已删除。',
     'notice.inventory.environment_deleted': '流量策略已删除。',
     'notice.inventory.endpoint_deleted': '服务已删除。',
     'notice.inventory.archive_cleared': '全部记录数据已删除。',
+    'common.apply': '应用',
+    'common.revision.short': 'v{revision}',
+    'capture.help':
+        '通过 ViberMate 启动的每次 Claude Code 或 Codex 运行都会出现在这里，包括它发出的每个请求和收到的结果。\n要新增一条，在终端用 vibermate run -- claude 或 vibermate run -- codex 启动 Agent；命令可在 设置 › 接入与启动 中安装。\n筛选框按 Agent、项目或设备查找运行记录；“搜索请求记录”按模型、账号、工具或错误查找请求。',
+    'capture.session.option': '{time} 开始 · {command}',
+    'capture.session.option_plain': '{time} 开始',
+    'routing.system_transparent.name': '原样转发',
+    'routing.system_transparent.detail':
+        '请求原样发往 Agent 自己选择的服务，并使用它自己的登录。运行 vibermate run 且不带 --env 时使用。',
+    'exchange.projection.relationship.incremental': '包含此前发送过的消息',
+    'exchange.projection.relationship.same_transcript': '没有新消息',
+    'environment.account.original.detail': '不替换凭据',
+    'environment.summary': '可选 · 决定每个 Agent 的请求发往哪里',
+    'provider_accounts.summary': '可选 · 供流量策略选用的 API 密钥与订阅',
+    'code_library.summary': '可选 · 用于隐藏隐私、拦截密钥或选择账号的脚本',
+    'network_exits.summary': '可选 · 让请求直连或经由 SOCKS5、VLESS 代理发出',
+    'environment.routes_one': '{count} 条路由',
+    'environment.account.scope_count_one': '已选 {count} 个账号',
+    'conversations.turn_count_one': '{count} 次请求',
+    'exchange.attempt': '{count} 次尝试',
+    'exchange.attempt_one': '{count} 次尝试',
+    'error.environment_system_owned': '内置流量策略为只读。请新建一条流量策略以自定义路由。',
+    'error.environment_not_found': '该流量策略已不存在，请刷新列表。',
+    'error.environment_unavailable': '流量策略暂时不可用，请稍后重试。',
+    'error.manual_capture_not_active': '此代理登录已被撤销或已过期。',
+    'error.code_library_conflict': '此脚本已在其他窗口中更改，请重新加载后再保存。',
+    'error.code_library_not_found': '该脚本已不存在，请刷新列表。',
+    'error.egress_profile_conflict': '此网络出口已在其他窗口中更改，请重新加载后再保存。',
+    'error.egress_profile_not_found': '该网络出口已不存在，请刷新列表。',
+    'error.egress_profile_unavailable': '网络出口设置暂时不可用，请稍后重试。',
+    'error.account_unavailable': '账号列表暂时不可用，请稍后重试。',
   };
 }

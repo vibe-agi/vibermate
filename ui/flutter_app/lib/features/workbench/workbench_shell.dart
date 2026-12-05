@@ -171,7 +171,7 @@ final class WorkbenchShell extends StatelessWidget {
     if (controller.data == null) {
       return _StartupFailure(
         message: copy('startup.unavailable'),
-        technicalDetail: controller.errorMessage,
+        technicalDetail: controller.errorDiagnostic ?? controller.errorMessage,
         technicalDetailsLabel: copy('common.technical_details'),
         retryLabel: copy('common.retry'),
         onRetry: () => unawaited(controller.refresh(selectDefaults: true)),

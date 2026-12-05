@@ -309,7 +309,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(api.calls, hasLength(1));
-      expect(find.textContaining('没有可用的已保存对话内容'), findsOneWidget);
+      expect(find.textContaining('此请求没有保存内容'), findsOneWidget);
       api.current = support.detail(
         base,
         [support.message('user', 'AUDIT_QUESTION')],
@@ -480,7 +480,7 @@ void main() {
         ], language: AppLanguage.simplifiedChinese),
       );
       await tester.pumpAndSettle();
-      expect(find.text('正在等待最终响应…'), findsOneWidget);
+      expect(find.text('正在等待回复…'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
       api.current = support.detail(
@@ -495,7 +495,7 @@ void main() {
         ], language: AppLanguage.simplifiedChinese),
       );
       await tester.pumpAndSettle();
-      expect(find.text('正在等待最终响应…'), findsNothing);
+      expect(find.text('正在等待回复…'), findsNothing);
       expect(find.text('AUDIT_COMPLETED_REPLY'), findsOneWidget);
     },
   );
@@ -518,8 +518,8 @@ void main() {
         ], language: AppLanguage.simplifiedChinese),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('没有可用的已保存对话内容'), findsOneWidget);
-      expect(find.text('正在等待最终响应…'), findsOneWidget);
+      expect(find.textContaining('此请求没有保存内容'), findsOneWidget);
+      expect(find.text('正在等待回复…'), findsOneWidget);
     },
   );
 }

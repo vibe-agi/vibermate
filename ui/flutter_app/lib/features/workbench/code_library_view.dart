@@ -105,6 +105,7 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
         PageHeading(
           title: copy('code_library.title'),
           help: copy('code_library.subtitle'),
+          summary: copy('code_library.summary'),
           copy: copy,
           trailing: PopupMenuButton<_LibraryAction>(
             key: const Key('code-library-add'),
@@ -1329,7 +1330,11 @@ final class _LibraryTree extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text('r${transform.revision}'),
+                subtitle: Text(
+                  copy.format('common.revision.short', {
+                    'revision': transform.revision,
+                  }),
+                ),
                 onTap: () => onSelected(transform.id),
               )
           else
@@ -1346,7 +1351,11 @@ final class _LibraryTree extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: Text('r${selector.revision}'),
+                subtitle: Text(
+                  copy.format('common.revision.short', {
+                    'revision': selector.revision,
+                  }),
+                ),
                 onTap: () => onSelected(selector.id),
               ),
         ],
@@ -1406,7 +1415,7 @@ final class _LibraryDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
+                  '${copy.format('common.revision.short', {'revision': value.revision})} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -1877,7 +1886,7 @@ final class _AccountSelectorDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
+                  '${copy.format('common.revision.short', {'revision': value.revision})} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),

@@ -327,7 +327,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('deletion-confirm-dialog')),
-        matching: find.textContaining('3 semantic Exchanges'),
+        matching: find.textContaining('3 requests'),
       ),
       findsOneWidget,
     );
@@ -362,7 +362,7 @@ void main() {
     final cleanup = find.byKey(const Key('storage-cleanup-expired'));
     await Scrollable.ensureVisible(tester.element(cleanup), alignment: 0.5);
     await tester.pumpAndSettle();
-    expect(find.textContaining('12 条 Raw HTTP'), findsOneWidget);
+    expect(find.textContaining('12 条原始 HTTP 记录'), findsOneWidget);
     await tester.tap(cleanup);
     await tester.pumpAndSettle();
     expect(find.text('清理过期证据？'), findsOneWidget);

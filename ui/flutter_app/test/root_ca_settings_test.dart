@@ -324,7 +324,7 @@ void main() {
     await _revealInSettings(tester, replace);
 
     expect(tester.widget<OutlinedButton>(replace).onPressed, isNull);
-    expect(find.text('更换根证书前，请先停止所有运行中与手动 Capture。'), findsOneWidget);
+    expect(find.text('更换根证书前，请先停止所有正在运行的 Agent，并撤销所有代理登录。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

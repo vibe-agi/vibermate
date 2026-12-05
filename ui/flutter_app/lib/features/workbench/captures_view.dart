@@ -613,7 +613,7 @@ final class _CaptureRow extends StatelessWidget {
         capture.manualCapture?.clientClass ??
         capture.id;
     final activity = TimeFormat(copy).age(activityAt);
-    final state = _localizedCopy(copy, 'capture.state', capture.state);
+    final state = copy.localized('capture.state', capture.state);
     // The slot under the time carries the session's outcome; a launch that
     // stopped before its agent started is the one outcome shown here.
     final outcome = capture.stoppedBeforeStart
@@ -838,7 +838,7 @@ final class _CaptureDetail extends StatelessWidget {
             frozenFixedAccount?.displayName ??
             accountPolicy!.fixedAccountId,
       'javascript' when selector != null =>
-        '${copy('environment.account.javascript')} · ${selector.displayName} · r${selector.revision}',
+        '${copy('environment.account.javascript')} · ${selector.displayName} · ${copy.format('common.revision.short', {'revision': selector.revision})}',
       _ => copy('common.client_passthrough'),
     };
     final accountMatches =
@@ -1604,7 +1604,7 @@ final class _CaptureConversationSelector extends StatelessWidget {
                       child: Text(
                         '${entry.$2.depth == 0 ? '' : '${'  ' * entry.$2.depth}\u21b3 '}'
                         '${_captureConversationTitle(copy, entry.$2.value, entry.$1)}  ·  '
-                        '${copy.format('conversations.turn_count', {'count': entry.$2.value.turnCount})}',
+                        '${copy.plural('conversations.turn_count', entry.$2.value.turnCount)}',
                       ),
                     ),
                 ],
@@ -1685,9 +1685,10 @@ final class _CaptureConversationDirectory extends StatelessWidget {
                   conversations.indexOf(treeEntry),
                 );
                 final subtitle = [
-                  copy.format('conversations.turn_count', {
-                    'count': conversation.turnCount,
-                  }),
+                  copy.plural(
+                    'conversations.turn_count',
+                    conversation.turnCount,
+                  ),
                   TimeFormat(copy).age(conversation.latest.occurredAt),
                 ].join('  ·  ');
                 final statusLabel = copy('activity.status.${treeEntry.status}');
@@ -2363,28 +2364,32 @@ final class _CaptureContext extends StatelessWidget {
                               style: Theme.of(context).textTheme.bodySmall,
                             ),
                             const SizedBox(height: 7),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.end,
-                              children: [
-                                TextButton(
-                                  key: const Key(
-                                    'manual-capture-revoke-cancel',
+                            SizedBox(
+                              width: double.infinity,
+                              child: Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 4,
+                                runSpacing: 4,
+                                children: [
+                                  TextButton(
+                                    key: const Key(
+                                      'manual-capture-revoke-cancel',
+                                    ),
+                                    onPressed: mutating
+                                        ? null
+                                        : () => onConfirmRevoke(false),
+                                    child: Text(copy('common.cancel')),
                                   ),
-                                  onPressed: mutating
-                                      ? null
-                                      : () => onConfirmRevoke(false),
-                                  child: Text(copy('common.cancel')),
-                                ),
-                                const SizedBox(width: 4),
-                                FilledButton(
-                                  key: const Key(
-                                    'manual-capture-revoke-confirm',
+                                  FilledButton(
+                                    key: const Key(
+                                      'manual-capture-revoke-confirm',
+                                    ),
+                                    onPressed: mutating ? null : onRevoke,
+                                    style: dangerFilledButtonStyle(context),
+                                    child: Text(copy('capture.revoke.action')),
                                   ),
-                                  onPressed: mutating ? null : onRevoke,
-                                  style: dangerFilledButtonStyle(context),
-                                  child: Text(copy('capture.revoke.action')),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ],
                         )
@@ -3840,7 +3845,7 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
     if (capture.isManual && capture.manualCapture != null)
       copy('capture.manual.client_class.${capture.manualCapture!.clientClass}'),
     source,
-    _localizedCopy(copy, 'capture.state', capture.state),
+    copy.localized('capture.state', capture.state),
   ];
   return parts.join('  ·  ');
 }
@@ -3924,9 +3929,4 @@ bool _usefulLabel(String? value) {
   return normalized != null &&
       normalized.isNotEmpty &&
       normalized.toLowerCase() != 'null';
-}
-
-String _localizedCopy(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  return copy.maybe(key) ?? value;
 }

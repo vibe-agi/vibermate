@@ -610,7 +610,7 @@ void main() {
         empty: 'No sessions yet',
         detail:
             'Start an Agent from Terminal, or create a proxy login for another client.',
-        settings: 'Web & client access',
+        settings: 'Web and client access',
         web: true,
       ),
       (
@@ -1615,7 +1615,7 @@ void main() {
     await tester.tap(find.byKey(const Key('usage-collection-settings')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('usage-retention')), findsOneWidget);
-    expect(find.textContaining('Never saves prompts'), findsOneWidget);
+    expect(find.textContaining('It never saves prompts'), findsOneWidget);
     await tester.tap(find.byKey(const Key('usage-collection-enabled')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Save changes'));
@@ -1738,7 +1738,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       await _openUpstreamServices(tester);
-      expect(find.text('Upstream services'), findsWidgets);
+      expect(find.text('AI services'), findsWidgets);
       expect(find.text('Anthropic · Work'), findsOneWidget);
       expect(find.text('Orbit · Team Pool'), findsNothing);
 
@@ -2175,7 +2175,9 @@ void main() {
       final action = find.byKey(const Key('capture-environment-apply-latest'));
       expect(action, findsOneWidget);
       expect(
-        find.textContaining('Started r7 · using r7 · published r8'),
+        find.textContaining(
+          'Routing set version 7 (started on 7) · version 8 is available',
+        ),
         findsOneWidget,
       );
 
@@ -2185,7 +2187,10 @@ void main() {
       expect(action, findsNothing);
       expect(controller.selectedAssignment?.launchEnvironmentRevision, 7);
       expect(controller.selectedAssignment?.environmentRevision, 8);
-      expect(find.textContaining('Started r7 · using r8'), findsOneWidget);
+      expect(
+        find.textContaining('Routing set version 8 (started on 7)'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       controller.dispose();
@@ -2275,7 +2280,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await openCaptureConversation(tester, capture: 'managed_run:run-1');
-      expect(find.textContaining('195 Turns'), findsWidgets);
+      expect(find.textContaining('195 requests'), findsWidgets);
 
       final turn = find.byKey(
         const Key('conversation-turn-run-1-exchange-222'),
@@ -2965,7 +2970,7 @@ void main() {
     );
     expect(
       find.text(
-        'Check the listed request field and client protocol, then retry.',
+        'Nothing was sent to the AI service: ViberMate could not read the field named in the technical details.',
       ),
       findsOneWidget,
     );
@@ -3261,7 +3266,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const Key('capture-session-selector')), findsOneWidget);
-      expect(find.text('View thread'), findsOneWidget);
+      expect(find.text('Agent session'), findsOneWidget);
       expect(
         find.byTooltip(
           'Filters evidence only; does not switch the client session.',
@@ -3272,7 +3277,7 @@ void main() {
         find.byKey(const Key('capture-conversation-pane')),
         findsOneWidget,
       );
-      expect(find.textContaining('12 Turns'), findsWidgets);
+      expect(find.textContaining('12 requests'), findsWidgets);
       final visibleConversations = find.byWidgetPredicate(
         (widget) =>
             widget.key is ValueKey<String> &&
@@ -3307,7 +3312,7 @@ void main() {
         findsOneWidget,
       );
       expect(visibleConversations, findsOneWidget);
-      expect(find.textContaining('12 Turns'), findsWidgets);
+      expect(find.textContaining('12 requests'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -3411,7 +3416,7 @@ void main() {
       );
 
       expect(find.text('reviewer'), findsWidgets);
-      expect(find.textContaining('16 Turns'), findsWidgets);
+      expect(find.textContaining('16 requests'), findsWidgets);
       expect(
         find.byKey(const Key('conversation-subconversations')),
         findsNothing,
@@ -3446,10 +3451,7 @@ void main() {
       );
       await tester.ensureVisible(inspect);
       expect(find.text('Inspect r7'), findsNothing);
-      expect(
-        tester.widget<IconButton>(inspect).tooltip,
-        'Inspect frozen routing set r7',
-      );
+      expect(tester.widget<IconButton>(inspect).tooltip, 'View version 7');
       await tester.tap(inspect);
       await tester.pumpAndSettle();
 
@@ -3457,8 +3459,8 @@ void main() {
         find.byKey(const Key('environment-history-banner')),
         findsOneWidget,
       );
-      expect(find.text('Revision 7'), findsOneWidget);
-      expect(find.text('Frozen evidence'), findsOneWidget);
+      expect(find.text('Version 7'), findsOneWidget);
+      expect(find.text('As used · read-only'), findsOneWidget);
       expect(find.byKey(const Key('environment-edit')), findsNothing);
       expect(
         find.byKey(const Key('environment-history-current')),
@@ -3501,7 +3503,7 @@ void main() {
     final turn = find.byKey(const Key('conversation-turn-run-1-exchange-224'));
     await tester.ensureVisible(turn);
     await tester.pumpAndSettle();
-    expect(find.text('正在等待最终响应…'), findsOneWidget);
+    expect(find.text('正在等待回复…'), findsOneWidget);
 
     final rawTurn = find.byKey(
       const Key('conversation-turn-run-1-exchange-222'),
@@ -3585,7 +3587,7 @@ void main() {
 
     await tester.tap(find.text('Revoke proxy login'));
     await tester.pumpAndSettle();
-    expect(find.text('Stop this proxy login?'), findsOneWidget);
+    expect(find.text('Revoke this proxy login?'), findsOneWidget);
     expect(
       find.text(
         'New connections using this login will stop. Conversation and Activity evidence remain available.',
@@ -3598,7 +3600,7 @@ void main() {
       reason: 'the compact revoke confirmation must fit',
     );
 
-    await tester.tap(find.text('Revoke login'));
+    await tester.tap(find.byKey(const Key('manual-capture-revoke-confirm')));
     await tester.pumpAndSettle();
     expect(
       find.text(
@@ -3881,7 +3883,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('Decision applied. Waiting work was allowed to continue.'),
+        find.text('Allowed. What was waiting will continue.'),
         findsOneWidget,
       );
       expect(find.text('Nothing is waiting'), findsOneWidget);
@@ -4211,24 +4213,24 @@ void main() {
       tester.getSize(find.byKey(const Key('rules-mode'))).height,
       ViberMetrics.controlHeight,
     );
-    expect(find.text('Rule set revision 3  ·  2'), findsOneWidget);
+    expect(find.text('Version 3  ·  2'), findsOneWidget);
     expect(find.text('allow-anthropic'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('rule-remove-allow-anthropic')));
     await tester.pumpAndSettle();
     expect(find.text('allow-anthropic'), findsNothing);
     expect(find.text('Unsaved draft'), findsOneWidget);
-    expect(find.text('Rule set revision 3  ·  1'), findsOneWidget);
+    expect(find.text('Version 3  ·  1'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('rules-save')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('rules-save-confirmation')), findsOneWidget);
-    expect(find.text('Rule set revision 3  ·  1'), findsOneWidget);
+    expect(find.text('Version 3  ·  1'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('rules-save-confirm')));
     await tester.pumpAndSettle();
     expect(find.text('Connection rule set saved atomically.'), findsOneWidget);
-    expect(find.text('Rule set revision 4  ·  1'), findsOneWidget);
+    expect(find.text('Version 4  ·  1'), findsOneWidget);
     expect(find.text('Unsaved draft'), findsNothing);
     expect(tester.takeException(), isNull);
 
@@ -4564,15 +4566,15 @@ void main() {
       expect(find.textContaining('Anthropic · Lab'), findsWidgets);
       expect(find.text('Future sessions only'), findsWidgets);
       expect(
-        find.text('7 RUNNING SESSIONS KEEP THEIR CURRENT REVISION'),
+        find.text('7 RUNNING SESSIONS KEEP THEIR CURRENT VERSION'),
         findsOneWidget,
       );
-      expect(find.text('r7'), findsWidgets);
+      expect(find.text('v7'), findsWidgets);
 
       await tester.tap(find.byKey(const Key('environment-publish')));
       await tester.pumpAndSettle();
       expect(find.text('Work reviewed'), findsWidgets);
-      expect(find.text('Revision 8'), findsOneWidget);
+      expect(find.text('Version 8'), findsOneWidget);
       expect(
         find.text(
           'Routing set published from the reviewed draft and impact boundary.',
@@ -5138,7 +5140,7 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-review')));
     await tester.pumpAndSettle();
     expect(find.text('发布后会改变什么'), findsOneWidget);
-    expect(find.text('7 条运行中记录保持当前修订'), findsOneWidget);
+    expect(find.text('7 条运行中记录保持当前版本'), findsOneWidget);
     expect(find.byKey(const Key('environment-publish')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
@@ -5225,7 +5227,7 @@ void main() {
       expect(
         find.descendant(
           of: networkPath,
-          matching: find.textContaining('Team proxy · r1'),
+          matching: find.textContaining('Team proxy · v1'),
         ),
         findsOneWidget,
       );
@@ -5252,7 +5254,7 @@ void main() {
       expect(
         find.descendant(
           of: reopened,
-          matching: find.textContaining('Team proxy · r1'),
+          matching: find.textContaining('Team proxy · v1'),
         ),
         findsOneWidget,
       );
@@ -5433,7 +5435,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: destination,
-          matching: find.text('Upstream service'),
+          matching: find.text('Another service'),
         ),
       );
       await tester.pumpAndSettle();
@@ -5465,7 +5467,7 @@ void main() {
       await tester.tap(initialAccount);
       await tester.pumpAndSettle();
       await tester.tap(
-        find.text('JavaScript rule · Workspace account · r1').last,
+        find.text('JavaScript rule · Workspace account · v1').last,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('route-account-scope-apply')));
@@ -5473,7 +5475,7 @@ void main() {
       await tester.tap(find.byKey(const Key('environment-add-endpoint')));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('JavaScript rule · Workspace account · r1'),
+        find.textContaining('JavaScript rule · Workspace account · v1'),
         findsWidgets,
       );
       await tester.tap(find.text('Cancel').last);
@@ -5491,7 +5493,7 @@ void main() {
       await tester.tap(fixed);
       await tester.pumpAndSettle();
       await tester.tap(
-        find.text('JavaScript rule · Workspace account · r1').last,
+        find.text('JavaScript rule · Workspace account · v1').last,
       );
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('route-account-scope-apply')));
@@ -5501,7 +5503,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('JavaScript rule · Workspace account · r1'),
+        find.textContaining('JavaScript rule · Workspace account · v1'),
         findsWidgets,
       );
 
@@ -5529,7 +5531,7 @@ void main() {
       expect(
         find.descendant(
           of: reopened,
-          matching: find.textContaining('Workspace account · r1'),
+          matching: find.textContaining('Workspace account · v1'),
         ),
         findsOneWidget,
       );
@@ -5556,7 +5558,7 @@ void main() {
         'javascript',
       );
       expect(
-        find.textContaining('JavaScript rule · Workspace account · r1'),
+        find.textContaining('JavaScript rule · Workspace account · v1'),
         findsWidgets,
       );
       expect(tester.takeException(), isNull);
@@ -5685,10 +5687,10 @@ void main() {
     );
     final createName = find.byKey(const Key('environment-create-name'));
     final createId = find.byKey(const Key('environment-create-id'));
-    expect(find.text('Command ID'), findsOneWidget);
+    expect(find.text('Routing set ID (for --env)'), findsOneWidget);
     expect(
       find.text(
-        'Used by vibermate run --env <ID>; stays stable after publish.',
+        'Used in vibermate run --env <routing-set-id>. Stays the same after publishing.',
       ),
       findsOneWidget,
     );
@@ -5758,7 +5760,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text('0 RUNNING SESSIONS KEEP THEIR CURRENT REVISION'),
+      find.text('0 RUNNING SESSIONS KEEP THEIR CURRENT VERSION'),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('environment-create-publish')));
@@ -5768,7 +5770,7 @@ void main() {
       find.byKey(const Key('environment-row-local-observe')),
       findsOneWidget,
     );
-    expect(find.text('Revision 1'), findsOneWidget);
+    expect(find.text('Version 1'), findsOneWidget);
     expect(
       find.text(
         "No Client Flow is configured. New sessions keep each request's Original Destination and record connection metadata.",
@@ -5889,7 +5891,7 @@ void main() {
     expect(find.text('使用原始目标'), findsOneWidget);
     expect(find.text('添加上游路由'), findsNothing);
     await tester.tap(
-      find.descendant(of: destination, matching: find.text('上游服务')),
+      find.descendant(of: destination, matching: find.text('其他服务')),
     );
     await tester.pumpAndSettle();
     expect(find.text('添加上游路由'), findsOneWidget);
@@ -5977,7 +5979,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('environment-destination-kind')),
-        matching: find.text('Upstream service'),
+        matching: find.text('Another service'),
       ),
     );
     await tester.pumpAndSettle();
@@ -6012,7 +6014,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byKey(const Key('environment-destination-kind')),
-        matching: find.text('Upstream service'),
+        matching: find.text('Another service'),
       ),
     );
     await tester.pumpAndSettle();
@@ -6077,7 +6079,7 @@ void main() {
       find.byKey(const Key('environment-row-multi-protocol-relay')),
       findsOneWidget,
     );
-    expect(find.text('2 upstream routes'), findsOneWidget);
+    expect(find.text('2 routes'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -6115,7 +6117,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('environment-destination-kind')),
-          matching: find.text('Upstream service'),
+          matching: find.text('Another service'),
         ),
       );
       await tester.pumpAndSettle();
@@ -6170,7 +6172,7 @@ void main() {
         find.byKey(const Key('environment-row-multi-upstream')),
         findsOneWidget,
       );
-      expect(find.text('2 upstream routes'), findsOneWidget);
+      expect(find.text('2 routes'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -6247,8 +6249,8 @@ void main() {
       expect(find.text('Future sessions only'), findsWidgets);
       await tester.tap(find.byKey(const Key('environment-publish')));
       await tester.pumpAndSettle();
-      expect(find.text('Revision 4'), findsOneWidget);
-      expect(find.text('2 upstream routes'), findsOneWidget);
+      expect(find.text('Version 4'), findsOneWidget);
+      expect(find.text('2 routes'), findsOneWidget);
       expect(find.text('Default'), findsOneWidget);
       expect(find.text('Candidate'), findsOneWidget);
 
@@ -6302,7 +6304,7 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-publish')));
     await tester.pumpAndSettle();
     expect(find.text('https://api.openai.com'), findsNothing);
-    expect(find.text('Revision 8'), findsOneWidget);
+    expect(find.text('Version 8'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -6611,9 +6613,7 @@ void main() {
       await tester.tap(find.byKey(const Key('account-editor-save')));
       await tester.pumpAndSettle();
       expect(
-        find.text(
-          'Credential replaced with its previous epoch as the CAS boundary.',
-        ),
+        find.text('Credential replaced. New requests use it from now on.'),
         findsOneWidget,
       );
 

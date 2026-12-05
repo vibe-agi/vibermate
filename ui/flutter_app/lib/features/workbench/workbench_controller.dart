@@ -1245,6 +1245,7 @@ final class WorkbenchController extends ChangeNotifier
   String? selectedEndpointId;
   String? preferenceWarning;
   String? errorMessage;
+  String? errorDiagnostic;
   String? operationNotice;
   String? networkError;
   String? networkErrorDiagnostic;
@@ -2103,6 +2104,7 @@ final class WorkbenchController extends ChangeNotifier
     captureOverviewRefresh += 1;
     if (data == null) loading = true;
     errorMessage = null;
+    errorDiagnostic = null;
     notifyListeners();
     try {
       final updated = await _api.loadDashboard();
@@ -2149,6 +2151,7 @@ final class WorkbenchController extends ChangeNotifier
       loading = false;
       if (error is DashboardUnavailable) _inventoryFailureStatus = error.status;
       errorMessage = _describeError(error);
+      errorDiagnostic = _describeDiagnostic(error);
       notifyListeners();
       return false;
     }
@@ -5831,20 +5834,24 @@ final class WorkbenchController extends ChangeNotifier
   }
 
   String _describeError(Object error) {
+    final copy = AppCopy.forLanguage(language);
     return switch (error) {
       DashboardUnavailable failure => _describeError(failure.cause),
-      TimeoutException() => AppCopy.forLanguage(language)(
-        'error.control_timeout',
-      ),
-      EnvironmentUpstreamReferenceException() =>
+      TimeoutException() => copy('error.control_timeout'),
+      EnvironmentUpstreamReferenceException() => copy(
         'error.environment_upstream_changed',
-      ControlProblem(reasonCode: 'environment_upstream_stale') =>
-        'error.environment_upstream_stale',
-      ControlProblem problem => '${problem.reasonCode} (${problem.status})',
-      ControlContractException contract => contract.message,
-      _ => error.toString(),
+      ),
+      _ => copy(ControlFailure.from(error).messageKey),
     };
   }
+
+  String _describeDiagnostic(Object error) => switch (error) {
+    DashboardUnavailable failure => _describeDiagnostic(failure.cause),
+    ControlProblem() =>
+      ControlFailure.from(error).diagnostic ?? error.reasonCode,
+    ControlContractException contract => contract.message,
+    _ => error.toString(),
+  };
 
   bool _beginInventoryMutation() {
     if (_disposed || data == null || inventoryMutating || environmentMutating) {

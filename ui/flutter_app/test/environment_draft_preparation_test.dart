@@ -202,7 +202,7 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const Key('environment-destination-kind')),
-          matching: find.text('Upstream service'),
+          matching: find.text('Another service'),
         ),
       );
       await tester.pumpAndSettle();

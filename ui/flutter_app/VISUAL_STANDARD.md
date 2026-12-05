@@ -100,3 +100,22 @@ Every visual change is checked in a real packaged macOS App at desktop and
 390px widths, in English and Simplified Chinese, with light and dark themes.
 The desktop fixture includes 7-8 running Agents, history, long IDs, hundreds of
 Turns, an empty state, a menu, a dialog, and keyboard focus.
+
+## Vocabulary and casing
+
+- Use one plain word per concept in both languages: session (`运行记录`),
+  agent session (`Agent 会话`), conversation (`对话`), request (`请求`),
+  routing set (`流量策略`), path (`路径`), AI service (`AI 服务`), account
+  (`账号`), user (`用户`), version (`版本`), network exit (`网络出口`),
+  script (`脚本`), rule (`规则`, Approvals only), Allow/Block (`允许`/`阻止`),
+  proxy login (`代理登录`), and Technical details (`技术详情`).
+- Retire internal model words (`frozen`, `evidence`, `Exchange`, `boundary`,
+  `egress`, `authority`, `policy`, `traffic profile`, `upstream`, `Environment`,
+  `Capture`, `revision`/`rN`, `智能体`) from visible labels.
+- Use sentence case everywhere in English labels and headings. Capitalize only
+  the first word and product or protocol names (`ViberMate`, `Runtime`,
+  `Claude Code`, `Codex`, `ChatGPT`, `Anthropic`, `OpenAI`, `Raw HTTP`,
+  `SOCKS5`, `VLESS`, `DoH`, `HTTPS`, `TLS`, `API`, `JSON`, `SSE`, `ID`).
+- Use `and`, never `&`, in English UI labels.
+- Use `AppCopy.plural` with `*_one` singular keys for counts and `AppCopy.localized`
+  for closed runtime enums.

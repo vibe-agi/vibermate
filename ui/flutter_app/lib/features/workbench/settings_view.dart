@@ -594,6 +594,7 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
       PageHeading(
         title: copy('nav.network_exits'),
         help: copy('network_exits.subtitle'),
+        summary: copy('network_exits.summary'),
         copy: copy,
         trailing: _owner
             ? FilledButton.icon(

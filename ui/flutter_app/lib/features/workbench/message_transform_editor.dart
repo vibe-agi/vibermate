@@ -381,7 +381,7 @@ final class _MessageTransformPipelineDialogState
       children: [
         Text(transform.displayName, overflow: TextOverflow.ellipsis),
         Text(
-          '${transform.collectionId} · r${transform.revision}',
+          '${transform.collectionId} · ${copy.format('common.revision.short', {'revision': transform.revision})}',
           overflow: TextOverflow.ellipsis,
           style: Theme.of(
             context,

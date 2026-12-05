@@ -77,10 +77,7 @@ void main() {
       await tester.tap(find.byKey(const Key('route-account-selection')));
       await tester.pumpAndSettle();
       await tester.tap(
-        find.widgetWithText(
-          MenuItemButton,
-          'Original request account · keep credentials',
-        ),
+        find.widgetWithText(MenuItemButton, "The agent's own login"),
       );
       await tester.pumpAndSettle();
       final current = find.byKey(

@@ -223,7 +223,7 @@ final class _EndpointDirectory extends StatelessWidget {
             button: true,
             label:
                 '${endpoint.displayName}, '
-                '${copy.format('routes.accounts', {'count': '$count'})}',
+                '${copy.plural('routes.accounts', count)}',
             child: Material(
               color: selected
                   ? context.viberColors.selection
@@ -271,8 +271,7 @@ final class _EndpointDirectory extends StatelessWidget {
                           if (endpoint.state != 'active') ...[
                             const SizedBox(width: 6),
                             InlineStatus(
-                              label: _localizedCopy(
-                                copy,
+                              label: copy.localized(
                                 'environment.state',
                                 endpoint.state,
                               ),
@@ -283,7 +282,7 @@ final class _EndpointDirectory extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        copy.format('routes.accounts', {'count': count}),
+                        copy.plural('routes.accounts', count),
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                       Text(
@@ -370,8 +369,7 @@ final class _EndpointDetail extends StatelessWidget {
                             if (value.state != 'active') ...[
                               const SizedBox(width: 8),
                               InlineStatus(
-                                label: _localizedCopy(
-                                  copy,
+                                label: copy.localized(
                                   'environment.state',
                                   value.state,
                                 ),
@@ -431,7 +429,7 @@ final class _EndpointDetail extends StatelessWidget {
                 children: [
                   for (final protocol in value.backendProtocols)
                     StatusPill(
-                      label: _localizedCopy(copy, 'routes.protocol', protocol),
+                      label: copy.localized('routes.protocol', protocol),
                       color: context.viberColors.textMuted,
                     ),
                 ],
@@ -718,9 +716,4 @@ final class _EndpointEditorDialogState extends State<_EndpointEditorDialog> {
       setState(() {});
     }
   }
-}
-
-String _localizedCopy(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  return copy.maybe(key) ?? value;
 }

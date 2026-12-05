@@ -653,7 +653,7 @@ void main() {
           find.textContaining(copy('status.failure.operation.egress_complete')),
           findsOneWidget,
         );
-        expect(controller.errorMessage, 'runtime_unavailable (503)');
+        expect(controller.errorMessage, copy('error.control_result_unknown'));
         expect(controller.data!.accounts, same(accounts));
         expect(tester.takeException(), isNull);
       }
@@ -822,7 +822,10 @@ void main() {
     await controller.selectCapture('manual_capture:manual-figma');
     api.failSummary = true;
     await controller.selectCapture('managed_run:run-2');
-    expect(controller.errorMessage, 'control_unauthorized (403)');
+    expect(
+      controller.errorMessage,
+      AppCopy.forLanguage(AppLanguage.english)('error.control_session_expired'),
+    );
     expect(controller.captureDetailError, isNotNull);
     expect(controller.selectedCapturePage, isNull);
   });
@@ -868,7 +871,9 @@ void main() {
         await selected;
         expect(
           controller.errorMessage,
-          'control_unauthorized (403)',
+          AppCopy.forLanguage(AppLanguage.english)(
+            'error.control_session_expired',
+          ),
           reason:
               'An optional records failure must never hide a rejected control read',
         );
@@ -993,7 +998,10 @@ void main() {
     addTearDown(controller.dispose);
     await controller.initialize();
     await controller.selectCapture('managed_run:run-2');
-    expect(controller.errorMessage, 'runtime_unavailable (503)');
+    expect(
+      controller.errorMessage,
+      AppCopy.forLanguage(AppLanguage.english)('error.control_result_unknown'),
+    );
     expect(controller.selectedAssignment, isNotNull);
     expect(controller.selectedCaptureConversations, isNull);
     expect(controller.selectedCaptureLaunchIncomplete, isFalse);
@@ -1027,7 +1035,10 @@ void main() {
     api.fails = true;
     await controller.refresh();
     await tester.pumpAndSettle();
-    expect(controller.errorMessage, 'runtime_unavailable (503)');
+    expect(
+      controller.errorMessage,
+      AppCopy.forLanguage(AppLanguage.english)('error.control_result_unknown'),
+    );
     expect(controller.selectedCaptureConversations, same(previous));
     expect(controller.selectedCapturePage, same(previousActivities));
     expect(find.text('Run details are temporarily unavailable'), findsNothing);
@@ -1204,7 +1215,9 @@ void main() {
       } else {
         expect(
           controller.errorMessage,
-          '${scenario.reason} (${scenario.status})',
+          AppCopy.forLanguage(AppLanguage.english)(
+            'error.control_result_unknown',
+          ),
         );
       }
       await controller.selectCapture('managed_run:run-1');

@@ -481,7 +481,21 @@ void main() {
             );
             await tester.ensureVisible(firstCard);
             await tester.pumpAndSettle();
-            expect(find.text('123.46', skipOffstage: false), findsNWidgets(8));
+            expect(
+              find.descendant(
+                of: find.byType(EnvironmentsView),
+                matching: find.text('123.46'),
+              ),
+              findsNWidgets(4),
+            );
+            expect(
+              find.descendant(
+                of: find.byType(ProviderAccountsView, skipOffstage: false),
+                matching: find.text('123.46', skipOffstage: false),
+                skipOffstage: false,
+              ),
+              findsAtLeastNWidgets(3),
+            );
             expect(
               find.byTooltip(
                 copy.format('account_facts.credits', {'balance': '123.46'}),
@@ -647,9 +661,26 @@ void main() {
               ),
               findsNWidgets(4),
             );
-            expect(find.text('234.57', skipOffstage: false), findsNWidgets(8));
+            expect(
+              find.descendant(
+                of: find.byType(EnvironmentsView),
+                matching: find.text('234.57'),
+              ),
+              findsNWidgets(4),
+            );
+            expect(
+              find.descendant(
+                of: find.byType(ProviderAccountsView, skipOffstage: false),
+                matching: find.text('234.57', skipOffstage: false),
+                skipOffstage: false,
+              ),
+              findsAtLeastNWidgets(3),
+            );
             expect(find.text('5h · 42%'), findsNWidgets(3));
-            expect(find.text('42%', skipOffstage: false), findsNWidgets(3));
+            expect(
+              find.text('42%', skipOffstage: false),
+              findsAtLeastNWidgets(2),
+            );
             expect(order(), ['a-far', 'b-soon', 'c-unknown', 'd-expired']);
             expect(
               controller

@@ -331,9 +331,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text(
-        'Script library could not be loaded. Published revisions were not changed. Try again.',
-      ),
+      find.text('Scripts could not be loaded. Nothing was changed. Try again.'),
       findsOneWidget,
     );
     expect(find.textContaining('library-secret'), findsNothing);
