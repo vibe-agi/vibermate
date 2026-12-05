@@ -1735,6 +1735,113 @@ final class AppCopy {
     'environment.dry_run.egress': 'Network exit',
     'environment.dry_run.changes': 'Request transform changes',
     'environment.dry_run.protocol_changes': 'Protocol and model changes',
+    'environment.dry_run.translation_notice':
+        'Not sent to the upstream: {item}',
+    'environment.dry_run.translation_adapted':
+        'Adjusted for the upstream: {item}',
+    'environment.dry_run.notice.client_attribution_not_forwarded':
+        'Claude Code attribution line',
+    'environment.dry_run.notice.cache_control_not_forwarded':
+        'explicit prompt cache breakpoints',
+    'environment.dry_run.notice.metadata_not_forwarded': 'request metadata',
+    'environment.dry_run.notice.diagnostics_not_forwarded':
+        'client diagnostics',
+    'environment.dry_run.notice.max_output_tokens_not_forwarded':
+        'generic output token cap',
+    'environment.dry_run.notice.deferred_tool_not_forwarded':
+        'unloaded deferred tools',
+    'environment.dry_run.notice.reasoning_not_replayed':
+        'unverified thinking history',
+    'environment.dry_run.notice.unknown_request_field_not_forwarded':
+        'unrecognized request fields',
+    'environment.dry_run.notice.top_k_not_forwarded': 'top_k sampling',
+    'environment.dry_run.notice.service_tier_not_forwarded': 'service tier',
+    'environment.dry_run.notice.thinking_mode_not_forwarded': 'thinking mode',
+    'environment.dry_run.notice.thinking_budget_not_forwarded':
+        'thinking budget',
+    'environment.dry_run.notice.thinking_display_not_forwarded':
+        'thinking display option',
+    'environment.dry_run.notice.task_budget_not_forwarded': 'task budget',
+    'environment.dry_run.notice.context_management_not_forwarded':
+        'context management option',
+    'environment.dry_run.notice.stop_sequences_not_forwarded': 'stop sequences',
+    'environment.dry_run.notice.sampling_not_forwarded': 'sampling settings',
+    'environment.dry_run.notice.safeguards_not_served':
+        'server-side auto-mode classifier',
+    'environment.dry_run.notice.server_tool_history_not_forwarded':
+        'server tool history',
+    'environment.dry_run.notice.media_not_forwarded': 'unsupported attachments',
+    'environment.dry_run.notice.hosted_tool_not_forwarded': 'hosted tools',
+    'environment.dry_run.notice.hosted_output_not_forwarded':
+        'hosted tool outputs',
+    'environment.dry_run.notice.eager_tool_input_streaming_not_forwarded':
+        'eager tool streaming option',
+    'environment.dry_run.notice.prompt_cache_key_not_forwarded':
+        'prompt cache key',
+    'environment.dry_run.notice.client_metadata_not_forwarded':
+        'client metadata',
+    'environment.dry_run.notice.previous_response_id_not_forwarded':
+        'previous response reference',
+    'environment.dry_run.notice.internal_message_metadata_not_forwarded':
+        'internal message metadata',
+    'environment.dry_run.notice.reasoning_context_not_forwarded':
+        'reasoning context option',
+    'environment.dry_run.notice.reasoning_include_not_forwarded':
+        'reasoning include option',
+    'environment.dry_run.notice.text_verbosity_not_forwarded':
+        'text verbosity option',
+    'environment.dry_run.notice.custom_tool_grammar_not_forwarded':
+        'custom tool grammar',
+    'environment.dry_run.notice.reasoning_summary_not_forwarded':
+        'reasoning summary option',
+    'environment.dry_run.notice.reasoning_execution_not_forwarded':
+        'reasoning execution option',
+    'environment.dry_run.notice.tool_item_identity_not_forwarded':
+        'tool item IDs',
+    'environment.dry_run.notice.tool_caller_not_forwarded':
+        'tool caller metadata',
+    'environment.dry_run.notice.citations_not_forwarded': 'citations',
+    'environment.dry_run.notice.message_item_identity_not_forwarded':
+        'message item IDs',
+    'environment.dry_run.notice.agent_item_identity_not_forwarded':
+        'Agent item IDs',
+    'environment.dry_run.notice.incomplete_tool_call_not_forwarded':
+        'incomplete tool calls',
+    'environment.dry_run.notice.reasoning_content_not_forwarded':
+        'reasoning content',
+    'environment.dry_run.notice.native_content_not_projected':
+        'native-only content',
+    'environment.dry_run.notice.message_phase_not_projected': 'message phase',
+    'environment.dry_run.notice.tool_schema_normalized':
+        'tool schemas normalized',
+    'environment.dry_run.notice.system_role_normalized':
+        'mid-conversation system messages mapped to developer role',
+    'environment.dry_run.notice.developer_role_normalized':
+        'developer messages mapped to system role',
+    'environment.dry_run.notice.message_phase_inferred':
+        'assistant message phase inferred',
+    'environment.dry_run.notice.prompt_cache_key_derived':
+        'prompt cache key derived from session',
+    'environment.dry_run.notice.tool_reference_encoded':
+        'tool references encoded as text',
+    'environment.dry_run.notice.tool_error_flag_encoded':
+        'tool error flags encoded in tool output',
+    'environment.dry_run.notice.tool_namespace_encoded':
+        'namespaced tool names flattened',
+    'environment.dry_run.notice.custom_tool_kind_encoded':
+        'custom tools wrapped as function tools',
+    'environment.dry_run.notice.document_converted':
+        'document attachments converted',
+    'environment.dry_run.notice.structured_output_name_synthesized':
+        'structured output schema name generated',
+    'environment.dry_run.notice.reasoning_effort_downgraded':
+        'reasoning effort adjusted for the upstream',
+    'environment.dry_run.notice.content_order_normalized':
+        'content block order normalized',
+    'environment.dry_run.notice.tool_placement_normalized':
+        'tool block placement normalized',
+    'environment.dry_run.notice.tool_output_content_normalized':
+        'tool output content normalized',
     'environment.dry_run.protocol_unavailable':
         'Protocol fields could not be compared.',
     'environment.dry_run.no_changes': 'No Header or top-level JSON changes',
@@ -2202,7 +2309,7 @@ final class AppCopy {
     'environment.model.mapping_count': '{count} mappings',
     'environment.model.dialog.title': 'Model mappings',
     'environment.model.dialog.scope':
-        'Map exact requested model IDs to models at {endpoint}.',
+        'Map requested model IDs to models at {endpoint}.',
     'environment.model.request_catalog': 'Request model references',
     'environment.model.upstream_catalog': 'Selected account models',
     'environment.model.request_authority':
@@ -2228,6 +2335,20 @@ final class AppCopy {
         'Both sides of every mapping require an exact model ID.',
     'environment.model.mapping_duplicate':
         'Each requested model ID can appear only once.',
+    'environment.model.match.exact': 'Exact ID',
+    'environment.model.match.glob': 'Pattern',
+    'environment.model.glob.hint': 'Use * for any text, such as claude-*opus*',
+    'environment.model.glob.opus': 'All Opus models',
+    'environment.model.glob.sonnet': 'All Sonnet models',
+    'environment.model.glob.haiku': 'All Haiku models',
+    'environment.model.glob.fable': 'All Fable models',
+    'environment.model.glob.other': 'Any other Claude model',
+    'environment.model.glob.detail':
+        'Exact IDs win; otherwise the most specific pattern applies; unmatched IDs pass through.',
+    'environment.model.glob.invalid':
+        'A pattern needs one to four * and at least three other characters.',
+    'environment.model.glob.too_many':
+        'A route can hold up to {count} patterns.',
     'environment.model.client_load_error': 'Request model catalog unavailable.',
     'environment.model.upstream_load_error':
         'Upstream model discovery unavailable.',
@@ -4969,6 +5090,74 @@ final class AppCopy {
     'environment.dry_run.egress': '网络出口',
     'environment.dry_run.changes': '请求脚本改变',
     'environment.dry_run.protocol_changes': '协议与模型处理改变',
+    'environment.dry_run.translation_notice': '未发送给上游：{item}',
+    'environment.dry_run.translation_adapted': '已为上游调整：{item}',
+    'environment.dry_run.notice.client_attribution_not_forwarded':
+        'Claude Code 来源标记',
+    'environment.dry_run.notice.cache_control_not_forwarded': '显式提示缓存断点',
+    'environment.dry_run.notice.metadata_not_forwarded': '请求元数据',
+    'environment.dry_run.notice.diagnostics_not_forwarded': '客户端诊断信息',
+    'environment.dry_run.notice.max_output_tokens_not_forwarded':
+        '通用输出 token 上限',
+    'environment.dry_run.notice.deferred_tool_not_forwarded': '未加载的延迟工具',
+    'environment.dry_run.notice.reasoning_not_replayed': '未验证的思考历史',
+    'environment.dry_run.notice.unknown_request_field_not_forwarded':
+        '未识别的请求字段',
+    'environment.dry_run.notice.top_k_not_forwarded': 'top_k 采样参数',
+    'environment.dry_run.notice.service_tier_not_forwarded': '服务等级',
+    'environment.dry_run.notice.thinking_mode_not_forwarded': '思考模式',
+    'environment.dry_run.notice.thinking_budget_not_forwarded': '思考预算',
+    'environment.dry_run.notice.thinking_display_not_forwarded': '思考显示选项',
+    'environment.dry_run.notice.task_budget_not_forwarded': '任务预算',
+    'environment.dry_run.notice.context_management_not_forwarded': '上下文管理选项',
+    'environment.dry_run.notice.stop_sequences_not_forwarded': '停止序列',
+    'environment.dry_run.notice.sampling_not_forwarded': '采样参数',
+    'environment.dry_run.notice.safeguards_not_served': '服务端自动模式分类器',
+    'environment.dry_run.notice.server_tool_history_not_forwarded': '服务端工具历史',
+    'environment.dry_run.notice.media_not_forwarded': '不支持的附件',
+    'environment.dry_run.notice.hosted_tool_not_forwarded': '托管工具',
+    'environment.dry_run.notice.hosted_output_not_forwarded': '托管工具输出',
+    'environment.dry_run.notice.eager_tool_input_streaming_not_forwarded':
+        '提前工具流式选项',
+    'environment.dry_run.notice.prompt_cache_key_not_forwarded': '提示缓存键',
+    'environment.dry_run.notice.client_metadata_not_forwarded': '客户端元数据',
+    'environment.dry_run.notice.previous_response_id_not_forwarded': '上一响应引用',
+    'environment.dry_run.notice.internal_message_metadata_not_forwarded':
+        '内部消息元数据',
+    'environment.dry_run.notice.reasoning_context_not_forwarded': '推理上下文选项',
+    'environment.dry_run.notice.reasoning_include_not_forwarded': '推理包含选项',
+    'environment.dry_run.notice.text_verbosity_not_forwarded': '文本详略选项',
+    'environment.dry_run.notice.custom_tool_grammar_not_forwarded': '自定义工具语法',
+    'environment.dry_run.notice.reasoning_summary_not_forwarded': '推理摘要选项',
+    'environment.dry_run.notice.reasoning_execution_not_forwarded': '推理执行选项',
+    'environment.dry_run.notice.tool_item_identity_not_forwarded': '工具项 ID',
+    'environment.dry_run.notice.tool_caller_not_forwarded': '工具调用方元数据',
+    'environment.dry_run.notice.citations_not_forwarded': '引用标注',
+    'environment.dry_run.notice.message_item_identity_not_forwarded': '消息项 ID',
+    'environment.dry_run.notice.agent_item_identity_not_forwarded':
+        'Agent 项 ID',
+    'environment.dry_run.notice.incomplete_tool_call_not_forwarded': '未完成的工具调用',
+    'environment.dry_run.notice.reasoning_content_not_forwarded': '推理内容',
+    'environment.dry_run.notice.native_content_not_projected': '仅原生支持的内容',
+    'environment.dry_run.notice.message_phase_not_projected': '消息阶段',
+    'environment.dry_run.notice.tool_schema_normalized': '已规范化工具定义',
+    'environment.dry_run.notice.system_role_normalized':
+        '对话中的 system 消息已映射为 developer 角色',
+    'environment.dry_run.notice.developer_role_normalized':
+        'developer 消息已映射为 system 角色',
+    'environment.dry_run.notice.message_phase_inferred': '已推断助手消息阶段',
+    'environment.dry_run.notice.prompt_cache_key_derived': '已按会话派生提示缓存键',
+    'environment.dry_run.notice.tool_reference_encoded': '工具引用已编码为文本',
+    'environment.dry_run.notice.tool_error_flag_encoded': '工具错误标记已写入工具输出',
+    'environment.dry_run.notice.tool_namespace_encoded': '已展平命名空间工具名称',
+    'environment.dry_run.notice.custom_tool_kind_encoded': '自定义工具已包装为函数工具',
+    'environment.dry_run.notice.document_converted': '已转换文档附件',
+    'environment.dry_run.notice.structured_output_name_synthesized':
+        '已生成结构化输出名称',
+    'environment.dry_run.notice.reasoning_effort_downgraded': '已按上游调整推理强度',
+    'environment.dry_run.notice.content_order_normalized': '已规范化内容块顺序',
+    'environment.dry_run.notice.tool_placement_normalized': '已规范化工具块位置',
+    'environment.dry_run.notice.tool_output_content_normalized': '已规范化工具输出内容',
     'environment.dry_run.protocol_unavailable': '无法比较协议处理后的字段。',
     'environment.dry_run.no_changes': 'Header 和顶层 JSON 字段未变化',
     'environment.dry_run.body_changed': '正文已改变，但顶层 JSON 字段名未变化。',
@@ -5354,7 +5543,7 @@ final class AppCopy {
     'environment.model.map.detail': '仅改写精确匹配的请求模型；未匹配 ID 原样转发。',
     'environment.model.mapping_count': '{count} 条映射',
     'environment.model.dialog.title': '模型映射',
-    'environment.model.dialog.scope': '将请求侧模型 ID 精确映射到 {endpoint} 声明的不透明模型 ID。',
+    'environment.model.dialog.scope': '将请求侧模型 ID 映射到 {endpoint} 声明的不透明模型 ID。',
     'environment.model.request_catalog': '请求模型参考目录',
     'environment.model.upstream_catalog': '所选账号的上游模型',
     'environment.model.request_authority': '仅供输入参考 · 不代表当前客户端可用模型',
@@ -5374,6 +5563,17 @@ final class AppCopy {
     'environment.model.save': '保存映射',
     'environment.model.mapping_invalid': '每条映射都必须同时填写两个精确模型 ID。',
     'environment.model.mapping_duplicate': '同一请求模型 ID 只能出现一次。',
+    'environment.model.match.exact': '精确 ID',
+    'environment.model.match.glob': '通配模式',
+    'environment.model.glob.hint': '用 * 代表任意文字，例如 claude-*opus*',
+    'environment.model.glob.opus': '所有 Opus 模型',
+    'environment.model.glob.sonnet': '所有 Sonnet 模型',
+    'environment.model.glob.haiku': '所有 Haiku 模型',
+    'environment.model.glob.fable': '所有 Fable 模型',
+    'environment.model.glob.other': '其他 Claude 模型',
+    'environment.model.glob.detail': '精确 ID 优先；否则使用最具体的模式；未匹配的 ID 原样转发。',
+    'environment.model.glob.invalid': '通配模式需要 1 到 4 个 *，以及至少 3 个其他字符。',
+    'environment.model.glob.too_many': '每条路由最多可包含 {count} 个通配模式。',
     'environment.model.client_load_error': '请求模型目录不可用。',
     'environment.model.upstream_load_error': '无法探测上游模型。',
     'environment.model.manual_available': '仍可手动输入精确模型 ID。',

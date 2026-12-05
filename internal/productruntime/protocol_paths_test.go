@@ -14,8 +14,9 @@ import (
 )
 
 // TestProductionCatalogAndSelectorAgree checks that the Environment
-// compiler's catalog and the Exchange's selector hold the same protocol
-// paths, and that every constructed path matches its catalog definition.
+// compiler's catalog, the Exchange's selector and the control API's
+// protocol-path list hold the same protocol paths, and that every
+// constructed path matches its catalog definition.
 func TestProductionCatalogAndSelectorAgree(t *testing.T) {
 	t.Parallel()
 	specs, err := productionProtocolPaths()
@@ -91,6 +92,37 @@ func TestProductionCatalogAndSelectorAgree(t *testing.T) {
 			}
 		}
 	}
+	// The control list is the table in table order, with each protocol
+	// spelled as a routing set spells it. The spellings are written out here
+	// rather than taken from the conversion under test.
+	list, err := productionProtocolPathList()
+	if err != nil {
+		t.Fatal(err)
+	}
+	routingNames := map[protocolspec.Dialect]string{
+		protocolspec.DialectAnthropicMessages: "anthropic_messages",
+		protocolspec.DialectOpenAIResponses:   "openai_responses",
+		protocolspec.DialectOpenAIChat:        "openai_chat",
+	}
+	if len(list) != len(specs) {
+		t.Fatalf("control list has %d paths, table %d", len(list), len(specs))
+	}
+	for index, spec := range specs {
+		definition, entry := spec.Definition, list[index]
+		if string(entry.ClientProtocol) != routingNames[definition.ClientDialect] ||
+			entry.BackendProtocol != routingNames[definition.ProviderDialect] {
+			t.Fatalf("%s: control list[%d] = %s -> %s", definition.ID.String(), index, entry.ClientProtocol, entry.BackendProtocol)
+		}
+		if entry.Translated != (definition.ClientDialect != definition.ProviderDialect) {
+			t.Fatalf("%s: control list says translated=%v", definition.ID.String(), entry.Translated)
+		}
+		if entry.ChatGPTTarget != spec.ChatGPTTarget {
+			t.Fatalf("%s: control list ChatGPT target %q, table %q", definition.ID.String(), entry.ChatGPTTarget, spec.ChatGPTTarget)
+		}
+	}
+	if _, err := routingProtocolName(protocolspec.Dialect("gemini-generate")); !errors.Is(err, protocolspec.ErrUnknownDialect) {
+		t.Fatalf("unknown dialect named: %v", err)
+	}
 }
 
 // The table is the four paths that existed before it, in the catalog order
@@ -105,13 +137,13 @@ func TestProductionProtocolPathTableIsTheExistingFourAndTheTranslatedPair(t *tes
 	want := []struct {
 		id       string
 		revision protocolspec.Revision
-		chatGPT  chatGPTTargetRule
+		chatGPT  ChatGPTTargetRule
 	}{
-		{anthropicchat.CodecPairID, anthropicchat.CodecRevision, chatGPTTargetNative},
-		{anthropicchat.MessagesCodecPairID, anthropicchat.MessagesCodecRevision, chatGPTTargetNative},
-		{responseschat.CodecPairID, responseschat.CodecRevision, chatGPTTargetNative},
-		{responseschat.ResponsesPassthroughCodecPairID, responseschat.ResponsesPassthroughCodecRevision, chatGPTTargetNative},
-		{anthropicresponses.CodecPairID, anthropicresponses.CodecRevision, chatGPTTargetRefused},
+		{anthropicchat.CodecPairID, anthropicchat.CodecRevision, ChatGPTTargetNative},
+		{anthropicchat.MessagesCodecPairID, anthropicchat.MessagesCodecRevision, ChatGPTTargetNative},
+		{responseschat.CodecPairID, responseschat.CodecRevision, ChatGPTTargetNative},
+		{responseschat.ResponsesPassthroughCodecPairID, responseschat.ResponsesPassthroughCodecRevision, ChatGPTTargetNative},
+		{anthropicresponses.CodecPairID, anthropicresponses.CodecRevision, ChatGPTTargetRefused},
 	}
 	if len(specs) != len(want) {
 		t.Fatalf("table has %d paths, want %d", len(specs), len(want))
@@ -131,7 +163,7 @@ func TestProductionProtocolPathTableIsTheExistingFourAndTheTranslatedPair(t *tes
 			t.Fatal(err)
 		}
 		// Only the composed path carries the refused rule.
-		if path.IsComposed() != (spec.ChatGPTTarget == chatGPTTargetRefused) {
+		if path.IsComposed() != (spec.ChatGPTTarget == ChatGPTTargetRefused) {
 			t.Fatalf("%s composed=%v but ChatGPT rule %q", spec.Definition.ID.String(), path.IsComposed(), spec.ChatGPTTarget)
 		}
 	}

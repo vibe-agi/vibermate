@@ -87,6 +87,40 @@ func TestCapturedModelCatalogOmitsUnavailableAliasesWithoutChaining(t *testing.T
 	}
 }
 
+// A glob names no single client model, so the catalog never advertises one
+// (design 11.1): a glob-only route leaves the body byte for byte, and a mixed
+// route aliases only its exact entry, even for slugs a pattern would match.
+func TestCapturedModelCatalogIgnoresGlobMappings(t *testing.T) {
+	body := []byte(`{"models":[{"slug":"gpt-alias-mini","capability":"own"},{"slug":"target","capability":"target"}]}`)
+	globOnly := modelCatalogRoute(t, []environment.ModelMapping{
+		{RequestedModel: "gpt-*", UpstreamModel: "target", Match: environment.ModelMatchGlob},
+	})
+	got, err := transformCapturedModelCatalog(body, globOnly)
+	if err != nil || !bytes.Equal(got, body) {
+		t.Fatalf("a glob-only route changed the catalog: %s, %v", got, err)
+	}
+	mixed := modelCatalogRoute(t, []environment.ModelMapping{
+		{RequestedModel: "gpt-*", UpstreamModel: "target", Match: environment.ModelMatchGlob},
+		{RequestedModel: "exact-alias", UpstreamModel: "target"},
+	})
+	got, err = transformCapturedModelCatalog(body, mixed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		Models []struct{ Slug, Capability string } `json:"models"`
+	}
+	if json.Unmarshal(got, &result) != nil || len(result.Models) != 3 ||
+		result.Models[0].Slug != "gpt-alias-mini" || result.Models[0].Capability != "own" ||
+		result.Models[1].Slug != "target" ||
+		result.Models[2].Slug != "exact-alias" || result.Models[2].Capability != "target" {
+		t.Fatalf("a mixed route advertised more than its exact alias: %s", got)
+	}
+	if strings.Contains(string(got), `"gpt-*"`) {
+		t.Fatalf("a pattern was advertised as a model: %s", got)
+	}
+}
+
 func TestCapturedModelCatalogPassthroughIsByteExact(t *testing.T) {
 	body := []byte("{ \"models\": [ {\"slug\":\"model\",\"future\":1.0} ], \"metadata\": null }\n")
 	got, err := transformCapturedModelCatalog(body, environment.CompiledRoutePlan{})

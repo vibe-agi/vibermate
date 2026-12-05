@@ -4409,6 +4409,8 @@ final class _RouteAccountEditor extends StatelessWidget {
             label: copy('environment.model.label'),
             detail: mappings.isEmpty
                 ? copy('environment.model.passthrough.detail')
+                : mappings.any((mapping) => mapping.isGlob)
+                ? copy('environment.model.glob.detail')
                 : copy('environment.model.map.detail'),
             child: SizedBox(
               width: double.infinity,
@@ -4552,11 +4554,29 @@ final class _ModelMappingsDialog extends StatefulWidget {
 }
 
 final class _ModelMappingDraft {
-  _ModelMappingDraft({required this.requested, required this.upstream});
+  _ModelMappingDraft({
+    required this.requested,
+    required this.upstream,
+    this.match = EnvironmentModelMatch.exact,
+  });
 
   String requested;
   String upstream;
+  EnvironmentModelMatch match;
+
+  bool get isGlob => match == EnvironmentModelMatch.glob;
 }
+
+/// The friendly name of a pattern the Claude Code preset writes, keyed on the
+/// exact pattern. Other patterns show only themselves.
+String? _modelGlobLabelKey(String pattern) => switch (pattern) {
+  'claude-*opus*' => 'environment.model.glob.opus',
+  'claude-*sonnet*' => 'environment.model.glob.sonnet',
+  'claude-*haiku*' => 'environment.model.glob.haiku',
+  'claude-*fable*' => 'environment.model.glob.fable',
+  'claude-*' => 'environment.model.glob.other',
+  _ => null,
+};
 
 final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
   late final List<_ModelMappingDraft> _drafts;
@@ -4578,6 +4598,7 @@ final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
           (mapping) => _ModelMappingDraft(
             requested: mapping.requestedModel,
             upstream: mapping.upstreamModel,
+            match: mapping.match,
           ),
         )
         .toList();
@@ -4669,30 +4690,50 @@ final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
 
   void _save() {
     final mappings = <EnvironmentModelMapping>[];
-    final requested = <String>{};
+    final requested = <(String, EnvironmentModelMatch)>{};
     for (final draft in _drafts) {
       final left = draft.requested;
       final right = draft.upstream;
       if (left.isEmpty && right.isEmpty) continue;
+      if (draft.isGlob &&
+          _validModelId(left) &&
+          !isValidEnvironmentModelGlob(left)) {
+        setState(
+          () => _validationError = copy('environment.model.glob.invalid'),
+        );
+        return;
+      }
       if (!_validModelId(left) || !_validModelId(right)) {
         setState(
           () => _validationError = copy('environment.model.mapping_invalid'),
         );
         return;
       }
-      if (!requested.add(left)) {
+      if (!requested.add((left, draft.match))) {
         setState(
           () => _validationError = copy('environment.model.mapping_duplicate'),
         );
         return;
       }
       mappings.add(
-        EnvironmentModelMapping(requestedModel: left, upstreamModel: right),
+        EnvironmentModelMapping(
+          requestedModel: left,
+          upstreamModel: right,
+          match: draft.match,
+        ),
       );
     }
-    mappings.sort(
-      (left, right) => left.requestedModel.compareTo(right.requestedModel),
-    );
+    if (mappings.where((mapping) => mapping.isGlob).length >
+        maxEnvironmentRouteModelGlobs) {
+      setState(
+        () => _validationError = copy.format(
+          'environment.model.glob.too_many',
+          {'count': maxEnvironmentRouteModelGlobs},
+        ),
+      );
+      return;
+    }
+    mappings.sort(compareEnvironmentModelMappings);
     Navigator.of(
       context,
     ).pop(List<EnvironmentModelMapping>.unmodifiable(mappings));
@@ -4836,6 +4877,14 @@ final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
                 key: const Key('environment-model-catalog-explanation'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+              if (_drafts.any((draft) => draft.isGlob)) ...[
+                const SizedBox(height: 4),
+                Text(
+                  copy('environment.model.glob.detail'),
+                  key: const Key('environment-model-glob-detail'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
               if (_clientLoadError != null || _upstreamLoadError != null) ...[
                 const SizedBox(height: 6),
                 if (_clientLoadError != null)
@@ -4885,9 +4934,16 @@ final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
                               entry.$2.requested.isNotEmpty ||
                               entry.$2.upstream.isNotEmpty,
                           onChanged: () {
-                            if (_validationError != null) {
+                            // A pattern's friendly label follows its text.
+                            if (_validationError != null || entry.$2.isGlob) {
                               setState(() => _validationError = null);
                             }
+                          },
+                          onMatchChanged: (match) {
+                            setState(() {
+                              entry.$2.match = match;
+                              _validationError = null;
+                            });
                           },
                           onRemove: () {
                             setState(() {
@@ -5148,6 +5204,7 @@ final class _ModelMappingEditor extends StatelessWidget {
     required this.upstreamModels,
     required this.canRemove,
     required this.onChanged,
+    required this.onMatchChanged,
     required this.onRemove,
     required this.copy,
     super.key,
@@ -5159,6 +5216,7 @@ final class _ModelMappingEditor extends StatelessWidget {
   final List<_CatalogModelChoice> upstreamModels;
   final bool canRemove;
   final VoidCallback onChanged;
+  final ValueChanged<EnvironmentModelMatch> onMatchChanged;
   final VoidCallback onRemove;
   final AppCopy copy;
 
@@ -5169,13 +5227,20 @@ final class _ModelMappingEditor extends StatelessWidget {
       optionKeyPrefix: 'requested-$index',
       initialValue: draft.requested,
       label: copy('environment.model.requested'),
-      hint: copy('environment.model.requested_hint'),
+      hint: copy(
+        draft.isGlob
+            ? 'environment.model.glob.hint'
+            : 'environment.model.requested_hint',
+      ),
       options: requestModels,
       onChanged: (value) {
         draft.requested = value;
         onChanged();
       },
     );
+    final globLabelKey = draft.isGlob
+        ? _modelGlobLabelKey(draft.requested)
+        : null;
     final upstream = _CatalogModelField(
       fieldKey: Key('environment-model-upstream-$index'),
       optionKeyPrefix: 'upstream-$index',
@@ -5198,11 +5263,50 @@ final class _ModelMappingEditor extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                copy.format('environment.model.mapping', {'index': index + 1}),
-                style: Theme.of(context).textTheme.labelSmall,
+              Expanded(
+                child: Text(
+                  [
+                    copy.format('environment.model.mapping', {
+                      'index': index + 1,
+                    }),
+                    if (globLabelKey != null) copy(globLabelKey),
+                  ].join(' · '),
+                  key: Key('environment-model-mapping-label-$index'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: 6),
+              SegmentedButton<EnvironmentModelMatch>(
+                key: Key('environment-model-match-$index'),
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: [
+                  ButtonSegment(
+                    value: EnvironmentModelMatch.exact,
+                    label: Text(
+                      copy('environment.model.match.exact'),
+                      key: Key('environment-model-match-$index-exact'),
+                      softWrap: false,
+                    ),
+                  ),
+                  ButtonSegment(
+                    value: EnvironmentModelMatch.glob,
+                    label: Text(
+                      copy('environment.model.match.glob'),
+                      key: Key('environment-model-match-$index-glob'),
+                      softWrap: false,
+                    ),
+                  ),
+                ],
+                selected: {draft.match},
+                onSelectionChanged: (value) => onMatchChanged(value.single),
+              ),
+              const SizedBox(width: 2),
               SizedBox(
                 width: ViberMetrics.controlHeight,
                 height: ViberMetrics.controlHeight,

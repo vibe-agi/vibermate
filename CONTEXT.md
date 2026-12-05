@@ -165,7 +165,7 @@ An explicit permission frozen into an Upstream Route to share account-wide histo
 _Avoid_: Content Recording Policy, Account Link, automatic quota refresh
 
 **Upstream Route**:
-An explicit destination through one Upstream Endpoint, one backend protocol, and one Account Selection Policy. A Route may contain exact Model Mappings.
+An explicit destination through one Upstream Endpoint, one backend protocol, and one Account Selection Policy. A Route may contain Model Mappings and Glob Model Mappings.
 _Avoid_: Endpoint, Client Flow, inferred provider
 
 **Account Selection Policy**:
@@ -207,6 +207,10 @@ _Avoid_: Session state, cache, persistent script storage
 **Model Mapping**:
 One exact requested-model to upstream-model rewrite scoped to an Upstream Route. An unmatched requested model preserves its original opaque identifier.
 _Avoid_: Model family, provider alias, fuzzy match
+
+**Glob Model Mapping**:
+A route-scoped requested-model pattern the user configured, in which `*` matches any run of characters; exact mappings win, then the most specific pattern (the most literal bytes, then the lexically smallest). The runtime matches only configured patterns and never infers a vendor or family from a model's spelling; a preset may write patterns. A pattern names no single client model, so it is never advertised as a catalog alias.
+_Avoid_: Model family, regular expression, inferred alias
 
 **Native Model Directory**:
 The complete Codex model catalog read with one authorized Account's frozen credentials. A mapped name advertises its actual target's capabilities; an unavailable target supplies no alias. Catalog validators are scoped to the Account, credential, settings and frozen Route, so a manual account switch cannot validate the previous account's catalog. Discovery does not execute an Account Selector.

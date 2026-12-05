@@ -1057,6 +1057,108 @@ void main() {
     expect(policy.toJson()['mappings'], isA<List<Object?>>());
   });
 
+  test('model mapping match is optional and closed', () {
+    final exact = EnvironmentModelMapping.fromJson({
+      'requestedModel': 'claude-*',
+      'upstreamModel': 'relay-model',
+    }, 'mapping');
+    expect(exact.match, EnvironmentModelMatch.exact);
+    expect(exact.toJson().containsKey('match'), isFalse);
+    final glob = EnvironmentModelMapping.fromJson({
+      'requestedModel': 'claude-*opus*',
+      'upstreamModel': 'gpt-6.2-astra',
+      'match': 'glob',
+    }, 'mapping');
+    expect(glob.isGlob, isTrue);
+    expect(glob.toJson(), {
+      'requestedModel': 'claude-*opus*',
+      'upstreamModel': 'gpt-6.2-astra',
+      'match': 'glob',
+    });
+    for (final invalid in <Map<String, Object?>>[
+      // Only "glob" has a wire value; exact is the absent member.
+      {'requestedModel': 'claude-*', 'upstreamModel': 'm', 'match': ''},
+      {'requestedModel': 'claude-*', 'upstreamModel': 'm', 'match': 'exact'},
+      {'requestedModel': 'claude-*', 'upstreamModel': 'm', 'match': 'regex'},
+      {'requestedModel': 'claude-*', 'upstreamModel': 'm', 'match': null},
+      {'requestedModel': 'claude-*', 'upstreamModel': 'm', 'match': true},
+      // A glob needs one to four * and three other UTF-8 bytes.
+      {'requestedModel': 'claude-opus', 'upstreamModel': 'm', 'match': 'glob'},
+      {'requestedModel': '*a*b*c*d*', 'upstreamModel': 'm', 'match': 'glob'},
+      {'requestedModel': 'a*b', 'upstreamModel': 'm', 'match': 'glob'},
+      {'requestedModel': 'claude-*\n', 'upstreamModel': 'm', 'match': 'glob'},
+    ]) {
+      expect(
+        () => EnvironmentModelMapping.fromJson(invalid, 'mapping'),
+        throwsA(isA<ControlContractException>()),
+        reason: '$invalid',
+      );
+    }
+    expect(
+      EnvironmentModelMapping.fromJson({
+        'requestedModel': '\u6a21*',
+        'upstreamModel': 'm',
+        'match': 'glob',
+      }, 'mapping').isGlob,
+      isTrue,
+    );
+
+    Map<String, Object?> policy(List<Map<String, Object?>> mappings) => {
+      'revision': 1,
+      'mode': 'map',
+      'mappings': mappings,
+    };
+    // An exact and a glob entry may share a name; two of one kind may not.
+    expect(
+      EnvironmentModelPolicy.fromJson(
+        policy([
+          {'requestedModel': 'claude-*', 'upstreamModel': 'a'},
+          {'requestedModel': 'claude-*', 'upstreamModel': 'b', 'match': 'glob'},
+        ]),
+        'modelPolicy',
+      ).mappings.length,
+      2,
+    );
+    for (final duplicate in [
+      [
+        {'requestedModel': 'claude-*', 'upstreamModel': 'a', 'match': 'glob'},
+        {'requestedModel': 'claude-*', 'upstreamModel': 'b', 'match': 'glob'},
+      ],
+      [
+        {'requestedModel': 'x*yz', 'upstreamModel': 'a'},
+        {'requestedModel': 'x*yz', 'upstreamModel': 'b', 'match': 'glob'},
+        {'requestedModel': 'x*yz', 'upstreamModel': 'c'},
+      ],
+    ]) {
+      expect(
+        () => EnvironmentModelPolicy.fromJson(policy(duplicate), 'modelPolicy'),
+        throwsA(isA<ControlContractException>()),
+      );
+    }
+    List<Map<String, Object?>> globs(int count) => [
+      for (var index = 0; index < count; index++)
+        {
+          'requestedModel': 'model-$index-*',
+          'upstreamModel': 'm',
+          'match': 'glob',
+        },
+    ];
+    expect(
+      EnvironmentModelPolicy.fromJson(
+        policy(globs(maxEnvironmentRouteModelGlobs)),
+        'modelPolicy',
+      ).mappings.length,
+      maxEnvironmentRouteModelGlobs,
+    );
+    expect(
+      () => EnvironmentModelPolicy.fromJson(
+        policy(globs(maxEnvironmentRouteModelGlobs + 1)),
+        'modelPolicy',
+      ),
+      throwsA(isA<ControlContractException>()),
+    );
+  });
+
   test('opaque model IDs preserve printable edge whitespace', () {
     final upstream = UpstreamModel.fromJson({
       'id': ' relay custom:model ',

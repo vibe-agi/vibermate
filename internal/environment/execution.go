@@ -146,17 +146,25 @@ func (route CompiledRoutePlan) AccountPolicy() CompiledAccountPolicy {
 
 func (route CompiledRoutePlan) AllowsAccountHistory() bool { return route.allowAccountHistory }
 
-// ResolveModelMapping applies this compiled Route's exact requested-model
-// mapping without exposing the control-plane policy representation to the
-// Exchange hot path. An absent mapping preserves the requested identifier.
+// ResolveModelMapping applies this compiled Route's requested-model mappings
+// (exact first, then the most specific glob) without exposing the
+// control-plane policy representation to the Exchange hot path. An absent
+// mapping preserves the requested identifier.
 func (route CompiledRoutePlan) ResolveModelMapping(requested string) (string, bool) {
 	return route.modelPolicy.ResolveMapping(requested)
 }
 
 // ModelAliases returns a detached view of the exact route mappings used when
-// presenting provider model capabilities under client-facing identifiers.
+// presenting provider model capabilities under client-facing identifiers. Glob
+// mappings are left out: a pattern names no single client model to advertise.
 func (route CompiledRoutePlan) ModelAliases() []ModelMapping {
-	return slices.Clone(route.modelPolicy.Mappings)
+	var aliases []ModelMapping
+	for _, mapping := range route.modelPolicy.Mappings {
+		if mapping.Match == ModelMatchExact {
+			aliases = append(aliases, mapping)
+		}
+	}
+	return aliases
 }
 
 func (route CompiledRoutePlan) WireProfile() wireprofile.CompiledUpstreamWireProfile {

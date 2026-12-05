@@ -6,6 +6,7 @@ import (
 
 	"github.com/vibe-agi/vibermate/internal/anthropicchat"
 	"github.com/vibe-agi/vibermate/internal/anthropicresponses"
+	"github.com/vibe-agi/vibermate/internal/environment"
 	"github.com/vibe-agi/vibermate/internal/openairesponses"
 	"github.com/vibe-agi/vibermate/internal/operationcatalog"
 	"github.com/vibe-agi/vibermate/internal/protocolcore"
@@ -14,21 +15,22 @@ import (
 	"github.com/vibe-agi/vibermate/internal/responseschat"
 )
 
-// chatGPTTargetRule says how a protocol path treats a ChatGPT-plan target.
-type chatGPTTargetRule string
+// ChatGPTTargetRule says how a protocol path treats a ChatGPT-plan target.
+// Its values are the control API's chatgptTarget values.
+type ChatGPTTargetRule string
 
-// chatGPTTargetNative adds no rule of its own: the Environment compiler's
+// ChatGPTTargetNative adds no rule of its own: the Environment compiler's
 // realm and backend-protocol checks decide, as they do for every route. A
 // same-dialect path forwards the client's own wire, and a path whose provider
 // dialect is OpenAI Chat can never select a ChatGPT target, because that
 // realm offers only OpenAI Responses.
-const chatGPTTargetNative chatGPTTargetRule = "native"
+const ChatGPTTargetNative ChatGPTTargetRule = "native"
 
-// chatGPTTargetRefused marks a translated path that must never reach a
+// ChatGPTTargetRefused marks a translated path that must never reach a
 // ChatGPT plan (design 13.1): the Environment compiler refuses such a route
 // at every candidate compile (environment.ErrTranslatedChatGPTRoute) and the
 // Exchange refuses a restored one after Select.
-const chatGPTTargetRefused chatGPTTargetRule = "refused"
+const ChatGPTTargetRefused ChatGPTTargetRule = "refused"
 
 // protocolPathSpec is one production protocol path: the catalog definition
 // the Environment compiler accepts and the constructor of the path the
@@ -39,12 +41,12 @@ type protocolPathSpec struct {
 	// Build constructs the path. A non-nil resources overrides the codecs'
 	// default semantic resource limits; nil keeps them.
 	Build         func(resources *protocolcore.ResourceLimits) (*protocolpath.Path, error)
-	ChatGPTTarget chatGPTTargetRule
+	ChatGPTTarget ChatGPTTargetRule
 }
 
 // productionProtocolPaths is the single table of protocol paths the runtime
-// offers. The Environment compiler's catalog and the Exchange's selector are
-// both built from it.
+// offers. The Environment compiler's catalog, the Exchange's selector and the
+// control API's protocol-path list are all built from it.
 func productionProtocolPaths() ([]protocolPathSpec, error) {
 	operations, err := operationcatalog.BuiltIn()
 	if err != nil {
@@ -80,7 +82,7 @@ func productionProtocolPaths() ([]protocolPathSpec, error) {
 		client   protocolspec.Dialect
 		provider protocolspec.Dialect
 		build    func(*protocolcore.ResourceLimits) (*protocolpath.Path, error)
-		chatGPT  chatGPTTargetRule
+		chatGPT  ChatGPTTargetRule
 	}{
 		{
 			id: anthropicchat.CodecPairID, revision: anthropicchat.CodecRevision,
@@ -136,7 +138,7 @@ func productionProtocolPaths() ([]protocolPathSpec, error) {
 				}
 				return anthropicresponses.NewProtocolPath(options)
 			},
-			chatGPT: chatGPTTargetRefused,
+			chatGPT: ChatGPTTargetRefused,
 		},
 	}
 	specs := make([]protocolPathSpec, 0, len(entries))
@@ -147,7 +149,7 @@ func productionProtocolPaths() ([]protocolPathSpec, error) {
 		}
 		rule := entry.chatGPT
 		if rule == "" {
-			rule = chatGPTTargetNative
+			rule = ChatGPTTargetNative
 		}
 		specs = append(specs, protocolPathSpec{
 			Definition: pair, Build: entry.build, ChatGPTTarget: rule,
@@ -197,4 +199,63 @@ func productionProtocolSelector(resources *protocolcore.ResourceLimits) (*protoc
 		return nil, fmt.Errorf("build protocol path selector: %w", err)
 	}
 	return selector, nil
+}
+
+// ProtocolPath is one production protocol path as the control API lists it
+// (GET /api/v1/protocol-paths, design 4.7): the protocol the client speaks,
+// the protocol its upstream route is sent, whether ViberMate translates
+// between the two, and how the path treats a ChatGPT-plan target. The
+// protocols are spelled as a routing set spells them: ClientProtocol as a
+// protocol plan's clientProtocol and BackendProtocol as a route's
+// backendProtocol. The app's composer and preset take their candidates from
+// this list, so it holds exactly the pairs the Environment compiler accepts.
+type ProtocolPath struct {
+	ClientProtocol  environment.ClientProtocol
+	BackendProtocol string
+	Translated      bool
+	ChatGPTTarget   ChatGPTTargetRule
+}
+
+// productionProtocolPathList describes the production table for the control
+// API, in table order. It reads only the definitions; no path is built.
+func productionProtocolPathList() ([]ProtocolPath, error) {
+	specs, err := productionProtocolPaths()
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]ProtocolPath, 0, len(specs))
+	for _, spec := range specs {
+		client, err := routingProtocolName(spec.Definition.ClientDialect)
+		if err != nil {
+			return nil, fmt.Errorf("list %s protocol path: %w", spec.Definition.ID.String(), err)
+		}
+		backend, err := routingProtocolName(spec.Definition.ProviderDialect)
+		if err != nil {
+			return nil, fmt.Errorf("list %s protocol path: %w", spec.Definition.ID.String(), err)
+		}
+		paths = append(paths, ProtocolPath{
+			ClientProtocol:  client,
+			BackendProtocol: string(backend),
+			Translated:      spec.Definition.ClientDialect != spec.Definition.ProviderDialect,
+			ChatGPTTarget:   spec.ChatGPTTarget,
+		})
+	}
+	return paths, nil
+}
+
+// routingProtocolName spells a dialect as a routing set does
+// ("anthropic_messages"), which is not the dialect's own spelling
+// ("anthropic-messages"). The Environment compiler reads both spellings back
+// to the same dialect.
+func routingProtocolName(dialect protocolspec.Dialect) (environment.ClientProtocol, error) {
+	switch dialect {
+	case protocolspec.DialectAnthropicMessages:
+		return environment.ClientProtocolAnthropicMessages, nil
+	case protocolspec.DialectOpenAIResponses:
+		return environment.ClientProtocolOpenAIResponses, nil
+	case protocolspec.DialectOpenAIChat:
+		return environment.ClientProtocolOpenAIChat, nil
+	default:
+		return "", fmt.Errorf("%w: %q has no routing-set name", protocolspec.ErrUnknownDialect, dialect)
+	}
 }

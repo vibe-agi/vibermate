@@ -46,12 +46,15 @@ const (
 // written against. Every later release has to keep them.
 var claudeAcceptanceFloor = [3]int{2, 1, 329}
 
-// claudeAcceptanceModels is the exact mapping the routing set uses until glob
-// mappings exist: the three Claude model IDs 2.1.329 sends.
+// claudeAcceptanceModels is the glob model policy the preset writes (design
+// 11.2): Opus and Fable to Astra, Sonnet and every other Claude model to Sol,
+// Haiku to Luna. Any other ID passes through.
 var claudeAcceptanceModels = []environment.ModelMapping{
-	{RequestedModel: "claude-haiku-5-5", UpstreamModel: "gpt-6-luna"},
-	{RequestedModel: "claude-opus-5-5", UpstreamModel: "gpt-6.2-astra"},
-	{RequestedModel: "claude-sonnet-5-5", UpstreamModel: "gpt-6.2-sol"},
+	{RequestedModel: "claude-*opus*", UpstreamModel: "gpt-6.2-astra", Match: environment.ModelMatchGlob},
+	{RequestedModel: "claude-*fable*", UpstreamModel: "gpt-6.2-astra", Match: environment.ModelMatchGlob},
+	{RequestedModel: "claude-*sonnet*", UpstreamModel: "gpt-6.2-sol", Match: environment.ModelMatchGlob},
+	{RequestedModel: "claude-*haiku*", UpstreamModel: "gpt-6-luna", Match: environment.ModelMatchGlob},
+	{RequestedModel: "claude-*", UpstreamModel: "gpt-6.2-sol", Match: environment.ModelMatchGlob},
 }
 
 func TestInstalledClaudeOnResponses(t *testing.T) {
@@ -71,7 +74,7 @@ func TestInstalledClaudeOnResponses(t *testing.T) {
 		{"A2", "reasoning_round_trip_with_one_tool_call", "S13", testClaudeOnResponsesReasoningRoundTrip},
 		{"A3", "media_tool_results_and_deferred_tools", "S13", testClaudeOnResponsesMediaAndDeferredTools},
 		{"A4", "parallel_calls_under_review", "S13", testClaudeOnResponsesParallelCallsUnderReview},
-		{"A5", "glob_model_rows", "S15", nil},
+		{"A5", "glob_model_rows", "S15", testClaudeOnResponsesGlobModelRows},
 		{"A6", "context_overflow_compacts", "S13", testClaudeOnResponsesContextOverflow},
 		{"A7", "rate_limit_retry_after", "S13", testClaudeOnResponsesRateLimit},
 		{"A8", "insufficient_quota_stops", "S13", testClaudeOnResponsesInsufficientQuota},
@@ -79,7 +82,7 @@ func TestInstalledClaudeOnResponses(t *testing.T) {
 		{"A10", "silent_upstream_kept_alive", "S13", testClaudeOnResponsesSilentUpstream},
 		{"A11", "chatgpt_early_envelope", "T6", nil},
 		{"A12", "approval_longer_than_byte_watchdog", "S13", testClaudeOnResponsesLongApproval},
-		{"A13", "count_tokens_answered_locally", "S16", nil},
+		{"A13", "count_tokens_answered_locally", "S16", testClaudeOnResponsesCountTokens},
 		{"A14", "auto_mode_safeguards_unsupported", "S13", testClaudeOnResponsesAutoModeSafeguards},
 		{"A15", "web_search_refused_visibly", "S13", testClaudeOnResponsesWebSearchRefused},
 		{"A16", "invalid_encrypted_content_heals", "S13", testClaudeOnResponsesInvalidEncryptedContent},

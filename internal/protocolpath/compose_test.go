@@ -437,6 +437,9 @@ func TestComposedPathOptionalCapabilities(t *testing.T) {
 	if _, err := without.CountInputTokens(ProviderContext{}, streamingRequest()); !errors.Is(err, ErrCapabilityUnsupported) {
 		t.Fatalf("CountInputTokens() without a counter = %v", err)
 	}
+	if without.CountsInputTokens() {
+		t.Fatal("a provider side without a counter reports one")
+	}
 	with := composeFixture(t, admittingProviderSide{fakeProviderSide{contexts: &contexts}})
 	refused := streamingRequest()
 	refused.RequestedModel = "refuse"
@@ -448,6 +451,9 @@ func TestComposedPathOptionalCapabilities(t *testing.T) {
 	}
 	if count, err := with.CountInputTokens(ProviderContext{}, streamingRequest()); err != nil || count != len("claude-test") {
 		t.Fatalf("CountInputTokens() = %d, %v", count, err)
+	}
+	if !with.CountsInputTokens() {
+		t.Fatal("a provider side with a counter does not report it")
 	}
 }
 
@@ -553,11 +559,14 @@ func TestPathBuiltWithNewFallsBack(t *testing.T) {
 	if _, err := path.CountInputTokens(ProviderContext{}, request); !errors.Is(err, ErrCapabilityUnsupported) {
 		t.Fatalf("CountInputTokens() = %v", err)
 	}
+	if path.CountsInputTokens() {
+		t.Fatal("a New path reports a token counter")
+	}
 	if _, err := path.RenderProviderError(request, protocolcore.ProviderError{Class: protocolcore.ProviderErrorServer}); !errors.Is(err, ErrCapabilityUnsupported) {
 		t.Fatalf("RenderProviderError() = %v", err)
 	}
 	var nilPath *Path
-	if nilPath.IsComposed() || nilPath.AggregatesUpstreamStream() {
+	if nilPath.IsComposed() || nilPath.AggregatesUpstreamStream() || nilPath.CountsInputTokens() {
 		t.Fatal("a nil path reports composition")
 	}
 	if _, err := nilPath.NewStreamFor(ProviderContext{}, request); err == nil {

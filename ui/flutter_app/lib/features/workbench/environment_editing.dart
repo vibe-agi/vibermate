@@ -952,11 +952,12 @@ List<EnvironmentClientEndpoint> assignEnvironmentRouteAccountHistory({
   return normalizeEnvironmentDraftRevisions(base: endpoints, edited: edited);
 }
 
-/// Replaces the exact request-model to upstream-model mappings for one Route.
+/// Replaces the request-model to upstream-model mappings for one Route.
 ///
-/// Both sides are opaque model identifiers. An empty list restores the plan's
-/// transparent behavior. Only the Route and its owning plan/endpoint revisions
-/// advance.
+/// Both sides are opaque model identifiers. An exact mapping matches its
+/// requested model byte for byte; a glob mapping treats `*` as any run of
+/// characters. An empty list restores the plan's transparent behavior. Only
+/// the Route and its owning plan/endpoint revisions advance.
 List<EnvironmentClientEndpoint> assignEnvironmentRouteModelMappings({
   required List<EnvironmentClientEndpoint> endpoints,
   required String clientEndpointId,
@@ -965,23 +966,36 @@ List<EnvironmentClientEndpoint> assignEnvironmentRouteModelMappings({
   required List<EnvironmentModelMapping> mappings,
 }) {
   final normalizedMappings = [...mappings]
-    ..sort((left, right) {
-      final requested = left.requestedModel.compareTo(right.requestedModel);
-      return requested != 0
-          ? requested
-          : left.upstreamModel.compareTo(right.upstreamModel);
-    });
-  final requestedModels = <String>{};
+    ..sort(compareEnvironmentModelMappings);
+  final requestedModels = <(String, EnvironmentModelMatch)>{};
+  var globs = 0;
   for (final mapping in normalizedMappings) {
     _validateModelId(mapping.requestedModel, 'requestedModel');
     _validateModelId(mapping.upstreamModel, 'upstreamModel');
-    if (!requestedModels.add(mapping.requestedModel)) {
+    if (mapping.isGlob) {
+      globs += 1;
+      if (!isValidEnvironmentModelGlob(mapping.requestedModel)) {
+        throw ArgumentError.value(
+          mapping.requestedModel,
+          'requestedModel',
+          'A model pattern needs one to four * and at least three other bytes',
+        );
+      }
+    }
+    if (!requestedModels.add((mapping.requestedModel, mapping.match))) {
       throw ArgumentError.value(
         mapping.requestedModel,
         'mappings',
         'Each requested model may be mapped only once',
       );
     }
+  }
+  if (globs > maxEnvironmentRouteModelGlobs) {
+    throw ArgumentError.value(
+      globs,
+      'mappings',
+      'A route may hold at most $maxEnvironmentRouteModelGlobs model patterns',
+    );
   }
   final desiredMappings = List<EnvironmentModelMapping>.unmodifiable(
     normalizedMappings,
@@ -1445,7 +1459,8 @@ bool _sameModelMappings(
     left.indexed.every(
       (entry) =>
           entry.$2.requestedModel == right[entry.$1].requestedModel &&
-          entry.$2.upstreamModel == right[entry.$1].upstreamModel,
+          entry.$2.upstreamModel == right[entry.$1].upstreamModel &&
+          entry.$2.match == right[entry.$1].match,
     );
 
 bool _sameJson(Map<String, Object?> left, Map<String, Object?> right) =>

@@ -4767,6 +4767,234 @@ void main() {
     },
   );
 
+  testWidgets('model dialog authors glob rows and keeps their match across edits', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1180, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = PreviewControlApi();
+    addTearDown(api.close);
+    final controller = WorkbenchController(
+      api: api,
+      terminalCommands: PreviewTerminalCommandService(),
+      previewMode: true,
+      closeRuntime: api.close,
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ViberTheme.light(),
+        home: WorkbenchShell(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.tune).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-edit')));
+    await tester.pumpAndSettle();
+    final modelField = find.byKey(
+      const Key('environment-route-model-anthropic-direct'),
+    );
+    Future<void> openDialog() async {
+      await tester.ensureVisible(modelField);
+      await tester.pumpAndSettle();
+      await tester.tap(modelField);
+      await tester.pumpAndSettle();
+    }
+
+    SegmentedButton<EnvironmentModelMatch> matchOf(int index) =>
+        tester.widget<SegmentedButton<EnvironmentModelMatch>>(
+          find.byKey(Key('environment-model-match-$index')),
+        );
+    String labelOf(int index) => tester
+        .widget<Text>(find.byKey(Key('environment-model-mapping-label-$index')))
+        .data!;
+
+    await openDialog();
+    expect(matchOf(0).selected, {EnvironmentModelMatch.exact});
+    expect(
+      find.byKey(const Key('environment-model-glob-detail')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('environment-model-match-0-glob')));
+    await tester.pumpAndSettle();
+    expect(matchOf(0).selected, {EnvironmentModelMatch.glob});
+    expect(
+      find.text(
+        'Exact IDs win; otherwise the most specific pattern applies; unmatched IDs pass through.',
+      ),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const Key('environment-model-requested-0')),
+      'claude-*opus*',
+    );
+    await tester.pumpAndSettle();
+    expect(labelOf(0), 'Mapping 1 · All Opus models');
+    await tester.enterText(
+      find.byKey(const Key('environment-model-upstream-0')),
+      'gpt-6.2-astra',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('environment-model-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-model-match-1-glob')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('environment-model-requested-1')),
+      'a*b',
+    );
+    await tester.enterText(
+      find.byKey(const Key('environment-model-upstream-1')),
+      'gpt-6.2-sol',
+    );
+    await tester.pumpAndSettle();
+    expect(labelOf(1), 'Mapping 2');
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'A pattern needs one to four * and at least three other characters.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('environment-model-selector')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('environment-model-requested-1')),
+      'claude-*',
+    );
+    await tester.pumpAndSettle();
+    expect(labelOf(1), 'Mapping 2 · Any other Claude model');
+
+    // The same name as an exact ID is a separate entry.
+    await tester.tap(find.byKey(const Key('environment-model-add')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('environment-model-requested-2')),
+      'claude-*',
+    );
+    await tester.enterText(
+      find.byKey(const Key('environment-model-upstream-2')),
+      'relay-literal-star',
+    );
+    await tester.pumpAndSettle();
+    expect(labelOf(2), 'Mapping 3');
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('environment-model-selector')), findsNothing);
+    expect(find.text('3 mappings'), findsOneWidget);
+    expect(
+      find.text(
+        'Exact IDs win; otherwise the most specific pattern applies; unmatched IDs pass through.',
+      ),
+      findsOneWidget,
+    );
+
+    // Reopened in the runtime's order (requested, then upstream, then exact
+    // before glob), the rows keep their match, and saving unchanged keeps the
+    // patterns.
+    await openDialog();
+    expect(matchOf(0).selected, {EnvironmentModelMatch.glob});
+    expect(matchOf(1).selected, {EnvironmentModelMatch.exact});
+    expect(matchOf(2).selected, {EnvironmentModelMatch.glob});
+    expect(labelOf(0), 'Mapping 1 · Any other Claude model');
+    expect(labelOf(1), 'Mapping 2');
+    expect(labelOf(2), 'Mapping 3 · All Opus models');
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    await openDialog();
+    expect(matchOf(0).selected, {EnvironmentModelMatch.glob});
+    expect(matchOf(2).selected, {EnvironmentModelMatch.glob});
+
+    // Turning a pattern into an exact ID is an edit like any other, and two
+    // exact entries for one name are refused.
+    await tester.tap(find.byKey(const Key('environment-model-match-0-exact')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-model-match-2-exact')));
+    await tester.pumpAndSettle();
+    expect(labelOf(2), 'Mapping 3');
+    expect(
+      find.byKey(const Key('environment-model-glob-detail')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Each requested model ID can appear only once.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('environment-model-remove-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('environment-model-selector')), findsNothing);
+    expect(find.text('2 mappings'), findsOneWidget);
+    expect(
+      find.text(
+        'Rewrite exact requested IDs only; unmatched IDs pass through.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    controller.dispose();
+  });
+
+  testWidgets('390px Chinese model dialog fits glob rows', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const ViberMateApp(previewMode: true, preferChinese: true),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byIcon(Icons.tune).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-edit')));
+    await tester.pumpAndSettle();
+    final modelField = find.byKey(
+      const Key('environment-route-model-anthropic-direct'),
+    );
+    await tester.ensureVisible(modelField);
+    await tester.pumpAndSettle();
+    await tester.tap(modelField);
+    await tester.pumpAndSettle();
+    final modelDialog = find.byKey(const Key('environment-model-selector'));
+    expect(tester.getSize(modelDialog).width, lessThanOrEqualTo(342));
+    await tester.tap(find.byKey(const Key('environment-model-match-0-glob')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('environment-model-requested-0')),
+      'claude-*haiku*',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('映射 1 · 所有 Haiku 模型'), findsOneWidget);
+    expect(find.text('精确 ID 优先；否则使用最具体的模式；未匹配的 ID 原样转发。'), findsOneWidget);
+    final segments = find.byKey(const Key('environment-model-match-0'));
+    expect(
+      tester.getRect(segments).right,
+      lessThanOrEqualTo(tester.getRect(modelDialog).right),
+    );
+    await tester.enterText(
+      find.byKey(const Key('environment-model-upstream-0')),
+      'gpt-6-luna',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-model-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('1 条映射'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'Endpoint discovery failure explains authentication and keeps manual mappings usable',
     (tester) async {
