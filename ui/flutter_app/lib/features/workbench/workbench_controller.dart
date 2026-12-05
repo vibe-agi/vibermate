@@ -1121,6 +1121,12 @@ final class WorkbenchController extends ChangeNotifier
   Set<WorkbenchSection> get sectionsWithDrafts => {
     if (_serverIpAllowlistDraft != null) WorkbenchSection.settings,
   };
+
+  /// The Settings sections holding unsaved changes, marked beside the section
+  /// title so a Settings dot leads straight to the draft.
+  Set<SettingsDestination> get settingsDestinationsWithDrafts => {
+    if (_serverIpAllowlistDraft != null) SettingsDestination.access,
+  };
   List<RuntimeUser>? runtimeUsers;
   RuntimeUsageReport? runtimeUsage;
   RootCAStatus? rootCAStatus;

@@ -62,6 +62,7 @@ final class SettingsView extends StatelessWidget {
               },
           ],
         );
+        final draftDestinations = controller.settingsDestinationsWithDrafts;
         return DefaultTabController(
           key: ValueKey('settings-tab-${controller.settingsTab}'),
           length: destinations.length,
@@ -100,11 +101,16 @@ final class SettingsView extends StatelessWidget {
                                           'settings-option-${destination.name}',
                                         ),
                                         value: destination,
-                                        child: Text(
-                                          _settingsDestinationLabel(
+                                        child: _SettingsDestinationOption(
+                                          destination: destination,
+                                          label: _settingsDestinationLabel(
                                             copy,
                                             destination,
                                           ),
+                                          hasDraft: draftDestinations.contains(
+                                            destination,
+                                          ),
+                                          copy: copy,
                                         ),
                                       ),
                                   ],
@@ -134,21 +140,37 @@ final class SettingsView extends StatelessWidget {
                                         key: const Key('settings-tab-general'),
                                         icon: Icons.tune,
                                         label: copy('settings.tab.preferences'),
+                                        hasDraft: draftDestinations.contains(
+                                          destination,
+                                        ),
+                                        copy: copy,
                                       ),
                                     SettingsDestination.access => _SettingsTab(
                                       key: const Key('settings-tab-access'),
                                       icon: Icons.link,
                                       label: copy('settings.tab.access'),
+                                      hasDraft: draftDestinations.contains(
+                                        destination,
+                                      ),
+                                      copy: copy,
                                     ),
                                     SettingsDestination.users => _SettingsTab(
                                       key: const Key('settings-tab-users'),
                                       icon: Icons.group_outlined,
                                       label: copy('settings.tab.users'),
+                                      hasDraft: draftDestinations.contains(
+                                        destination,
+                                      ),
+                                      copy: copy,
                                     ),
                                     SettingsDestination.safety => _SettingsTab(
                                       key: const Key('settings-tab-safety'),
                                       icon: Icons.shield_outlined,
                                       label: copy('settings.tab.safety'),
+                                      hasDraft: draftDestinations.contains(
+                                        destination,
+                                      ),
+                                      copy: copy,
                                     ),
                                   },
                               ],
@@ -157,6 +179,13 @@ final class SettingsView extends StatelessWidget {
                   ),
                 ),
               const Divider(height: 1),
+              if (controller.inventoryNotice case final notice?)
+                if (copy.maybe('notice.inventory.$notice') case final text?)
+                  InlineNotice(
+                    message: text,
+                    onDismiss: controller.clearInventoryNotice,
+                    dismissLabel: copy('common.dismiss'),
+                  ),
               Expanded(
                 child: wide
                     ? Row(
@@ -167,6 +196,7 @@ final class SettingsView extends StatelessWidget {
                             child: _SettingsSectionList(
                               destinations: destinations,
                               selected: controller.settingsTab,
+                              draftDestinations: draftDestinations,
                               copy: copy,
                               onSelect: controller.selectSettingsTab,
                             ),
@@ -190,12 +220,14 @@ final class _SettingsSectionList extends StatelessWidget {
   const _SettingsSectionList({
     required this.destinations,
     required this.selected,
+    required this.draftDestinations,
     required this.copy,
     required this.onSelect,
   });
 
   final List<SettingsDestination> destinations;
   final int selected;
+  final Set<SettingsDestination> draftDestinations;
   final AppCopy copy;
   final ValueChanged<int> onSelect;
 
@@ -207,54 +239,118 @@ final class _SettingsSectionList extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 14, 8, 14),
       children: [
         for (final (index, destination) in destinations.indexed)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 2),
-            child: Semantics(
-              button: true,
-              selected: index == selected,
-              child: Material(
-                color: index == selected
-                    ? colors.panelRaised
-                    : Colors.transparent,
-                borderRadius: ViberMetrics.controlRadius,
-                child: InkWell(
-                  key: Key('settings-tab-${_settingsTabKey(destination)}'),
-                  borderRadius: ViberMetrics.controlRadius,
-                  onTap: () => onSelect(index),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _settingsDestinationLabel(copy, destination),
-                          style: theme.bodyMedium?.copyWith(
-                            fontWeight: index == selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
+          Builder(
+            builder: (context) {
+              final label = _settingsDestinationLabel(copy, destination);
+              final hasDraft = draftDestinations.contains(destination);
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: Semantics(
+                  button: true,
+                  selected: index == selected,
+                  label: hasDraft
+                      ? copy.format('nav.unsaved', {'page': label})
+                      : null,
+                  child: Material(
+                    color: index == selected
+                        ? colors.panelRaised
+                        : Colors.transparent,
+                    borderRadius: ViberMetrics.controlRadius,
+                    child: InkWell(
+                      key: Key('settings-tab-${_settingsTabKey(destination)}'),
+                      borderRadius: ViberMetrics.controlRadius,
+                      onTap: () => onSelect(index),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
                         ),
-                        Text(
-                          copy(
-                            'settings.section_detail.${_settingsTabKey(destination)}',
-                          ),
-                          style: theme.bodySmall?.copyWith(
-                            color: colors.textMuted,
-                          ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    style: theme.bodyMedium?.copyWith(
+                                      fontWeight: index == selected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                if (hasDraft) ...[
+                                  const SizedBox(width: ViberSpacing.sm),
+                                  _SettingsUnsavedDot(destination: destination),
+                                ],
+                              ],
+                            ),
+                            Text(
+                              copy(
+                                'settings.section_detail.${_settingsTabKey(destination)}',
+                              ),
+                              style: theme.bodySmall?.copyWith(
+                                color: colors.textMuted,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ),
+              );
+            },
           ),
       ],
     );
   }
+}
+
+final class _SettingsUnsavedDot extends StatelessWidget {
+  const _SettingsUnsavedDot({required this.destination});
+
+  final SettingsDestination destination;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    key: Key('settings-unsaved-dot-${_settingsTabKey(destination)}'),
+    width: 7,
+    height: 7,
+    decoration: BoxDecoration(
+      color: context.viberColors.warning,
+      shape: BoxShape.circle,
+    ),
+  );
+}
+
+final class _SettingsDestinationOption extends StatelessWidget {
+  const _SettingsDestinationOption({
+    required this.destination,
+    required this.label,
+    required this.hasDraft,
+    required this.copy,
+  });
+
+  final SettingsDestination destination;
+  final String label;
+  final bool hasDraft;
+  final AppCopy copy;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: hasDraft ? copy.format('nav.unsaved', {'page': label}) : null,
+    child: Row(
+      children: [
+        Expanded(child: Text(label, overflow: TextOverflow.ellipsis)),
+        if (hasDraft) ...[
+          const SizedBox(width: ViberSpacing.sm),
+          _SettingsUnsavedDot(destination: destination),
+        ],
+      ],
+    ),
+  );
 }
 
 String _settingsTabKey(SettingsDestination destination) =>
@@ -276,17 +372,44 @@ String _settingsDestinationLabel(
 });
 
 final class _SettingsTab extends StatelessWidget {
-  const _SettingsTab({required this.icon, required this.label, super.key});
+  const _SettingsTab({
+    required this.icon,
+    required this.label,
+    required this.copy,
+    this.hasDraft = false,
+    super.key,
+  });
 
   final IconData icon;
   final String label;
+  final AppCopy copy;
+  final bool hasDraft;
 
   @override
   Widget build(BuildContext context) => Tab(
     height: ViberMetrics.toolbarHeight,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [Icon(icon, size: 15), const SizedBox(width: 6), Text(label)],
+    child: Semantics(
+      label: hasDraft ? copy.format('nav.unsaved', {'page': label}) : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15),
+          const SizedBox(width: 6),
+          Text(label),
+          if (hasDraft) ...[
+            const SizedBox(width: 6),
+            Container(
+              key: const Key('settings-tab-unsaved-dot'),
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: context.viberColors.warning,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ],
+        ],
+      ),
     ),
   );
 }
@@ -2076,6 +2199,10 @@ final class _ServerIpAllowlistPanelState
     if (widget.controller.serverIpAllowlistDraft case final draft?) {
       _text.text = draft.text;
       _shownRevision = draft.revision;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(Scrollable.ensureVisible(context, alignment: 0.2));
+      });
     }
     _text.addListener(_edited);
   }
@@ -2349,7 +2476,7 @@ final class _ServerIpAllowlistPanelState
                         'address': allowlist.lastRefusedAddress!,
                         'time': TimeFormat(
                           copy,
-                        ).dateTime(allowlist.lastRefusedAt!),
+                        ).compact(allowlist.lastRefusedAt!),
                       })
                     : copy.format('server.ip_allowlist.refused_count', {
                         'count': allowlist.refusedCount,
@@ -4772,7 +4899,7 @@ final class _StorageCapacity extends StatelessWidget {
         const SizedBox(height: 7),
         Text(
           copy.format('settings.storage.capacity_sample', {
-            'time': TimeFormat(copy).dateTime(current.collectedAt),
+            'time': TimeFormat(copy).compact(current.collectedAt),
             'available': current.filesystemAvailableBytes == null
                 ? copy('settings.storage.unknown')
                 : _storageBytes(current.filesystemAvailableBytes!),

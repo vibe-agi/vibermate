@@ -336,8 +336,9 @@ final class CompactLabeledControl extends StatelessWidget {
   final AppCopy? copy;
 
   /// Every label sits on a line of this height, with or without an ⓘ, so
-  /// each is the same distance from its field.
-  static const double labelLineHeight = 16;
+  /// each is the same distance from its field and the compact ⓘ keeps at least
+  /// a 24x24 hit target.
+  static const double labelLineHeight = 24;
 
   @override
   Widget build(BuildContext context) {
@@ -805,43 +806,55 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
               ),
               menuChildren: [
                 for (final item in widget.items)
-                  MenuItemButton(
-                    key: item.key,
-                    autofocus: identical(item, focusTarget),
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStatePropertyAll(
-                        context.viberColors.text,
+                  Builder(
+                    builder: (itemContext) => MenuItemButton(
+                      key: item.key,
+                      autofocus: identical(item, focusTarget),
+                      onFocusChange: (focused) {
+                        if (focused) {
+                          unawaited(
+                            Scrollable.ensureVisible(
+                              itemContext,
+                              alignment: 0.5,
+                            ),
+                          );
+                        }
+                      },
+                      style: ButtonStyle(
+                        foregroundColor: WidgetStatePropertyAll(
+                          context.viberColors.text,
+                        ),
+                        minimumSize: WidgetStatePropertyAll(
+                          Size(0, menuItemHeight),
+                        ),
+                        maximumSize: WidgetStatePropertyAll(
+                          Size(double.infinity, menuItemHeight),
+                        ),
                       ),
-                      minimumSize: WidgetStatePropertyAll(
-                        Size(0, menuItemHeight),
-                      ),
-                      maximumSize: WidgetStatePropertyAll(
-                        Size(double.infinity, menuItemHeight),
-                      ),
-                    ),
-                    onPressed: enabled && item.enabled
-                        ? () {
-                            item.onTap?.call();
-                            setState(() => _value = item.value);
-                            field.didChange(item.value);
-                            widget.onChanged?.call(item.value);
-                          }
-                        : null,
-                    leadingIcon: SizedBox(
-                      width: 12,
-                      child: item.value == field.value
-                          ? Icon(
-                              Icons.check,
-                              size: 13,
-                              color: context.viberColors.route,
-                            )
+                      onPressed: enabled && item.enabled
+                          ? () {
+                              item.onTap?.call();
+                              setState(() => _value = item.value);
+                              field.didChange(item.value);
+                              widget.onChanged?.call(item.value);
+                            }
                           : null,
-                    ),
-                    child: DefaultTextStyle(
-                      style: menuTextStyle,
-                      maxLines: widget.menuMaxLines,
-                      overflow: TextOverflow.ellipsis,
-                      child: item.child,
+                      leadingIcon: SizedBox(
+                        width: 12,
+                        child: item.value == field.value
+                            ? Icon(
+                                Icons.check,
+                                size: 13,
+                                color: context.viberColors.route,
+                              )
+                            : null,
+                      ),
+                      child: DefaultTextStyle(
+                        style: menuTextStyle,
+                        maxLines: widget.menuMaxLines,
+                        overflow: TextOverflow.ellipsis,
+                        child: item.child,
+                      ),
                     ),
                   ),
               ],
@@ -1092,9 +1105,8 @@ final class ContextHelpButton extends StatelessWidget {
   final AppCopy copy;
   final String? tooltip;
 
-  /// Sized to a form label's line, so the label keeps its usual distance
-  /// from its field. It is 24 px wide to hit, with nothing else to hit
-  /// within 24 px of its centre.
+  /// Sized to a form label's line (24x24), so the label keeps its usual
+  /// distance from its field while remaining easy to tap or click.
   final bool compact;
 
   @override
@@ -1825,7 +1837,7 @@ final class _CompactDisclosureState extends State<CompactDisclosure> {
 }
 
 /// Asks before an editor throws away work that hasn't been saved: 'Discard
-/// changes to {name}?', or [title] where an editor words it its own way.
+/// changes to {name}?'.
 /// 'Keep editing' is the default and has focus, and Escape or a click outside
 /// keeps editing too, so only an explicit Discard returns true. Call it only
 /// when something has changed.
@@ -1836,13 +1848,12 @@ Future<bool> confirmDiscardChanges(
   BuildContext context, {
   required AppCopy copy,
   required String name,
-  String? title,
 }) async {
   final discard = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const Key('discard-changes-dialog'),
-      title: Text(title ?? copy.format('discard.title', {'name': name})),
+      title: Text(copy.format('discard.title', {'name': name})),
       content: Text(copy('discard.body')),
       actions: [
         TextButton(

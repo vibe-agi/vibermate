@@ -151,6 +151,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(chosen, ['vless']);
     expect(find.text('VLESS'), findsOneWidget);
+    expect(fieldFocused(tester), isTrue);
 
     // A click on another field closes the menu and that field keeps focus.
     await tester.tap(find.byKey(const Key('connection')));
@@ -159,5 +160,59 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('connection-socks')), findsNothing);
     expect(fieldFocused(tester), isFalse);
+  });
+
+  testWidgets('opening a long menu scrolls the focused choice into view', (
+    tester,
+  ) async {
+    String? chosen = 'item-23';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ViberTheme.light(),
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.all(24),
+            child: SizedBox(
+              width: 240,
+              child: StatefulBuilder(
+                builder: (context, setState) => CompactSelectField<String>(
+                  key: const Key('long-select'),
+                  initialValue: chosen,
+                  items: [
+                    for (var i = 0; i < 24; i++)
+                      DropdownMenuItem(
+                        key: Key('long-item-$i'),
+                        value: 'item-$i',
+                        child: Text('Item $i'),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => chosen = value),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await press(tester, LogicalKeyboardKey.tab);
+    await press(tester, LogicalKeyboardKey.enter);
+
+    final scrollable = find
+        .ancestor(
+          of: find.byKey(const Key('long-item-23')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    final viewport = tester.getRect(scrollable);
+    final selectedRect = tester.getRect(find.byKey(const Key('long-item-23')));
+    expect(viewport.overlaps(selectedRect), isTrue);
+
+    await press(tester, LogicalKeyboardKey.arrowUp);
+    final prevRect = tester.getRect(find.byKey(const Key('long-item-22')));
+    expect(viewport.overlaps(prevRect), isTrue);
+
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(chosen, 'item-22');
   });
 }

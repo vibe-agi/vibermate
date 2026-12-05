@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vibermate_app/core/api/control_models.dart';
 import 'package:vibermate_app/core/design/viber_theme.dart';
@@ -193,9 +194,29 @@ void main() {
         tester.getTopLeft(find.byKey(const Key('plain-field'))).dy,
       );
 
-      // Small on screen, still a real button: 24 px wide and reachable by Tab.
+      // Compact on screen, still a 24x24 button and reachable by Tab.
       final help = find.byType(IconButton);
       expect(tester.getSize(help).width, greaterThanOrEqualTo(24));
+      expect(tester.getSize(help).height, greaterThanOrEqualTo(24));
+      var reachedByTab = false;
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        final focused = FocusManager.instance.primaryFocus;
+        if (focused != null &&
+            focused.context != null &&
+            find
+                .ancestor(
+                  of: find.byElementPredicate((e) => e == focused.context),
+                  matching: help,
+                )
+                .evaluate()
+                .isNotEmpty) {
+          reachedByTab = true;
+          break;
+        }
+      }
+      expect(reachedByTab, isTrue);
       await tester.tap(help);
       await tester.pumpAndSettle();
       expect(find.text('These domains skip the proxy.'), findsOneWidget);

@@ -15,7 +15,6 @@ void main() {
     Future<List<bool>> pumpPrompt(
       WidgetTester tester, {
       AppLanguage language = AppLanguage.english,
-      String? title,
     }) async {
       final answers = <bool>[];
       final copy = AppCopy.forLanguage(language);
@@ -30,7 +29,6 @@ void main() {
                     context,
                     copy: copy,
                     name: 'Work',
-                    title: title,
                   ),
                 ),
                 child: const Text('Close editor'),
@@ -81,15 +79,14 @@ void main() {
       expect(answers, [false]);
     });
 
-    testWidgets('only Discard discards, and an editor can word the title', (
+    testWidgets('only Discard discards, and Chinese uses the shared title', (
       tester,
     ) async {
       final answers = await pumpPrompt(
         tester,
         language: AppLanguage.simplifiedChinese,
-        title: 'Discard this exit?',
       );
-      expect(find.text('Discard this exit?'), findsOneWidget);
+      expect(find.text('放弃对 Work 的修改？'), findsOneWidget);
       expect(find.text('你的修改尚未保存。'), findsOneWidget);
       expect(find.text('继续编辑'), findsOneWidget);
       await tester.tap(find.byKey(const Key('discard-changes-discard')));
@@ -235,12 +232,18 @@ void main() {
       await tester.pumpAndSettle();
       controller.openAccessSettings();
       await tester.pumpAndSettle();
-      // No disclosure to reopen: the edit is where it was left.
+      // No disclosure to reopen, the section marks the draft, and the edit
+      // scrolls into view.
+      expect(
+        find.byKey(const Key('settings-unsaved-dot-access')),
+        findsOneWidget,
+      );
       expect(field, findsOneWidget);
       expect(
         tester.widget<TextField>(field).controller!.text,
         '198.51.100.0/24',
       );
+      expect(tester.getRect(field).top, lessThan(1400));
       expect(tester.takeException(), isNull);
       await close(tester, controller);
     });

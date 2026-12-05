@@ -33,12 +33,10 @@ void main() {
     expect(times.compact(today), times.time(today));
     expect(find.text(times.time(today)), findsWidgets);
 
-    // The day before keeps its date, so it can't pass for today, on the
-    // first page and on the next.
-    final firstPage = anchor.subtract(const Duration(hours: 26, minutes: 1));
-    expect(find.text(times.compact(firstPage)), findsOneWidget);
-    expect(times.compact(firstPage), times.dateTime(firstPage));
-    final yesterday = anchor.subtract(const Duration(hours: 26, minutes: 43));
+    // Earlier-day connections (connection-19..27) keep their date so they
+    // can't pass for today, while today's egress attempts keep pointing at
+    // today's connections (connection-1..18).
+    final yesterday = anchor.subtract(const Duration(hours: 26, minutes: 1));
     final label = times.compact(yesterday);
     expect(label, times.dateTime(yesterday));
     final list = find
@@ -63,7 +61,7 @@ void main() {
     await tester.tap(cell);
     await tester.pumpAndSettle();
     final details = find.byKey(
-      const Key('connection-evidence-table-connection-16'),
+      const Key('connection-evidence-table-connection-19'),
     );
     expect(details, findsOneWidget);
     expect(
