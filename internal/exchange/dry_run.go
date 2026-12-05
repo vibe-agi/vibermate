@@ -146,11 +146,16 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 		return DryRunResult{}, newFailure(ReasonProviderRequestInvalid, request.exchangeID, 0, err)
 	}
 	headers := providerRequest.Headers()
+	translatedChatGPT := path.IsComposed() && selection.chatGPTPlan
 	if candidate.mode == providerauth.CredentialManaged {
-		for name, values := range managedNativeProtocolHeaders(request, selection) {
-			headers[name] = values
+		if translatedChatGPT {
+			applyTranslatedChatGPTHeaders(headers, selection, request, decoded)
+		} else {
+			for name, values := range managedNativeProtocolHeaders(request, selection) {
+				headers[name] = values
+			}
+			refreshChatGPTRoutingHint(headers, logicalBody, providerRequest.Body())
 		}
-		refreshChatGPTRoutingHint(headers, logicalBody, providerRequest.Body())
 	} else {
 		original, available := request.OriginalHeaders()
 		if !available {
@@ -173,7 +178,12 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 	if err != nil {
 		return DryRunResult{}, newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
 	}
-	if selection.codecPlan.ProviderDialect() == protocolspec.DialectOpenAIResponses &&
+	if translatedChatGPT {
+		if err := validateTranslatedChatGPTHeaders(transformedHeaders, selection); err != nil {
+			return DryRunResult{}, newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+		}
+	}
+	if !translatedChatGPT && selection.codecPlan.ProviderDialect() == protocolspec.DialectOpenAIResponses &&
 		upstreamendpoint.IsChatGPTCodexOrigin(selection.target.Origin()) {
 		refreshChatGPTRoutingHint(transformedHeaders, providerRequest.Body(), transformedBody)
 	}

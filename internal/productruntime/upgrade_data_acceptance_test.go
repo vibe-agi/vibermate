@@ -151,11 +151,12 @@ func (f *task7Fixture) close() {
 // a fixture publishes. configure uses the upgrade fixture's values; other
 // acceptance tests pass their own provider and client.
 type task7Config struct {
-	AccountID     string
-	AccountName   string
-	ProviderToken string
-	EndpointID    upstreamendpoint.ID
-	Environments  []task7EnvironmentConfig
+	AccountID              string
+	AccountName            string
+	ProviderToken          string
+	EndpointID             upstreamendpoint.ID
+	AllowTranslatedClients bool
+	Environments           []task7EnvironmentConfig
 }
 
 type task7EnvironmentConfig struct {
@@ -192,6 +193,14 @@ func (f *task7Fixture) configureFor(config task7Config) {
 	defer secret.Destroy()
 	account, e := r.accounts.Create(ctx, provideraccount.CreateCommand{ID: provideraccount.ID(config.AccountID), DisplayName: config.AccountName, UpstreamEndpointID: config.EndpointID, Driver: providerauth.StaticHeaderDriverRef(), Secret: secret})
 	task7Must(t, e)
+	if config.AllowTranslatedClients {
+		account, e = r.accounts.SetSettings(ctx, provideraccount.SettingsCommand{
+			ID:                     account.Account.ID,
+			ExpectedRevision:       account.Account.SettingsRevision,
+			AllowTranslatedClients: true,
+		})
+		task7Must(t, e)
+	}
 	endpoint, e := r.endpoints.Get(ctx, config.EndpointID)
 	task7Must(t, e)
 	for _, environmentConfig := range config.Environments {

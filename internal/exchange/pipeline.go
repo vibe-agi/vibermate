@@ -35,6 +35,7 @@ import (
 	"github.com/vibe-agi/vibermate/internal/secretstore"
 	"github.com/vibe-agi/vibermate/internal/upstreamendpoint"
 	"github.com/vibe-agi/vibermate/internal/upstreamservice"
+	"github.com/vibe-agi/vibermate/internal/wireprofile"
 )
 
 const (
@@ -639,6 +640,9 @@ func (pipeline *Pipeline) executeCandidate(
 	if err := checkTranslatedTarget(selection, protocolPath); err != nil {
 		return newFailure(ReasonEnvironmentPlanInvalid, request.exchangeID, 0, err)
 	}
+	if err := checkTranslatedTargetCredential(selection, protocolPath, credential.mode, credential.account); err != nil {
+		return newFailure(ReasonEnvironmentPlanInvalid, request.exchangeID, 0, err)
+	}
 	decoded, clientRequestReport, err := pipeline.decodeAdmitted(request, protocolPath, logicalBody)
 	result.Translation = result.Translation.Merge(clientRequestReport)
 	if err != nil {
@@ -682,12 +686,17 @@ func (pipeline *Pipeline) executeCandidate(
 		return newProviderRequestFailure(request.exchangeID, err)
 	}
 	headers := encodedProvider.Headers()
+	translatedChatGPT := protocolPath.IsComposed() && selection.chatGPTPlan
 	if credential.mode == providerauth.CredentialManaged {
-		for name, values := range managedNativeProtocolHeaders(request, selection) {
-			headers[name] = values
+		if translatedChatGPT {
+			applyTranslatedChatGPTHeaders(headers, selection, request, decoded)
+		} else {
+			for name, values := range managedNativeProtocolHeaders(request, selection) {
+				headers[name] = values
+			}
+			pipeline.replayCodexTurnState(request, selection, credential.account, decoded, headers)
+			refreshChatGPTRoutingHint(headers, logicalBody, encodedProvider.Body())
 		}
-		pipeline.replayCodexTurnState(request, selection, credential.account, decoded, headers)
-		refreshChatGPTRoutingHint(headers, logicalBody, encodedProvider.Body())
 	}
 	if credential.mode == providerauth.CredentialClientPassthrough {
 		original, available := request.OriginalHeaders()
@@ -721,11 +730,16 @@ func (pipeline *Pipeline) executeCandidate(
 	if err != nil {
 		return newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
 	}
+	if translatedChatGPT {
+		if err := validateTranslatedChatGPTHeaders(transformedHeaders, selection); err != nil {
+			return newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+		}
+	}
 	if originalAccountNativePassthrough(request, selection, credential.mode) {
 		replaceCodexTurnToken(transformedHeaders, nonHopCodexTurnToken(transformedHeaders))
 	}
 
-	if selection.codecPlan.ProviderDialect() == protocolspec.DialectOpenAIResponses &&
+	if !translatedChatGPT && selection.codecPlan.ProviderDialect() == protocolspec.DialectOpenAIResponses &&
 		upstreamendpoint.IsChatGPTCodexOrigin(selection.target.Origin()) {
 		refreshChatGPTRoutingHint(transformedHeaders, encodedProvider.Body(), transformedBody)
 	}
@@ -851,14 +865,35 @@ func (pipeline *Pipeline) providerContextOf(path *protocolpath.Path, frozen prov
 	return pipeline.providerContext(path, frozen.TargetRef(), frozen.Target().Origin(), frozen.CredentialMode(), account.ID)
 }
 
-// checkTranslatedTarget is the exchange's defence for the stage-1 compliance
-// boundary (design 13.1 item 4): a composed path translates another
-// dialect's requests, and a ChatGPT plan serves only its own clients. The
-// compiler refuses such a route in every candidate; this refuses one a
-// restored revision still holds. Paths built with New, including the Chat
-// paths a restored revision may route to chatgpt.com, keep serving.
+// checkTranslatedTarget enforces structural guardrails for cross-dialect
+// composed paths targeting a ChatGPT plan: only explicitly opted-in single
+// fixed-account routes that do not emulate another product may proceed.
 func checkTranslatedTarget(selection frozenSelection, path *protocolpath.Path) error {
-	if path.IsComposed() && selection.chatGPTPlan {
+	if !path.IsComposed() || !selection.chatGPTPlan {
+		return nil
+	}
+	if !selection.allowTranslatedChatGPT ||
+		selection.wireProfile.Mode() == wireprofile.UpstreamWireModeEmulateProduct ||
+		selection.accountPolicy.Mode() != environment.AccountSelectionFixed ||
+		len(selection.accountPolicy.Accounts()) != 1 {
+		return errTranslatedChatGPTTarget
+	}
+	return nil
+}
+
+// checkTranslatedTargetCredential verifies at lease time that the bound
+// ChatGPT account still has AllowTranslatedClients enabled, so turning off the
+// opt-in stops translated traffic even on an already-published revision.
+func checkTranslatedTargetCredential(
+	selection frozenSelection,
+	path *protocolpath.Path,
+	mode providerauth.CredentialMode,
+	account providerauth.AccountRef,
+) error {
+	if !path.IsComposed() || !selection.chatGPTPlan {
+		return nil
+	}
+	if mode != providerauth.CredentialManaged || !account.AllowTranslatedClients {
 		return errTranslatedChatGPTTarget
 	}
 	return nil
@@ -2722,13 +2757,28 @@ func (pipeline *Pipeline) executeStream(
 				),
 			)
 		}
-		response, evidence, sendErr := pipeline.provider.Do(ctx, frozenRequest)
+		response, evidence, releaseDo, sendErr, earlyErr := pipeline.doProviderStreamRequest(
+			ctx,
+			request,
+			selection,
+			protocolPath,
+			decoded,
+			frozenRequest,
+			downstream,
+			ledger,
+			transformTurn,
+		)
+		if earlyErr != nil {
+			releaseDo()
+			return earlyErr
+		}
 		result.Credential = evidence.Credential
 		if evidence.Presentation.RequestedRef != "" {
 			result.Presentation = evidence.Presentation
 		}
 		result.Transport = evidence.Transport
 		if sendErr != nil {
+			releaseDo()
 			failure := pipeline.classifyProviderError(
 				ctx,
 				request.exchangeID,
@@ -2783,6 +2833,7 @@ func (pipeline *Pipeline) executeStream(
 			)
 		}
 		if response == nil || response.Body == nil {
+			releaseDo()
 			failure := newFailure(
 				ReasonProviderTransportFailed,
 				request.exchangeID,
@@ -2803,6 +2854,7 @@ func (pipeline *Pipeline) executeStream(
 		if statusCode < 200 || statusCode > 299 {
 			providerField := classifyProviderRejectionResponse(response, selection, protocolPath, decoded)
 			_ = response.Body.Close()
+			releaseDo()
 			failure := newProviderStatusFailure(
 				request.exchangeID,
 				statusCode,
@@ -2866,6 +2918,7 @@ func (pipeline *Pipeline) executeStream(
 				"text/event-stream",
 			)
 			_ = response.Body.Close()
+			releaseDo()
 			return pipeline.failStream(
 				ctx,
 				request.exchangeID,
@@ -2883,6 +2936,7 @@ func (pipeline *Pipeline) executeStream(
 		if !transformTurn.HasResponse() && !ledger.Snapshot().DownstreamHoldEnvelope {
 			if err := downstream.Begin(ctx, managedResponseEnvelope(ResponseModeEventStream, metadata)); err != nil {
 				_ = response.Body.Close()
+				releaseDo()
 				return newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
 			}
 			if len(metadata) > 0 {
@@ -2890,6 +2944,7 @@ func (pipeline *Pipeline) executeStream(
 			}
 			if err := ledger.RecordHoldEnvelope(); err != nil {
 				_ = response.Body.Close()
+				releaseDo()
 				return newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
 			}
 		}
@@ -2900,6 +2955,7 @@ func (pipeline *Pipeline) executeStream(
 		)
 		if err != nil {
 			_ = response.Body.Close()
+			releaseDo()
 			return pipeline.failStream(
 				ctx,
 				request.exchangeID,
@@ -2921,14 +2977,18 @@ func (pipeline *Pipeline) executeStream(
 		)
 		if err != nil {
 			_ = response.Body.Close()
+			releaseDo()
 			return pipeline.failStream(ctx, request.exchangeID, downstream, ledger,
 				newFailure(ReasonProviderResponseInvalid, request.exchangeID, statusCode,
 					protocolcore.NewFailure(protocolcore.ReasonInvalidProviderResponse, "$.http.content_encoding", err)))
 		}
 
-		stream, err := protocolPath.NewStreamFor(pipeline.providerContextOf(protocolPath, frozenRequest), decoded)
+		providerCtx := pipeline.providerContextOf(protocolPath, frozenRequest)
+		providerCtx.StreamPreStarted = ledger.Snapshot().DownstreamProvisionalStart
+		stream, err := protocolPath.NewStreamFor(providerCtx, decoded)
 		if err != nil {
 			_ = streamBody.Close()
+			releaseDo()
 			return pipeline.failStream(
 				ctx,
 				request.exchangeID,
@@ -2957,6 +3017,7 @@ func (pipeline *Pipeline) executeStream(
 			frozenRequest,
 			metadata,
 		)
+		releaseDo()
 		// A failed attempt may be retried. Release its owned transform
 		// reservation before waiting for the next send; deferring this to the
 		// outer retry loop would retain every failed attempt until exhaustion.
@@ -3018,6 +3079,110 @@ func (pipeline *Pipeline) executeStream(
 			ledger,
 			failure,
 		)
+	}
+}
+
+func (pipeline *Pipeline) doProviderStreamRequest(
+	ctx context.Context,
+	request ClientRequest,
+	selection frozenSelection,
+	protocolPath *protocolpath.Path,
+	decoded protocolcore.Request,
+	frozenRequest providertransport.Request,
+	downstream Downstream,
+	ledger *CommitLedger,
+	transformTurn *messagetransform.PipelineTurn,
+) (*http.Response, providertransport.Evidence, func(), error, error) {
+	noop := func() {}
+	eligibleEarly := protocolPath.IsComposed() &&
+		selection.codecPlan.ClientDialect() == protocolspec.DialectAnthropicMessages &&
+		selection.chatGPTPlan &&
+		!transformTurn.HasResponse()
+	holding := ledger.Snapshot().DownstreamHoldEnvelope
+	if !eligibleEarly && !holding {
+		response, evidence, err := pipeline.provider.Do(ctx, frozenRequest)
+		return response, evidence, noop, err, nil
+	}
+	doCtx, cancelDo := context.WithCancel(ctx)
+	type providerDoResult struct {
+		response *http.Response
+		evidence providertransport.Evidence
+		err      error
+	}
+	results := make(chan providerDoResult, 1)
+	go func() {
+		response, evidence, err := pipeline.provider.Do(doCtx, frozenRequest)
+		results <- providerDoResult{response: response, evidence: evidence, err: err}
+	}()
+	drainDo := func() {
+		cancelDo()
+		res := <-results
+		if res.response != nil && res.response.Body != nil {
+			_ = res.response.Body.Close()
+		}
+	}
+	var earlyTimer *time.Timer
+	var earlyCh <-chan time.Time
+	if eligibleEarly && !holding {
+		earlyTimer = time.NewTimer(pipeline.streamBudgets.earlyEnvelopeTimeout())
+		defer earlyTimer.Stop()
+		earlyCh = earlyTimer.C
+	}
+	var keepaliveTimer *time.Timer
+	var keepaliveCh <-chan time.Time
+	defer func() {
+		if keepaliveTimer != nil {
+			keepaliveTimer.Stop()
+		}
+	}()
+	if holding {
+		keepaliveTimer = time.NewTimer(pipeline.streamBudgets.KeepaliveInterval)
+		keepaliveCh = keepaliveTimer.C
+	}
+	for {
+		select {
+		case res := <-results:
+			if res.err != nil || res.response == nil || res.response.Body == nil {
+				cancelDo()
+				return res.response, res.evidence, noop, res.err, nil
+			}
+			// Keep doCtx alive until the caller finishes reading response.Body.
+			return res.response, res.evidence, cancelDo, nil, nil
+		case <-earlyCh:
+			earlyCh = nil
+			startBytes, err := protocolPath.StartProvisionalStream(decoded, protocolpath.StreamStart{
+				ResponseID:    provisionalMessageID(),
+				ReportedModel: decoded.EffectiveModel,
+			})
+			if err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonProviderResponseInvalid, request.exchangeID, 0, err)
+			}
+			if err := downstream.Begin(ctx, managedResponseEnvelope(ResponseModeEventStream, nil)); err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
+			}
+			if err := ledger.RecordHoldEnvelope(); err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
+			}
+			if _, err := writeDownstream(ctx, downstream, startBytes); err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
+			}
+			if err := ledger.RecordProvisionalStart(); err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonDownstreamCommitFailed, request.exchangeID, 0, err)
+			}
+			keepaliveTimer = time.NewTimer(pipeline.streamBudgets.KeepaliveInterval)
+			keepaliveCh = keepaliveTimer.C
+		case <-keepaliveCh:
+			if err := downstream.Keepalive(ctx); err != nil {
+				drainDo()
+				return nil, providertransport.Evidence{}, noop, nil, newFailure(ReasonDownstreamDisconnected, request.exchangeID, 0, err)
+			}
+			resetTimer(keepaliveTimer, pipeline.streamBudgets.KeepaliveInterval)
+		}
 	}
 }
 
@@ -3330,6 +3495,24 @@ func normalizeNativeTransformedEnvelope(
 	metadata http.Header,
 ) (ResponseEnvelope, error) {
 	if !isNativeCodexSelection(request, selection) {
+		if selection.codecPlan.ClientDialect() == protocolspec.DialectAnthropicMessages {
+			headers := envelope.Headers()
+			changed := false
+			for name := range headers {
+				lower := strings.ToLower(name)
+				if strings.HasPrefix(lower, "x-codex-") ||
+					lower == "x-models-etag" ||
+					lower == "openai-model" ||
+					lower == "x-openai-model" ||
+					lower == "x-reasoning-included" {
+					delete(headers, name)
+					changed = true
+				}
+			}
+			if changed {
+				return NewResponseEnvelope(envelope.Mode(), envelope.StatusCode(), headers)
+			}
+		}
 		return envelope, nil
 	}
 	headers := envelope.Headers()
@@ -3810,9 +3993,7 @@ func diagnoseProviderRejection(body []byte, dialect protocolspec.Dialect) provid
 			Code  string `json:"code"`
 			Type  string `json:"type"`
 		} `json:"error"`
-		Detail []struct {
-			Location []json.RawMessage `json:"loc"`
-		} `json:"detail"`
+		Detail json.RawMessage `json:"detail"`
 	}
 	if json.Unmarshal(body, &payload) != nil {
 		return providerRejection{native: nativeError}
@@ -3824,14 +4005,43 @@ func diagnoseProviderRejection(body []byte, dialect protocolspec.Dialect) provid
 	if field := knownProviderField(payload.Error.Param); field != ProviderFieldUnknown {
 		return providerRejection{field: field, code: code, native: nativeError}
 	}
-	for _, detail := range payload.Detail {
-		for index := len(detail.Location) - 1; index >= 0; index-- {
-			var fieldName string
-			if json.Unmarshal(detail.Location[index], &fieldName) != nil {
-				continue
+	if len(payload.Detail) > 0 {
+		var detailList []struct {
+			Location []json.RawMessage `json:"loc"`
+		}
+		if json.Unmarshal(payload.Detail, &detailList) == nil {
+			for _, detail := range detailList {
+				for index := len(detail.Location) - 1; index >= 0; index-- {
+					var fieldName string
+					if json.Unmarshal(detail.Location[index], &fieldName) != nil {
+						continue
+					}
+					if field := knownProviderField(fieldName); field != ProviderFieldUnknown {
+						return providerRejection{field: field, code: code, native: nativeError}
+					}
+				}
 			}
-			if field := knownProviderField(fieldName); field != ProviderFieldUnknown {
-				return providerRejection{field: field, code: code, native: nativeError}
+		} else {
+			var detailObject struct {
+				Param string `json:"param"`
+				Code  string `json:"code"`
+				Type  string `json:"type"`
+			}
+			if json.Unmarshal(payload.Detail, &detailObject) == nil {
+				if code == "" {
+					code = protocolcore.KnownProviderErrorCode(detailObject.Code)
+				}
+				if code == "" {
+					code = protocolcore.KnownProviderErrorCode(detailObject.Type)
+				}
+				if field := knownProviderField(detailObject.Param); field != ProviderFieldUnknown {
+					return providerRejection{field: field, code: code, native: nativeError}
+				}
+			} else {
+				var detailString string
+				if json.Unmarshal(payload.Detail, &detailString) == nil && code == "" {
+					code = protocolcore.KnownProviderErrorCode(strings.TrimSpace(detailString))
+				}
 			}
 		}
 	}

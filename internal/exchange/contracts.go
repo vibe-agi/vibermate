@@ -1627,15 +1627,23 @@ func (policy HoldPolicy) Validate() error {
 	return nil
 }
 
+const DefaultEarlyEnvelopeTimeout = 120 * time.Second
+
 type StreamBudgets struct {
 	KeepaliveInterval       time.Duration
 	ProviderProgressTimeout time.Duration
+	// EarlyEnvelopeTimeout is how long a translated Anthropic stream targeting
+	// a ChatGPT plan waits for upstream HTTP headers before committing a
+	// provisional Hold envelope with a minted message_start event. Zero uses
+	// DefaultEarlyEnvelopeTimeout (120s).
+	EarlyEnvelopeTimeout time.Duration
 }
 
 func DefaultStreamBudgets() StreamBudgets {
 	return StreamBudgets{
 		KeepaliveInterval:       15 * time.Second,
 		ProviderProgressTimeout: providertransport.DefaultProviderResponseIdleTimeout,
+		EarlyEnvelopeTimeout:    DefaultEarlyEnvelopeTimeout,
 	}
 }
 
@@ -1649,7 +1657,17 @@ func (budgets StreamBudgets) Validate() error {
 			"downstream keepalive interval must be shorter than provider progress timeout",
 		)
 	}
+	if budgets.EarlyEnvelopeTimeout < 0 {
+		return errors.New("early envelope timeout cannot be negative")
+	}
 	return nil
+}
+
+func (budgets StreamBudgets) earlyEnvelopeTimeout() time.Duration {
+	if budgets.EarlyEnvelopeTimeout <= 0 {
+		return DefaultEarlyEnvelopeTimeout
+	}
+	return budgets.EarlyEnvelopeTimeout
 }
 
 type Options struct {

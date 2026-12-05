@@ -133,6 +133,8 @@ type ProviderRequestProfile struct {
 	ReplaySummary             ReplaySummaryMode
 	ToolOutputDocuments       ToolOutputDocumentMode
 	SchemaNormalizer          SchemaNormalizer
+	ToolPlacement             ToolPlacement
+	MaxOutputTokens           MaxOutputTokensMode
 	// ImageDetail is written on every input_image when set: auto, low, high
 	// or original. Empty leaves the API default.
 	ImageDetail string
@@ -150,6 +152,8 @@ func PublicResponsesProfile() ProviderRequestProfile {
 		ReplaySummary:             ReplaySummaryRebuilt,
 		ToolOutputDocuments:       ToolOutputDocumentsInputFile,
 		SchemaNormalizer:          SchemaNormalizerTopLevel,
+		ToolPlacement:             ToolPlacementTopLevel,
+		MaxOutputTokens:           MaxOutputTokensBelowCap,
 	}
 }
 
@@ -190,6 +194,16 @@ func (profile ProviderRequestProfile) validate() error {
 	if profile.SchemaNormalizer != SchemaNormalizerTopLevel {
 		return errors.New("Responses schema normalizer is invalid")
 	}
+	switch profile.ToolPlacement {
+	case toolPlacementUnknown, ToolPlacementTopLevel, ToolPlacementAdditionalTools:
+	default:
+		return errors.New("Responses tool placement is invalid")
+	}
+	switch profile.MaxOutputTokens {
+	case maxOutputTokensUnknown, MaxOutputTokensBelowCap, MaxOutputTokensOmit:
+	default:
+		return errors.New("Responses max output tokens mode is invalid")
+	}
 	switch profile.ImageDetail {
 	case "", "auto", "low", "high", "original":
 	default:
@@ -205,14 +219,19 @@ type ProviderSideOptions struct {
 	MaxRequestBytes int
 	Resources       *protocolcore.ResourceLimits
 	Profile         ProviderRequestProfile
+	// ChatGPTProfile overrides the profile used for TargetChatGPTCodex.
+	// Nil defaults to ChatGPTCodexProfile().
+	ChatGPTProfile *ProviderRequestProfile
 }
 
 func DefaultProviderSideOptions() ProviderSideOptions {
 	limits := protocolcore.DefaultResourceLimits()
+	chatGPT := ChatGPTCodexProfile()
 	return ProviderSideOptions{
 		MaxRequestBytes: DefaultProviderMaxRequestBytes,
 		Resources:       &limits,
 		Profile:         PublicResponsesProfile(),
+		ChatGPTProfile:  &chatGPT,
 	}
 }
 
@@ -246,6 +265,12 @@ func NewProviderSide(options ProviderSideOptions) (*ProviderSide, error) {
 		return nil, errors.New("Responses provider request limit must be positive")
 	}
 	if err := options.Profile.validate(); err != nil {
+		return nil, err
+	}
+	if options.ChatGPTProfile == nil {
+		chatGPT := ChatGPTCodexProfile()
+		options.ChatGPTProfile = &chatGPT
+	} else if err := options.ChatGPTProfile.validate(); err != nil {
 		return nil, err
 	}
 	limits := protocolcore.DefaultResourceLimits()
@@ -283,6 +308,13 @@ func provisionalMessageID() string {
 
 func (*ProviderSide) Dialect() protocolspec.Dialect {
 	return protocolspec.DialectOpenAIResponses
+}
+
+func (side *ProviderSide) profileFor(providerContext protocolpath.ProviderContext) ProviderRequestProfile {
+	if providerContext.Target == protocolpath.TargetChatGPTCodex && side.options.ChatGPTProfile != nil {
+		return *side.options.ChatGPTProfile
+	}
+	return side.options.Profile
 }
 
 // EncodeRequest encodes for a zero provider context: a generic target with

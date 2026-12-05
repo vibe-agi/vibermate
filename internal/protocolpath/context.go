@@ -37,6 +37,15 @@ type ProviderContext struct {
 	// RejectedSeal reports whether the provider already refused a seal with
 	// this digest; nil means there is no memory.
 	RejectedSeal func(digest [32]byte) bool
+	// StreamPreStarted reports that the exchange already wrote the client's
+	// provisional stream-opening event (such as an early message_start on a
+	// slow ChatGPT upstream), so the stream's first Start call must emit no
+	// duplicate bytes.
+	StreamPreStarted bool
+	// UseResponsesLite reports that the selected upstream model requires the
+	// ChatGPT Responses Lite request fields (parallel_tool_calls: false and
+	// reasoning.context: "all_turns").
+	UseResponsesLite bool
 }
 
 // SealRejected reports whether the rejected-seal memory holds seal.

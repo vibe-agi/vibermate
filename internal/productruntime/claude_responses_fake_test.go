@@ -364,9 +364,10 @@ type recordedExchange struct {
 }
 
 type downstreamEvent struct {
-	at    time.Time
-	kind  string // begin, write, keepalive, abort
-	bytes []byte
+	at      time.Time
+	kind    string // begin, write, keepalive, abort
+	headers http.Header
+	bytes   []byte
 }
 
 func (recorder *recordingExchanges) Execute(ctx context.Context, request exchange.ClientRequest, downstream exchange.Downstream) (exchange.Result, error) {
@@ -434,7 +435,9 @@ func (downstream *recordingDownstream) add(kind string, value []byte) {
 }
 
 func (downstream *recordingDownstream) Begin(ctx context.Context, envelope exchange.ResponseEnvelope) error {
-	downstream.add("begin", nil)
+	downstream.record.mu.Lock()
+	downstream.record.events = append(downstream.record.events, downstreamEvent{at: time.Now(), kind: "begin", headers: envelope.Headers()})
+	downstream.record.mu.Unlock()
 	return downstream.next.Begin(ctx, envelope)
 }
 
