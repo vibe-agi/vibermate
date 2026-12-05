@@ -133,13 +133,9 @@ func (repository *providerAccountRepository) write(ctx context.Context, expected
 		return provideraccount.CommitResult{Outcome: provideraccount.CommitNotCommitted},
 			provideraccount.ErrInvalidAccount
 	}
-	encodedProfile := []byte("{}")
-	if candidate.EgressProfile != (egressprofile.ProfileRevision{}) {
-		var err error
-		encodedProfile, err = json.Marshal(candidate.EgressProfile)
-		if err != nil {
-			return provideraccount.CommitResult{Outcome: provideraccount.CommitNotCommitted}, err
-		}
+	encodedProfile, err := encodeAccountEgressProfile(candidate.EgressProfile, candidate.AllowTranslatedClients)
+	if err != nil {
+		return provideraccount.CommitResult{Outcome: provideraccount.CommitNotCommitted}, err
 	}
 	permit, err := repository.operations.admit(ctx)
 	if err != nil {
@@ -386,11 +382,52 @@ func scanProviderAccount(row providerAccountRow) (provideraccount.Account, error
 		SettingsRevision: uint64(settingsRevision), AutomaticRefresh: automaticRefresh,
 		CyberAccessProgram: program,
 	}
-	if err := json.Unmarshal([]byte(egressProfile), &account.EgressProfile); err != nil {
+	if err := decodeAccountEgressProfile([]byte(egressProfile), &account.EgressProfile, &account.AllowTranslatedClients); err != nil {
 		return provideraccount.Account{}, provideraccount.ErrInvalidAccount
 	}
 	if err := account.Validate(); err != nil {
 		return provideraccount.Account{}, err
 	}
 	return account, nil
+}
+
+// encodeAccountEgressProfile persists the account's pinned egress profile and,
+// when opted in, its translated-client opt-in inside egress_profile_json so
+// existing runtime_v3 databases need no schema revision bump. When
+// allowTranslatedClients is false, the encoded bytes are identical to before.
+func encodeAccountEgressProfile(profile egressprofile.ProfileRevision, allowTranslatedClients bool) ([]byte, error) {
+	hasProfile := profile != (egressprofile.ProfileRevision{})
+	if !allowTranslatedClients {
+		if !hasProfile {
+			return []byte("{}"), nil
+		}
+		return json.Marshal(profile)
+	}
+	if !hasProfile {
+		return []byte(`{"allowTranslatedClients":true}`), nil
+	}
+	raw, err := json.Marshal(profile)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &object); err != nil {
+		return nil, err
+	}
+	object["allowTranslatedClients"] = json.RawMessage("true")
+	return json.Marshal(object)
+}
+
+func decodeAccountEgressProfile(raw []byte, profile *egressprofile.ProfileRevision, allowTranslatedClients *bool) error {
+	if err := json.Unmarshal(raw, profile); err != nil {
+		return err
+	}
+	var flags struct {
+		AllowTranslatedClients bool `json:"allowTranslatedClients"`
+	}
+	if err := json.Unmarshal(raw, &flags); err != nil {
+		return err
+	}
+	*allowTranslatedClients = flags.AllowTranslatedClients
+	return nil
 }

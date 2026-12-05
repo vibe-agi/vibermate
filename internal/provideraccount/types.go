@@ -113,12 +113,13 @@ type Account struct {
 	Revision            uint64
 	// Settings are frozen when a lease is acquired, independently of the
 	// identity revision embedded in published routes. A zero profile inherits.
-	SettingsRevision   uint64
-	EgressProfile      egressprofile.ProfileRevision
-	AutomaticRefresh   bool
-	CyberAccessProgram cyberaccess.Preference
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	SettingsRevision       uint64
+	EgressProfile          egressprofile.ProfileRevision
+	AutomaticRefresh       bool
+	CyberAccessProgram     cyberaccess.Preference
+	AllowTranslatedClients bool
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
 }
 
 func (account Account) Validate() error {
@@ -135,6 +136,7 @@ func (account Account) Validate() error {
 		(account.AutomaticRefresh && !account.SupportsAutomaticRefresh()) ||
 		!account.CyberAccessProgram.Valid() ||
 		(account.CyberAccessProgram != cyberaccess.Standard && !account.SupportsCyberAccessPrograms()) ||
+		(account.AllowTranslatedClients && !account.SupportsTranslatedClients()) ||
 		account.SecretRef.String() == "" ||
 		account.CreatedAt.IsZero() || account.UpdatedAt.IsZero() ||
 		account.UpdatedAt.Before(account.CreatedAt) {
@@ -161,6 +163,12 @@ func (account Account) SupportsCyberAccessPrograms() bool {
 	return upstreamendpoint.SupportsCodexCatalog(account.Origin, account.Driver)
 }
 
+// SupportsTranslatedClients reports whether this account belongs to a ChatGPT
+// plan that can opt into serving translated clients (e.g. Claude Code).
+func (account Account) SupportsTranslatedClients() bool {
+	return account.RealmID == "openai.chatgpt" || upstreamendpoint.IsChatGPTCodexOrigin(account.Origin)
+}
+
 func (account Account) CompatibleEndpoint(endpoint upstreamendpoint.Endpoint) bool {
 	return account.Origin == endpoint.Origin && slices.Contains(endpoint.Drivers, account.Driver)
 }
@@ -175,7 +183,9 @@ func (account Account) Descriptor(
 		UpstreamEndpointID:       endpoint.ID.String(),
 		UpstreamEndpointRevision: environment.Revision(endpoint.Revision),
 		RealmID:                  endpoint.RealmID, Active: account.State == StateActive && endpoint.State == upstreamendpoint.StateActive,
-		BackendProtocols: append([]string(nil), realm.BackendProtocols...),
+		BackendProtocols:       append([]string(nil), realm.BackendProtocols...),
+		Driver:                 account.Driver.String(),
+		AllowTranslatedClients: account.AllowTranslatedClients,
 	}
 }
 

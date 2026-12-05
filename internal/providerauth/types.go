@@ -58,6 +58,9 @@ type AccountRef struct {
 	SettingsRevision uint64
 	// CyberAccessProgram is the owner's preference frozen for this lease.
 	CyberAccessProgram cyberaccess.Preference
+	// AllowTranslatedClients records the owner's explicit per-account opt-in
+	// for translated cross-dialect routes targeting a ChatGPT plan.
+	AllowTranslatedClients bool
 	// EgressProfile is the effective, immutable network path for this lease.
 	EgressProfile  egressprofile.ProfileRevision
 	ResolvedEgress egressprofile.Resolved

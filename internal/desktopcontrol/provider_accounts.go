@@ -48,28 +48,30 @@ type ProviderTokenInfoResponse struct {
 }
 
 type ProviderAccountResponse struct {
-	ID                       string                      `json:"id"`
-	DisplayName              string                      `json:"displayName"`
-	Note                     string                      `json:"note"`
-	NoteRevision             uint64                      `json:"noteRevision"`
-	CredentialOrigin         string                      `json:"credentialOrigin"`
-	LinkedEndpointIDs        []upstreamendpoint.ID       `json:"linkedEndpointIds"`
-	AssociationRevision      uint64                      `json:"associationRevision"`
-	Kind                     ProviderAccountKind         `json:"kind"`
-	RealmID                  string                      `json:"realmId"`
-	State                    provideraccount.State       `json:"state"`
-	Revision                 uint64                      `json:"revision"`
-	CredentialState          provideraccount.HealthState `json:"credentialState"`
-	CredentialEpoch          uint64                      `json:"credentialEpoch"`
-	SetHeaderNames           []string                    `json:"setHeaderNames"`
-	DeleteHeaderNames        []string                    `json:"deleteHeaderNames"`
-	CodexOAuth               *CodexOAuthResponse         `json:"codexOAuth,omitempty"`
-	TokenInfo                *ProviderTokenInfoResponse  `json:"tokenInfo,omitempty"`
-	SettingsRevision         uint64                      `json:"settingsRevision"`
-	AutomaticRefresh         bool                        `json:"automaticRefresh"`
-	CyberAccessProgram       string                      `json:"cyberAccessProgram"`
-	SupportsAutomaticRefresh bool                        `json:"supportsAutomaticRefresh"`
-	EgressProfile            *EgressProfileResponse      `json:"egressProfile"`
+	ID                        string                      `json:"id"`
+	DisplayName               string                      `json:"displayName"`
+	Note                      string                      `json:"note"`
+	NoteRevision              uint64                      `json:"noteRevision"`
+	CredentialOrigin          string                      `json:"credentialOrigin"`
+	LinkedEndpointIDs         []upstreamendpoint.ID       `json:"linkedEndpointIds"`
+	AssociationRevision       uint64                      `json:"associationRevision"`
+	Kind                      ProviderAccountKind         `json:"kind"`
+	RealmID                   string                      `json:"realmId"`
+	State                     provideraccount.State       `json:"state"`
+	Revision                  uint64                      `json:"revision"`
+	CredentialState           provideraccount.HealthState `json:"credentialState"`
+	CredentialEpoch           uint64                      `json:"credentialEpoch"`
+	SetHeaderNames            []string                    `json:"setHeaderNames"`
+	DeleteHeaderNames         []string                    `json:"deleteHeaderNames"`
+	CodexOAuth                *CodexOAuthResponse         `json:"codexOAuth,omitempty"`
+	TokenInfo                 *ProviderTokenInfoResponse  `json:"tokenInfo,omitempty"`
+	SettingsRevision          uint64                      `json:"settingsRevision"`
+	AutomaticRefresh          bool                        `json:"automaticRefresh"`
+	CyberAccessProgram        string                      `json:"cyberAccessProgram"`
+	AllowTranslatedClients    bool                        `json:"allowTranslatedClients"`
+	SupportsTranslatedClients bool                        `json:"supportsTranslatedClients"`
+	SupportsAutomaticRefresh  bool                        `json:"supportsAutomaticRefresh"`
+	EgressProfile             *EgressProfileResponse      `json:"egressProfile"`
 }
 
 type ProviderAccountPage struct {
@@ -327,9 +329,11 @@ func providerAccountResponseOf(view provideraccount.View) (ProviderAccountRespon
 		Revision: view.Account.Revision, CredentialState: view.Health.State,
 		CredentialEpoch:  view.Health.CredentialEpoch,
 		SettingsRevision: view.Account.SettingsRevision, AutomaticRefresh: view.Account.AutomaticRefresh,
-		CyberAccessProgram:       view.Account.CyberAccessProgram.WireValue(),
-		SupportsAutomaticRefresh: view.Account.SupportsAutomaticRefresh(),
-		SetHeaderNames:           append([]string{}, view.SetHeaderNames...),
+		CyberAccessProgram:        view.Account.CyberAccessProgram.WireValue(),
+		AllowTranslatedClients:    view.Account.AllowTranslatedClients,
+		SupportsTranslatedClients: view.Account.SupportsTranslatedClients(),
+		SupportsAutomaticRefresh:  view.Account.SupportsAutomaticRefresh(),
+		SetHeaderNames:            append([]string{}, view.SetHeaderNames...),
 		DeleteHeaderNames: append(
 			[]string{},
 			view.DeleteHeaderNames...,

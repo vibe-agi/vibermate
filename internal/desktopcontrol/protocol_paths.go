@@ -59,7 +59,7 @@ func protocolPathPageOf(paths []productruntime.ProtocolPath) (*ProtocolPathPage,
 			return nil, fmt.Errorf("protocol path %s -> %s says translated=%v", client, backend, path.Translated)
 		}
 		switch path.ChatGPTTarget {
-		case productruntime.ChatGPTTargetNative, productruntime.ChatGPTTargetRefused:
+		case productruntime.ChatGPTTargetNative, productruntime.ChatGPTTargetRefused, productruntime.ChatGPTTargetOptIn:
 		default:
 			return nil, fmt.Errorf("protocol path %s -> %s has ChatGPT target rule %q", client, backend, path.ChatGPTTarget)
 		}

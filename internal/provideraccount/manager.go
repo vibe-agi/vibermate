@@ -7,6 +7,7 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -197,23 +198,65 @@ func (manager *Manager) LookupAccount(value string, endpointID string) (environm
 		return environment.AccountDescriptor{}, false
 	}
 	manager.mu.RLock()
-	defer manager.mu.RUnlock()
 	if manager.closing {
+		manager.mu.RUnlock()
 		return environment.AccountDescriptor{}, false
 	}
 	account, exists := manager.accounts[id]
 	if !exists {
+		manager.mu.RUnlock()
 		return environment.AccountDescriptor{}, false
 	}
 	endpoint, exists := manager.endpoints.LookupEndpoint(endpointID)
 	if !exists || !account.Associations.Contains(endpoint.ID) || !account.CompatibleEndpoint(endpoint) {
+		manager.mu.RUnlock()
 		return environment.AccountDescriptor{}, false
 	}
 	realm, exists := realmForEndpoint(endpoint, manager.realms)
 	if !exists {
+		manager.mu.RUnlock()
 		return environment.AccountDescriptor{}, false
 	}
-	return account.Descriptor(realm, endpoint), true
+	manager.mu.RUnlock()
+	descriptor := account.Descriptor(realm, endpoint)
+	if account.AllowTranslatedClients && account.Driver == providerauth.StaticHeaderDriverRef() {
+		descriptor.SetsIdentityHeader = manager.accountSetsIdentityHeader(account)
+	}
+	return descriptor, true
+}
+
+func (manager *Manager) accountSetsIdentityHeader(account Account) bool {
+	if manager.secrets == nil {
+		return false
+	}
+	metadata, err := manager.secrets.Inspect(context.Background(), account.SecretRef)
+	if err != nil || metadata.State != secretstore.StateConfigured {
+		return false
+	}
+	setNames, _, err := manager.readCredentialPolicySummary(
+		context.Background(),
+		account.SecretRef,
+		metadata.Revision,
+		account.Driver,
+	)
+	if err != nil {
+		return true
+	}
+	for _, name := range setNames {
+		if isIdentityHeaderName(name) {
+			return true
+		}
+	}
+	return false
+}
+
+func isIdentityHeaderName(name string) bool {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	switch lower {
+	case "user-agent", "originator", "version", "session-id", "x-client-request-id":
+		return true
+	}
+	return strings.HasPrefix(lower, "x-codex-") || strings.HasPrefix(lower, "x-openai-")
 }
 
 func (manager *Manager) List(ctx context.Context) ([]View, error) {

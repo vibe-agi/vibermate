@@ -11,17 +11,18 @@ import (
 )
 
 type SettingsCommand struct {
-	ID                 ID
-	ExpectedRevision   uint64
-	EgressProfile      egressprofile.ProfileRevision
-	AutomaticRefresh   bool
-	CyberAccessProgram cyberaccess.Preference
+	ID                     ID
+	ExpectedRevision       uint64
+	EgressProfile          egressprofile.ProfileRevision
+	AutomaticRefresh       bool
+	CyberAccessProgram     cyberaccess.Preference
+	AllowTranslatedClients bool
 }
 
 func (account Account) credentialScope(realm string, epoch uint64, resolved egressprofile.Resolved) providerauth.AccountRef {
 	return providerauth.AccountRef{ID: account.ID.String(), Revision: account.Revision,
 		CredentialEpoch: epoch, RealmID: realm, SettingsRevision: account.SettingsRevision, EgressProfile: resolved.Profile(), ResolvedEgress: resolved,
-		CyberAccessProgram: account.CyberAccessProgram}
+		CyberAccessProgram: account.CyberAccessProgram, AllowTranslatedClients: account.AllowTranslatedClients}
 }
 
 // CredentialScope freezes account settings for callers without a resolved exit.
@@ -37,7 +38,7 @@ func (account Account) CredentialScope(realm string, epoch uint64, fallback egre
 	resolved, _ := egressprofile.RestoreResolved(fallback, source, 0)
 	return providerauth.AccountRef{ID: account.ID.String(), Revision: account.Revision,
 		CredentialEpoch: epoch, RealmID: realm, SettingsRevision: account.SettingsRevision, EgressProfile: fallback, ResolvedEgress: resolved,
-		CyberAccessProgram: account.CyberAccessProgram}
+		CyberAccessProgram: account.CyberAccessProgram, AllowTranslatedClients: account.AllowTranslatedClients}
 }
 
 func (manager *Manager) BindEgressProfiles(profiles egressprofile.Controller) error {
@@ -193,7 +194,8 @@ func (manager *Manager) setSettings(ctx context.Context, command SettingsCommand
 		manager.mu.Unlock()
 		return ErrRevisionConflict
 	}
-	if account.EgressProfile.Equal(command.EgressProfile) && account.AutomaticRefresh == command.AutomaticRefresh && account.CyberAccessProgram == command.CyberAccessProgram {
+	if account.EgressProfile.Equal(command.EgressProfile) && account.AutomaticRefresh == command.AutomaticRefresh &&
+		account.CyberAccessProgram == command.CyberAccessProgram && account.AllowTranslatedClients == command.AllowTranslatedClients {
 		manager.mu.Unlock()
 		return nil
 	}
@@ -202,6 +204,7 @@ func (manager *Manager) setSettings(ctx context.Context, command SettingsCommand
 	candidate.EgressProfile = command.EgressProfile
 	candidate.AutomaticRefresh = command.AutomaticRefresh
 	candidate.CyberAccessProgram = command.CyberAccessProgram
+	candidate.AllowTranslatedClients = command.AllowTranslatedClients
 	candidate.UpdatedAt = manager.clock.Now().UTC()
 	if err := candidate.Validate(); err != nil {
 		manager.mu.Unlock()

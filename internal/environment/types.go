@@ -316,10 +316,14 @@ type UpstreamRoute struct {
 	BackendProtocol string             `json:"backendProtocol"`
 	AccountPolicy   RouteAccountPolicy `json:"accountPolicy"`
 	// Account-wide historical activity is a separate grant from model use.
-	AllowAccountHistory bool            `json:"allowAccountHistory,omitempty"`
-	ModelPolicy         ModelPolicy     `json:"modelPolicy"`
-	WireProfileRef      string          `json:"wireProfileRef"`
-	PluginBindings      []PluginBinding `json:"pluginBindings"`
+	AllowAccountHistory bool `json:"allowAccountHistory,omitempty"`
+	// AllowTranslatedChatGPT records that a cross-dialect route targeting a
+	// ChatGPT plan was explicitly opted in at draft/publish time so a restored
+	// revision keeps serving while the bound account remains opted in.
+	AllowTranslatedChatGPT bool            `json:"allowTranslatedChatGPT,omitempty"`
+	ModelPolicy            ModelPolicy     `json:"modelPolicy"`
+	WireProfileRef         string          `json:"wireProfileRef"`
+	PluginBindings         []PluginBinding `json:"pluginBindings"`
 }
 
 type RouteAccountPolicy struct {
@@ -496,6 +500,9 @@ type AccountDescriptor struct {
 	RealmID                  string
 	Active                   bool
 	BackendProtocols         []string
+	Driver                   string
+	AllowTranslatedClients   bool
+	SetsIdentityHeader       bool
 }
 
 type AccountCatalog interface {

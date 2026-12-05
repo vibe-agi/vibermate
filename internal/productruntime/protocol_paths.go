@@ -32,6 +32,11 @@ const ChatGPTTargetNative ChatGPTTargetRule = "native"
 // Exchange refuses a restored one after Select.
 const ChatGPTTargetRefused ChatGPTTargetRule = "refused"
 
+// ChatGPTTargetOptIn marks a translated path that may reach a ChatGPT plan
+// only when the single fixed account has opted in, account history is off, and
+// the route preserves client identity or uses own identity without emulation.
+const ChatGPTTargetOptIn ChatGPTTargetRule = "opt_in"
+
 // protocolPathSpec is one production protocol path: the catalog definition
 // the Environment compiler accepts and the constructor of the path the
 // Exchange selects for it. Keeping both in one entry means a catalog entry
@@ -138,7 +143,7 @@ func productionProtocolPaths() ([]protocolPathSpec, error) {
 				}
 				return anthropicresponses.NewProtocolPath(options)
 			},
-			chatGPT: ChatGPTTargetRefused,
+			chatGPT: ChatGPTTargetOptIn,
 		},
 	}
 	specs := make([]protocolPathSpec, 0, len(entries))

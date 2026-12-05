@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -204,15 +205,17 @@ type endpointCatalog struct {
 }
 
 type endpointModel struct {
-	AvailableAccessPrograms json.RawMessage `json:"available_access_programs"`
-	ID                      string          `json:"id"`
-	Slug                    json.RawMessage `json:"slug"`
-	DisplayName             string          `json:"display_name"`
-	OwnedBy                 string          `json:"owned_by"`
-	MaxModelLength          int64           `json:"max_model_len"`
-	ContextWindow           int64           `json:"context_window"`
-	MaxContextWindow        int64           `json:"max_context_window"`
-	MaxOutputTokens         int64           `json:"max_output_tokens"`
+	AvailableAccessPrograms  json.RawMessage `json:"available_access_programs"`
+	ID                       string          `json:"id"`
+	Slug                     json.RawMessage `json:"slug"`
+	DisplayName              string          `json:"display_name"`
+	OwnedBy                  string          `json:"owned_by"`
+	MaxModelLength           int64           `json:"max_model_len"`
+	ContextWindow            int64           `json:"context_window"`
+	MaxContextWindow         int64           `json:"max_context_window"`
+	MaxOutputTokens          int64           `json:"max_output_tokens"`
+	UseResponsesLite         bool            `json:"use_responses_lite"`
+	SupportedReasoningLevels json.RawMessage `json:"supported_reasoning_levels"`
 }
 
 func (service *Service) discoverEndpoint(
@@ -274,17 +277,23 @@ func (service *Service) discoverEndpoint(
 			contextLimit = item.MaxContextWindow
 		}
 		var cyberPrograms []string
+		var useResponsesLite bool
+		var reasoningLevels []string
 		if upstreamendpoint.IsChatGPTCodexOrigin(endpoint.Origin) || codexCapabilities {
 			var err error
 			cyberPrograms, err = cyberaccess.ParsePrograms(item.AvailableAccessPrograms)
 			if err != nil {
 				return nil, ErrInvalidCatalog
 			}
+			useResponsesLite = item.UseResponsesLite
+			reasoningLevels = parseReasoningLevels(item.SupportedReasoningLevels)
 		}
 		models = append(models, Model{
 			ID: item.ID, DisplayName: item.DisplayName, OwnedBy: item.OwnedBy,
 			ContextLimit: contextLimit, OutputLimit: item.MaxOutputTokens,
-			AvailableCyberPrograms: cyberPrograms,
+			AvailableCyberPrograms:   cyberPrograms,
+			UseResponsesLite:         useResponsesLite,
+			SupportedReasoningLevels: reasoningLevels,
 		})
 	}
 	sort.Slice(models, func(left, right int) bool { return models[left].ID < models[right].ID })
@@ -303,4 +312,47 @@ func validMetadata(metadata Metadata) bool {
 		}
 	}
 	return true
+}
+
+func parseReasoningLevels(raw json.RawMessage) []string {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	// ChatGPT's codex catalog sends either ["low","medium","high"] or
+	// [{"effort":"low",...}]. Keep only valid, deduplicated level names.
+	var stringsList []string
+	if json.Unmarshal(raw, &stringsList) == nil {
+		return normalizeReasoningLevels(stringsList)
+	}
+	var objectList []struct {
+		Effort string `json:"effort"`
+	}
+	if json.Unmarshal(raw, &objectList) == nil {
+		names := make([]string, 0, len(objectList))
+		for _, entry := range objectList {
+			names = append(names, entry.Effort)
+		}
+		return normalizeReasoningLevels(names)
+	}
+	return nil
+}
+
+func normalizeReasoningLevels(raw []string) []string {
+	seen := make(map[string]struct{}, len(raw))
+	out := make([]string, 0, len(raw))
+	for _, value := range raw {
+		level := strings.ToLower(strings.TrimSpace(value))
+		if level == "" || len(level) > 32 || !validModelID(level) {
+			continue
+		}
+		if _, dup := seen[level]; dup {
+			continue
+		}
+		seen[level] = struct{}{}
+		out = append(out, level)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

@@ -144,17 +144,20 @@ type Reader interface {
 }
 
 type Model struct {
-	AvailableCyberPrograms []string `json:"availableCyberPrograms"`
-	ID                     string   `json:"id"`
-	DisplayName            string   `json:"displayName"`
-	OwnedBy                string   `json:"ownedBy"`
-	VerifiedAvailable      bool     `json:"verifiedAvailable"`
-	ContextLimit           int64    `json:"contextLimit"`
-	OutputLimit            int64    `json:"outputLimit"`
+	AvailableCyberPrograms   []string `json:"availableCyberPrograms"`
+	ID                       string   `json:"id"`
+	DisplayName              string   `json:"displayName"`
+	OwnedBy                  string   `json:"ownedBy"`
+	VerifiedAvailable        bool     `json:"verifiedAvailable"`
+	ContextLimit             int64    `json:"contextLimit"`
+	OutputLimit              int64    `json:"outputLimit"`
+	UseResponsesLite         bool     `json:"useResponsesLite,omitempty"`
+	SupportedReasoningLevels []string `json:"supportedReasoningLevels,omitempty"`
 }
 
 func (model Model) clone() Model {
 	model.AvailableCyberPrograms = slices.Clone(model.AvailableCyberPrograms)
+	model.SupportedReasoningLevels = slices.Clone(model.SupportedReasoningLevels)
 	return model
 }
 

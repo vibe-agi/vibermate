@@ -16,9 +16,10 @@ func (handler *Handler) setProviderAccountSettings(writer http.ResponseWriter, r
 	body, bodyErr := readJSONBody(request)
 	defer clear(body)
 	var input struct {
-		AutomaticRefresh   *bool           `json:"automaticRefresh"`
-		EgressProfile      json.RawMessage `json:"egressProfile"`
-		CyberAccessProgram json.RawMessage `json:"cyberAccessProgram"`
+		AutomaticRefresh       *bool           `json:"automaticRefresh"`
+		EgressProfile          json.RawMessage `json:"egressProfile"`
+		CyberAccessProgram     json.RawMessage `json:"cyberAccessProgram"`
+		AllowTranslatedClients *bool           `json:"allowTranslatedClients"`
 	}
 	id, idErr := provideraccount.NewID(request.PathValue("accountId"))
 	if headerErr != nil || bodyErr != nil || idErr != nil || expected >= provideraccount.MaxRevision ||
@@ -64,16 +65,29 @@ func (handler *Handler) setProviderAccountSettings(writer http.ResponseWriter, r
 			}
 		}
 		cyberAccessProgram := requestedProgram
-		if len(input.CyberAccessProgram) == 0 {
-			// Older clients replace the original settings without knowing this
-			// preference. Preserve it under the same settings-revision CAS.
+		allowTranslatedClients := false
+		if input.AllowTranslatedClients != nil {
+			allowTranslatedClients = *input.AllowTranslatedClients
+		}
+		if len(input.CyberAccessProgram) == 0 || input.AllowTranslatedClients == nil {
+			// Older clients replace the original settings without knowing newer
+			// preferences. Preserve omitted fields under the same settings CAS.
 			current, err := handler.accounts.Get(request.Context(), id)
 			if err != nil {
 				return problemResponse(classifyProviderAccountError(err))
 			}
-			cyberAccessProgram = current.Account.CyberAccessProgram
+			if len(input.CyberAccessProgram) == 0 {
+				cyberAccessProgram = current.Account.CyberAccessProgram
+			}
+			if input.AllowTranslatedClients == nil {
+				allowTranslatedClients = current.Account.AllowTranslatedClients
+			}
 		}
-		view, err := handler.accounts.SetSettings(request.Context(), provideraccount.SettingsCommand{ID: id, ExpectedRevision: expected, EgressProfile: profile, AutomaticRefresh: *input.AutomaticRefresh, CyberAccessProgram: cyberAccessProgram})
+		view, err := handler.accounts.SetSettings(request.Context(), provideraccount.SettingsCommand{
+			ID: id, ExpectedRevision: expected, EgressProfile: profile,
+			AutomaticRefresh: *input.AutomaticRefresh, CyberAccessProgram: cyberAccessProgram,
+			AllowTranslatedClients: allowTranslatedClients,
+		})
 		if err != nil {
 			return problemResponse(classifyProviderAccountError(err))
 		}

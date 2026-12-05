@@ -78,3 +78,80 @@ func TestAccountSettingsPersistExplicitConsentInOneRecord(t *testing.T) {
 		t.Fatal("runtime created a second account settings schema", rows, err)
 	}
 }
+
+func TestAccountSettingsPersistAllowTranslatedClients(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "runtime.db")
+	open := func() *Store {
+		control, err := OpenControl(ctx, ControlOptions{DatabasePath: path, LayoutID: "account-translated", BusyTimeout: DefaultBusyTimeout, CommitReconcileTimeout: DefaultCommitReconcileTimeout})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return control.store
+	}
+	store := open()
+	ref, _ := secretstore.ParseReference("secret://provider-account/chatgpt-opt-in")
+	origin, _ := originidentity.ParseProviderOrigin("https://chatgpt.com")
+	now := time.Unix(1786200000, 0).UTC()
+	account := provideraccount.Account{
+		ID:                  "chatgpt-opt-in",
+		DisplayName:         "ChatGPT Opt-In",
+		Origin:              origin,
+		RealmID:             "openai.chatgpt",
+		Driver:              providerauth.CodexOAuthDriverRef(),
+		SecretRef:           ref,
+		State:               provideraccount.StateActive,
+		Revision:            1,
+		AssociationRevision: 1,
+		SettingsRevision:    1,
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	}
+	if result, err := store.ProviderAccountRepository().Write(ctx, 0, account); err != nil || result.Outcome != provideraccount.CommitCommitted {
+		t.Fatalf("create: %+v %v", result, err)
+	}
+	var rawDefault string
+	if err := store.database.QueryRowContext(ctx, `SELECT egress_profile_json FROM provider_accounts WHERE account_id=?`, account.ID.String()).Scan(&rawDefault); err != nil {
+		t.Fatal(err)
+	}
+	if rawDefault != "{}" {
+		t.Fatalf("default egress_profile_json = %q, want {} for runtime_v3 byte parity", rawDefault)
+	}
+	// Enable AllowTranslatedClients without an egress override, then with one, then disable.
+	steps := []struct {
+		allow   bool
+		profile egressprofile.ProfileRevision
+	}{
+		{allow: true},
+		{allow: true, profile: egressprofile.Direct()},
+		{allow: false, profile: egressprofile.Direct()},
+		{allow: false},
+	}
+	for index, step := range steps {
+		expected := uint64(index + 1)
+		account.AllowTranslatedClients = step.allow
+		account.EgressProfile = step.profile
+		account.SettingsRevision = expected + 1
+		if result, err := store.ProviderAccountRepository().WriteSettings(ctx, expected, account); err != nil || result.Outcome != provideraccount.CommitCommitted {
+			t.Fatalf("step %d write settings: %+v %v", index, result, err)
+		}
+		if err := store.Shutdown(ctx); err != nil {
+			t.Fatal(err)
+		}
+		store = open()
+		loaded, exists, err := store.ProviderAccountRepository().Load(ctx, account.ID)
+		if err != nil || !exists || loaded != account {
+			t.Fatalf("step %d reload mismatch: got %+v, want %+v (err=%v)", index, loaded, account, err)
+		}
+	}
+	var rawCleared string
+	if err := store.database.QueryRowContext(ctx, `SELECT egress_profile_json FROM provider_accounts WHERE account_id=?`, account.ID.String()).Scan(&rawCleared); err != nil {
+		t.Fatal(err)
+	}
+	if rawCleared != "{}" {
+		t.Fatalf("cleared egress_profile_json = %q, want {}", rawCleared)
+	}
+	if err := store.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+}

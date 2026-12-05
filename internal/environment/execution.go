@@ -125,15 +125,16 @@ func (policy CompiledAccountPolicy) NewSelectorTurn(
 }
 
 type CompiledRoutePlan struct {
-	id                  UpstreamRouteID
-	revision            Revision
-	target              ProviderTarget
-	backend             protocolspec.Dialect
-	codec               protocolspec.CodecPlan
-	accountPolicy       CompiledAccountPolicy
-	allowAccountHistory bool
-	modelPolicy         ModelPolicy
-	wireProfile         wireprofile.CompiledUpstreamWireProfile
+	id                     UpstreamRouteID
+	revision               Revision
+	target                 ProviderTarget
+	backend                protocolspec.Dialect
+	codec                  protocolspec.CodecPlan
+	accountPolicy          CompiledAccountPolicy
+	allowAccountHistory    bool
+	allowTranslatedChatGPT bool
+	modelPolicy            ModelPolicy
+	wireProfile            wireprofile.CompiledUpstreamWireProfile
 }
 
 func (route CompiledRoutePlan) ID() UpstreamRouteID                   { return route.id }
@@ -144,7 +145,8 @@ func (route CompiledRoutePlan) AccountPolicy() CompiledAccountPolicy {
 	return cloneCompiledAccountPolicy(route.accountPolicy)
 }
 
-func (route CompiledRoutePlan) AllowsAccountHistory() bool { return route.allowAccountHistory }
+func (route CompiledRoutePlan) AllowsAccountHistory() bool    { return route.allowAccountHistory }
+func (route CompiledRoutePlan) AllowsTranslatedChatGPT() bool { return route.allowTranslatedChatGPT }
 
 // ResolveModelMapping applies this compiled Route's requested-model mappings
 // (exact first, then the most specific glob) without exposing the
@@ -633,12 +635,18 @@ func compileRoute(
 	// on which translating pairs a build registers. Only a candidate (a draft
 	// or a publish) is refused: a revision already published keeps restoring,
 	// as frozen evidence does, so it cannot stop the runtime from starting.
-	// No cross-dialect Responses pair was registered before this check, so no
-	// stored revision holds the route it exists to stop.
-	if kind == compileCandidate && client != backend && route.ProviderTarget.IsChatGPTPlan() {
-		return CompiledRoutePlan{}, fmt.Errorf(
-			"%w: route %q: %w", ErrInvalidEnvironment, route.ID, ErrTranslatedChatGPTRoute,
-		)
+	// Opted-in single fixed accounts on OpenAI Responses may serve translated
+	// clients using honest identity (follow-client or vibermate wire profile),
+	// never emulating another product or pooling/rotating accounts.
+	allowTranslatedChatGPT := route.AllowTranslatedChatGPT
+	if client != backend && route.ProviderTarget.IsChatGPTPlan() {
+		err := validateTranslatedChatGPTRoute(compiler, route, backend)
+		if kind == compileCandidate && err != nil {
+			return CompiledRoutePlan{}, err
+		}
+		if err == nil {
+			allowTranslatedChatGPT = true
+		}
 	}
 	codec, err := compiler.protocols.Resolve(client, backend)
 	if err != nil {
@@ -665,9 +673,63 @@ func compileRoute(
 		id: route.ID, revision: route.Revision,
 		target: cloneProviderTarget(route.ProviderTarget), backend: backend,
 		codec: codec, accountPolicy: accountPolicy, modelPolicy: cloneModelPolicy(route.ModelPolicy),
-		allowAccountHistory: route.AllowAccountHistory,
-		wireProfile:         compiledWire,
+		allowAccountHistory:    route.AllowAccountHistory,
+		allowTranslatedChatGPT: allowTranslatedChatGPT,
+		wireProfile:            compiledWire,
 	}, nil
+}
+
+// validateTranslatedChatGPTRoute enforces the opt-in and non-impersonation
+// guardrails for cross-dialect routes targeting a ChatGPT plan:
+//   - only OpenAI Responses backends may opt in;
+//   - single fixed account only (no selector, no multi-account rotation);
+//   - AllowAccountHistory must be false;
+//   - wire profile must be follow-client (preserving the client's real TLS/UA
+//     fingerprint) or vibermate (own identity), never emulate_product;
+//   - the fixed account must have AllowTranslatedClients opted in and must not
+//     set identity headers (User-Agent, Originator, Version, X-Codex-*, etc.).
+func validateTranslatedChatGPTRoute(
+	compiler Compiler,
+	route UpstreamRoute,
+	backend protocolspec.Dialect,
+) error {
+	refuse := func(detail string) error {
+		return fmt.Errorf("%w: route %q: %w (%s)", ErrInvalidEnvironment, route.ID, ErrTranslatedChatGPTRoute, detail)
+	}
+	if backend != protocolspec.DialectOpenAIResponses {
+		return refuse("backend protocol is not openai_responses")
+	}
+	if route.AllowAccountHistory {
+		return refuse("allowAccountHistory is forbidden on translated ChatGPT routes")
+	}
+	if route.AccountPolicy.Mode != AccountSelectionFixed ||
+		route.AccountPolicy.Selector != nil ||
+		len(route.AccountPolicy.Accounts) != 1 ||
+		route.AccountPolicy.FixedAccountID == "" {
+		return refuse("requires one fixed account with no selector or rotation")
+	}
+	wireRef, err := wireprofile.NewUpstreamWireProfileRef(route.WireProfileRef)
+	if err != nil {
+		return refuse("invalid wire profile")
+	}
+	compiledWire, err := compiler.wireProfiles.Resolve(wireRef)
+	if err != nil {
+		return refuse("unknown wire profile")
+	}
+	if compiledWire.Mode() == wireprofile.UpstreamWireModeEmulateProduct {
+		return refuse("product emulation is forbidden on translated ChatGPT routes")
+	}
+	if compiler.accounts == nil {
+		return refuse("account catalog is unavailable")
+	}
+	account, exists := compiler.accounts.LookupAccount(route.AccountPolicy.FixedAccountID, route.ProviderTarget.ID)
+	if !exists || !account.Active || !account.AllowTranslatedClients {
+		return refuse("account has not opted into translated clients")
+	}
+	if account.SetsIdentityHeader {
+		return refuse("account header policy sets an identity header")
+	}
+	return nil
 }
 
 // IsChatGPTPlan reports whether a provider target is a ChatGPT plan: the
