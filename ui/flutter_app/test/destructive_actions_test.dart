@@ -304,7 +304,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       find.text(
-        '6 sessions are running on this routing set. You can delete it '
+        '7 sessions are running on this routing set. You can delete it '
         'after they end.',
       ),
       findsOneWidget,
