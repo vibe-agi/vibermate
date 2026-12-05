@@ -961,12 +961,14 @@ type controlFixture struct {
 	authorities         []string
 	rootStatus          *desktopcontrol.RootCAResponse
 
-	mu             sync.Mutex
-	createCalls    int
-	attachCalls    int
-	heartbeatCalls int
-	finishCalls    int
-	attachedPID    int
+	mu              sync.Mutex
+	createCalls     int
+	attachCalls     int
+	heartbeatCalls  int
+	finishCalls     int
+	attachedPID     int
+	recordedCWD     string
+	recordedRuntime capturecontrol.ClientRuntimeMetadataInput
 }
 
 func (fixture *controlFixture) ServeHTTP(
@@ -1017,6 +1019,8 @@ func (fixture *controlFixture) ServeHTTP(
 				fixture.t.Errorf("runtime metadata = %+v, want %+v with an OS version", got, want)
 			}
 		}
+		fixture.recordedCWD = input.CWD
+		fixture.recordedRuntime = input.RuntimeMetadata
 		fixture.createCalls++
 		grantExecutable := fixture.grantExecutable
 		if grantExecutable == "" {

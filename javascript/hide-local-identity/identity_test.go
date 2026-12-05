@@ -696,3 +696,143 @@ func TestIdentitySafeNumbersAndNumericStrings(t *testing.T) {
 		t.Fatalf("numeric or quoted literal changed: %#v", got)
 	}
 }
+
+func TestIdentityClaudeProjectSlugRoundTrip(t *testing.T) {
+	meta := metadata("alice")
+	turn := newTurn(t, meta)
+	original := "/Users/alice/.claude/projects/-Users-alice-work-project/memory/MEMORY.md"
+	masked := input(t, turn, map[string]any{"input": original})["input"].(string)
+	if strings.Contains(masked, "alice") || !strings.Contains(masked, "-__vmi1_workspace_slug__") {
+		t.Fatalf("Claude project slug not masked: %q", masked)
+	}
+	if restored := readText(output(t, turn, responseText(masked), false)); restored != original {
+		t.Fatalf("Claude project slug round-trip mismatch: got %q want %q", restored, original)
+	}
+	// A longer slug prefix must not be partially rewritten.
+	turn = newTurn(t, meta)
+	longer := "prefix-Users-alice-work-project-extra"
+	if got := input(t, turn, map[string]any{"input": longer})["input"].(string); got != longer {
+		t.Fatalf("partial slug corrupted longer token: %q", got)
+	}
+}
+
+func TestIdentityCodexNamespaceSubTools(t *testing.T) {
+	turn := newTurn(t, metadata("alice"))
+	body := map[string]any{
+		"input": "ok",
+		"tools": []any{
+			map[string]any{
+				"type":        "namespace",
+				"name":        "multi_agent_v1",
+				"description": "Tools for /Users/alice/work/project",
+				"tools": []any{
+					map[string]any{
+						"type":        "function",
+						"name":        "spawn",
+						"description": "Runs under /Users/alice/work/project for alice",
+						"parameters":  map[string]any{"type": "object", "properties": map[string]any{"prompt": map[string]any{"type": "string"}}},
+					},
+				},
+			},
+		},
+	}
+	got := input(t, turn, body)
+	ns := got["tools"].([]any)[0].(map[string]any)
+	sub := ns["tools"].([]any)[0].(map[string]any)
+	if ns["description"] != "Tools for "+workspaceAlias || sub["description"] != "Runs under "+workspaceAlias+" for "+userAlias {
+		t.Fatalf("namespace tool descriptions not masked: ns=%v sub=%v", ns["description"], sub["description"])
+	}
+	// Guarded private values inside nested sub-tool schemas must fail closed.
+	turn = newTurn(t, metadata("alice"))
+	_, err := turn.ApplyRequest(context.Background(), messagetransform.RequestMessage{
+		Headers: http.Header{},
+		Body: marshal(t, map[string]any{
+			"input": "ok",
+			"tools": []any{
+				map[string]any{
+					"type": "namespace",
+					"name": "multi_agent_v1",
+					"tools": []any{
+						map[string]any{
+							"type":       "function",
+							"name":       "spawn",
+							"parameters": map[string]any{"const": "/Users/alice/work/project"},
+						},
+					},
+				},
+			},
+		}),
+	})
+	if err == nil {
+		t.Fatal("expected refusal when private path appears inside nested namespace sub-tool schema")
+	}
+}
+
+func TestIdentitySchemaWordUsernameAllowedInToolSchemas(t *testing.T) {
+	for _, user := range []string{"agent", "developer"} {
+		t.Run(user, func(t *testing.T) {
+			meta := metadata(user)
+			turn := newTurn(t, meta)
+			got := input(t, turn, map[string]any{
+				"input": "As an " + user + ", inspect " + meta.WorkspaceRoot + " (username: " + user + ")",
+				"tools": []any{
+					map[string]any{
+						"name": "task",
+						"input_schema": map[string]any{
+							"type": "object",
+							"properties": map[string]any{
+								"prompt": map[string]any{"type": "string", "description": "Prompt for the " + user + " to run"},
+							},
+						},
+					},
+				},
+			})
+			want := "As an " + user + ", inspect " + workspaceAlias + " (username: " + userAlias + ")"
+			if got["input"] != want {
+				t.Fatalf("got %q, want %q", got["input"], want)
+			}
+		})
+	}
+}
+
+func TestIdentityLargeConversationFinishesWithinStageBudget(t *testing.T) {
+	meta := metadata("alice")
+	turn := newTurn(t, meta)
+	chunk := strings.Repeat("ordinary conversation log line with escaped \\\"quotes\\\" and numbers 1234567890 ", 400) +
+		"at " + meta.WorkspaceRoot + "/src/main.go for alice\n"
+	messages := make([]any, 0, 80)
+	for i := 0; i < 80; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		messages = append(messages, map[string]any{
+			"role":    role,
+			"content": []any{map[string]any{"type": "text", "text": chunk}},
+		})
+	}
+	raw := marshal(t, map[string]any{
+		"model":       "claude-sonnet-4-6",
+		"max_tokens":  4096,
+		"temperature": 0.25,
+		"messages":    messages,
+	})
+	if len(raw) < 2<<20 {
+		t.Fatalf("expected >= 2 MiB body, got %d bytes", len(raw))
+	}
+	res, err := turn.ApplyRequest(context.Background(), messagetransform.RequestMessage{
+		Method:  http.MethodPost,
+		Path:    "/v1/messages",
+		Headers: http.Header{},
+		Body:    raw,
+	})
+	if err != nil {
+		t.Fatalf("large body (%d bytes) failed: %v", len(raw), err)
+	}
+	if strings.Contains(string(res.Body), meta.WorkspaceRoot) || strings.Contains(string(res.Body), "alice") {
+		t.Fatal("large body leaked local identity")
+	}
+	if !strings.Contains(string(res.Body), workspaceAlias) {
+		t.Fatal("large body did not emit workspace alias")
+	}
+}

@@ -13,9 +13,36 @@ const identity = (function () {
   function bound(depth) { if (depth > 64 || ++visits > 100000) fail(); }
   function validate(value, depth) {
     bound(depth);
-    if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) fail();
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value) || Object.is(value, -0) || (Number.isInteger(value) && !Number.isSafeInteger(value))) fail();
+      return;
+    }
     if (value !== null && typeof value === 'object') {
-      Object.keys(value).forEach(function (key) { validate(value[key], depth + 1); });
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) validate(value[i], depth + 1);
+      } else {
+        const keys = Object.keys(value);
+        for (let i = 0; i < keys.length; i++) validate(value[keys[i]], depth + 1);
+      }
+    }
+  }
+  // JSON.parse has already validated the JSON grammar, so outside strings no
+  // backslash exists and inside strings no escape ends with '\' except '\\'.
+  // Removing '\\' left-to-right then '\"' leaves only true string delimiters,
+  // so splitting on '"' isolates every non-string JSON token at even indexes.
+  const jsonNumberLiteral = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+  function checkNumbers(source) {
+    const parts = source.split('\\\\').join('').split('\\"').join('').split('"');
+    if ((parts.length & 1) === 0) fail();
+    for (let i = 0; i < parts.length; i += 2) {
+      const segment = parts[i];
+      jsonNumberLiteral.lastIndex = 0;
+      let match;
+      while ((match = jsonNumberLiteral.exec(segment)) !== null) {
+        const raw = match[0];
+        const back = JSON.stringify(Number(raw));
+        if (raw !== back && decimal(raw) !== decimal(back)) fail();
+      }
     }
   }
   function parse(source) {
@@ -23,11 +50,7 @@ const identity = (function () {
     try { value = JSON.parse(source); } catch (_) { fail(); }
     validate(value, 0);
     // JSON.stringify must not silently round a decimal in an unrelated field.
-    const tokens = /"(?:[^"\\]|\\[\s\S])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-    let token;
-    while ((token = tokens.exec(source)) !== null) {
-      if (token[0].charAt(0) !== '"' && decimal(token[0]) !== decimal(JSON.stringify(Number(token[0])))) fail();
-    }
+    checkNumbers(source);
     return value;
   }
   function decimal(value) {
@@ -61,10 +84,17 @@ const identity = (function () {
     return after === '' || punctuation(after) || terminalPeriod(text, start + length) ||
       /^%(?:2f|5c)/i.test(text.slice(start + length));
   }
+  function slugBoundary(text, start, length) {
+    const before = text.charAt(start - 1);
+    const after = text.charAt(start + length);
+    if (before !== '' && word(before)) return false;
+    return after === '' || punctuation(after) || terminalPeriod(text, start + length);
+  }
   function usernameBoundary(text, start, length, privateName, hint) {
     if (word(text.charAt(start - 1)) || (word(text.charAt(start + length)) && !terminalPeriod(text, start + length))) return false;
-    // A local account named "root" does not make every mention of a tree root private.
-    const ambiguous = privateName.length < 3 || /^(?:root|admin|administrator|user|test|guest|system)$/i.test(privateName);
+    // Common account names and generic schema words do not make every mention in prose or schemas private.
+    const ambiguous = privateName.length < 3 ||
+      /^(?:root|admin|administrator|user|test|guest|system|agent|developer|assistant|client|server|model|code|tool|default|local|owner|runner|app|bot|dev|ops|work|home|name|file|path|data|text|type|node|host|main)$/i.test(privateName);
     return !ambiguous || /^(?:user(?:name)?|local_user|login)$/i.test(hint || '') ||
       /(?:\buser(?:name)?|\blogin|用户名|用户)\s*(?::|=|\bis\b)?\s*["']?$/iu.test(text.slice(Math.max(0, start - 48), start));
   }
@@ -93,6 +123,14 @@ const identity = (function () {
         const encoded = encodeURIComponent(path);
         if (encoded !== path && encoded !== uri) add(encoded, encodeURIComponent(root + namespace + label + '_encoded__'), 'path');
       });
+      // Claude Code derives project directory slugs by replacing non-ASCII-alphanumeric chars with '-'.
+      const segments = native.replace(/^[A-Za-z]:/, '').split(/[\\/]/).filter(Boolean);
+      if (segments.length >= 2) {
+        const slug = native.replace(/[^A-Za-z0-9]/g, '-');
+        if (slug !== native && slug.length >= 4 && /[A-Za-z0-9]/.test(slug)) {
+          add(slug, '-' + namespace + kind + '_slug__', 'slug');
+        }
+      }
     }
     // Equal roots intentionally have one canonical alias; no ambiguous reverse entry.
     addPath(workspace.root, 'workspace');
@@ -103,30 +141,64 @@ const identity = (function () {
   }
   function rewriter(rows, restoring) {
     const entries = rows.slice().sort(function (a, b) { return (restoring ? b.to.length - a.to.length : b.from.length - a.from.length); });
-    const pattern = new RegExp(entries.map(function (row) { return quote(restoring ? row.to : row.from); }).join('|'), 'gu');
+    const keys = entries.map(function (row) { return restoring ? row.to : row.from; });
+    const count = entries.length;
     return function (value, hint, allowReserved) {
       if (typeof value !== 'string') return value;
       if (!restoring && !allowReserved && reserved(value)) fail();
-      const pieces = [];
+      const next = new Array(count);
+      let hasHit = false;
+      for (let k = 0; k < count; k++) {
+        const at = value.indexOf(keys[k], 0);
+        next[k] = at;
+        if (at >= 0) hasHit = true;
+      }
+      if (!hasHit) return value;
+      let pieces = null;
       let end = 0;
-      let match;
-      pattern.lastIndex = 0;
-      while ((match = pattern.exec(value)) !== null) {
-        const offset = match.index;
-        const row = entries.find(function (entry) {
-          const key = restoring ? entry.to : entry.from;
-          return value.startsWith(key, offset) && (restoring || (entry.kind === 'path' ?
-            pathBoundary(value, offset, key.length) : usernameBoundary(value, offset, key.length, entry.from, hint)));
-        });
+      let pos = 0;
+      while (true) {
+        let bestOffset = -1;
+        let bestIndex = -1;
+        for (let k = 0; k < count; k++) {
+          let at = next[k];
+          if (at < 0) continue;
+          if (at < pos) {
+            at = value.indexOf(keys[k], pos);
+            next[k] = at;
+            if (at < 0) continue;
+          }
+          if (bestOffset < 0 || at < bestOffset) {
+            bestOffset = at;
+            bestIndex = k;
+          }
+        }
+        if (bestOffset < 0) break;
+        let row = null;
+        let keyLen = 0;
+        for (let k = bestIndex; k < count; k++) {
+          if (next[k] !== bestOffset) continue;
+          const entry = entries[k];
+          const key = keys[k];
+          if (restoring || (entry.kind === 'path' ?
+            pathBoundary(value, bestOffset, key.length) : entry.kind === 'slug' ?
+              slugBoundary(value, bestOffset, key.length) : usernameBoundary(value, bestOffset, key.length, entry.from, hint))) {
+            row = entry;
+            keyLen = key.length;
+            break;
+          }
+        }
         if (!row) {
           // A rejected long match must not swallow a valid home/name inside it.
-          pattern.lastIndex = offset + (value.codePointAt(offset) > 65535 ? 2 : 1);
+          pos = bestOffset + (value.codePointAt(bestOffset) > 65535 ? 2 : 1);
           continue;
         }
-        pieces.push(value.slice(end, offset), restoring ? row.from : row.to);
-        end = offset + (restoring ? row.to.length : row.from.length);
-        pattern.lastIndex = end;
+        if (pieces === null) pieces = [];
+        pieces.push(value.slice(end, bestOffset), restoring ? row.from : row.to);
+        end = bestOffset + keyLen;
+        pos = end;
       }
+      if (pieces === null) return value;
       const result = pieces.join('') + value.slice(end);
       if (restoring && reserved(result)) fail();
       return result;
@@ -267,8 +339,8 @@ if ('input' in payload) {
 }
 if (!recognized) identity.fail();
 
-if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) {
-  if (!identity.object(tool)) identity.fail();
+function inspectTool(tool, depth) {
+  if (depth > 4 || !identity.object(tool)) identity.fail();
   edit.field(tool, 'description');
   if (identity.object(tool.function)) {
     edit.field(tool.function, 'description');
@@ -277,7 +349,12 @@ if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) {
   // Schemas / enums / constants are constraints, not arbitrary text fields.
   edit.guard(tool.parameters);
   edit.guard(tool.input_schema);
-});
+  // Codex namespace tools nest sub-tools under tools[].tools[].
+  if (Array.isArray(tool.tools)) {
+    tool.tools.forEach(function (nested) { inspectTool(nested, depth + 1); });
+  }
+}
+if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) { inspectTool(tool, 0); });
 if (Array.isArray(payload.functions)) payload.functions.forEach(function (tool) {
   edit.field(tool, 'description'); edit.guard(tool.parameters);
 });

@@ -100,11 +100,16 @@ type claudeNativeFixture struct {
 	failureTail []byte
 	// script, when set, may answer a streaming request that defines tools
 	// with its own event stream instead of the fixture text.
-	script   claudeNativeScript
-	messages []claudeNativeRequest
-	other    []string
-	refused  []string
-	tunnels  int
+	script claudeNativeScript
+	// workdir overrides the launcher's CWD when non-empty (defaulting to home).
+	workdir string
+	// privacyHandler, when set, handles /v1/messages requests instead of the
+	// default mock response so tests can exercise message-transform pipelines.
+	privacyHandler func(w http.ResponseWriter, r *http.Request, body []byte)
+	messages       []claudeNativeRequest
+	other          []string
+	refused        []string
+	tunnels        int
 }
 
 func claudeNativeBinary(t *testing.T) string {
@@ -281,6 +286,10 @@ func (f *claudeNativeFixture) serveAnthropic(w http.ResponseWriter, r *http.Requ
 		_, _ = io.WriteString(w, `{"reasonCode":"path_unsupported"}`+"\n")
 		return
 	}
+	if f.privacyHandler != nil {
+		f.privacyHandler(w, r, body)
+		return
+	}
 	request := claudeNativeRequest{path: r.URL.Path, authorization: r.Header.Get("Authorization"), apiKey: r.Header.Get("X-Api-Key"),
 		proxyAuthorization: r.Header.Get("Proxy-Authorization"), encoding: r.Header.Get("Content-Encoding"), body: body}
 	if request.encoding == "" {
@@ -374,10 +383,14 @@ func (f *claudeNativeFixture) serveAnthropic(w http.ResponseWriter, r *http.Requ
 
 func (f *claudeNativeFixture) launcher(binary, home string, stdout, stderr io.Writer) *runlauncher.Launcher {
 	f.t.Helper()
+	cwd := f.workdir
+	if cwd == "" {
+		cwd = home
+	}
 	launcher, err := runlauncher.New(runlauncher.Config{
 		Discovery:       fixedDiscovery{session: localdiscovery.Session{BaseURL: f.server.URL, ControlCredential: f.control.credential}},
 		BaseEnvironment: f.environment, Stdin: strings.NewReader(""), Stdout: stdout, Stderr: stderr,
-		Getwd: func() (string, error) { return home, nil }, LookPath: func(string) (string, error) { return binary, nil },
+		Getwd: func() (string, error) { return cwd, nil }, LookPath: func(string) (string, error) { return binary, nil },
 	})
 	if err != nil {
 		f.t.Fatal(err)

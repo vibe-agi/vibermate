@@ -43,14 +43,17 @@ type codexProviderNativeRequest struct {
 // unexpected startup requests can only receive a local rejection. Its CA is
 // passed to the child through the validated launch overlay, never Keychain.
 type codexProviderNativeFixture struct {
-	t        *testing.T
-	control  *controlFixture
-	server   *httptest.Server
-	leaf     tls.Certificate
-	managed  bool
-	mu       sync.Mutex
-	requests []codexProviderNativeRequest
-	admitted int
+	t              *testing.T
+	control        *controlFixture
+	server         *httptest.Server
+	leaf           tls.Certificate
+	managed        bool
+	environment    []string
+	workdir        string
+	privacyHandler func(w io.Writer, host string, r *http.Request, body []byte)
+	mu             sync.Mutex
+	requests       []codexProviderNativeRequest
+	admitted       int
 }
 
 func newCodexProviderNativeFixture(t *testing.T, binary, home, env, authority string, command []string, fill byte, managed bool) *codexProviderNativeFixture {
@@ -155,6 +158,10 @@ func (f *codexProviderNativeFixture) serveHTTP(w http.ResponseWriter, r *http.Re
 		_, _ = io.WriteString(secure, "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
 		return
 	}
+	if f.privacyHandler != nil {
+		f.privacyHandler(secure, r.Host, request, body)
+		return
+	}
 	codec, err := openairesponses.New(openairesponses.DefaultOptions())
 	if err != nil {
 		f.t.Error(err)
@@ -174,10 +181,18 @@ func (f *codexProviderNativeFixture) serveHTTP(w http.ResponseWriter, r *http.Re
 
 func (f *codexProviderNativeFixture) launcher(binary, home string, stdin io.Reader, stdout, stderr io.Writer) *runlauncher.Launcher {
 	f.t.Helper()
+	env := f.environment
+	if len(env) == 0 {
+		env = codexProviderNativeEnvironment(home)
+	}
+	cwd := f.workdir
+	if cwd == "" {
+		cwd = home
+	}
 	launcher, err := runlauncher.New(runlauncher.Config{
 		Discovery:       fixedDiscovery{session: localdiscovery.Session{BaseURL: f.server.URL, ControlCredential: f.control.credential}},
-		BaseEnvironment: codexProviderNativeEnvironment(home), Stdin: stdin, Stdout: stdout, Stderr: stderr,
-		Getwd: func() (string, error) { return home, nil }, LookPath: func(string) (string, error) { return binary, nil },
+		BaseEnvironment: env, Stdin: stdin, Stdout: stdout, Stderr: stderr,
+		Getwd: func() (string, error) { return cwd, nil }, LookPath: func(string) (string, error) { return binary, nil },
 	})
 	if err != nil {
 		f.t.Fatal(err)

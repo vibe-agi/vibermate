@@ -22,8 +22,8 @@ if ('input' in payload) {
 }
 if (!recognized) identity.fail();
 
-if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) {
-  if (!identity.object(tool)) identity.fail();
+function inspectTool(tool, depth) {
+  if (depth > 4 || !identity.object(tool)) identity.fail();
   edit.field(tool, 'description');
   if (identity.object(tool.function)) {
     edit.field(tool.function, 'description');
@@ -32,7 +32,12 @@ if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) {
   // Schemas / enums / constants are constraints, not arbitrary text fields.
   edit.guard(tool.parameters);
   edit.guard(tool.input_schema);
-});
+  // Codex namespace tools nest sub-tools under tools[].tools[].
+  if (Array.isArray(tool.tools)) {
+    tool.tools.forEach(function (nested) { inspectTool(nested, depth + 1); });
+  }
+}
+if (Array.isArray(payload.tools)) payload.tools.forEach(function (tool) { inspectTool(tool, 0); });
 if (Array.isArray(payload.functions)) payload.functions.forEach(function (tool) {
   edit.field(tool, 'description'); edit.guard(tool.parameters);
 });
