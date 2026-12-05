@@ -585,10 +585,12 @@ final class _UsageDailyBars extends StatelessWidget {
                                           ? FittedBox(
                                               fit: BoxFit.scaleDown,
                                               child: Text(
-                                                _civilDay(
-                                                  copy,
-                                                  _parseCivilDate(key),
-                                                ),
+                                                monthly
+                                                    ? _civilMonth(copy, key)
+                                                    : _civilDay(
+                                                        copy,
+                                                        _parseCivilDate(key),
+                                                      ),
                                                 style: Theme.of(
                                                   context,
                                                 ).textTheme.labelSmall,
@@ -2264,6 +2266,9 @@ String _periodLabel(AppCopy copy, RuntimeUsagePeriod period) {
 /// so they are not moved into local time.
 String _civilDay(AppCopy copy, DateTime day) =>
     TimeFormat(copy).date(DateTime(day.year, day.month, day.day));
+
+String _civilMonth(AppCopy copy, String value) =>
+    copy('time.month.${int.parse(value.substring(5, 7))}');
 
 List<DateTime> _periodDates(RuntimeUsagePeriod period) {
   final from = _parseCivilDate(period.from);

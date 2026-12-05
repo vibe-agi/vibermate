@@ -230,8 +230,6 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('workbench-settings-nav')));
       await tester.pumpAndSettle();
-      controller.openAccessSettings();
-      await tester.pumpAndSettle();
       // No disclosure to reopen, the section marks the draft, and the edit
       // scrolls into view.
       expect(
