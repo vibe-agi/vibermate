@@ -19,6 +19,17 @@ The existing launch-policy validator remains the authority for set/delete confli
 
 Filtering inherited variables is **not a sandbox**. It does not restrict access to files, networks or other processes. Blocking `PATH`, `HOME` and other tool settings can break commands or change where configuration is found. Explicit override values are policy settings; use upstream-account management for account credentials.
 
+## Claude Code translation variables
+
+Routing sets that translate Claude Code to OpenAI Responses may configure four non-reserved variables in **Add / override**, and remote launches allow them through `remoteLaunchEnvironment`:
+
+- `CLAUDE_CODE_ATTRIBUTION_HEADER` (typically `0`)
+- `CLAUDE_STREAM_IDLE_TIMEOUT_MS`
+- `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS`
+- `CLAUDE_CODE_AUTO_COMPACT_WINDOW`
+
+See [Using Claude Code with OpenAI Models](claude-code-on-openai.md) for recommended values.
+
 ## Verification
 
 Coverage includes name-only serialization, bounds, source replacement, concurrent reads, rejected capture grants, subprocess filtering, locked names, snapshot failure, selection retention, duplicate rules, and compact layouts. App and Web use the same policy editor and control contract.
