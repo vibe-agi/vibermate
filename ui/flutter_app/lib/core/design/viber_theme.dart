@@ -3,6 +3,10 @@ import 'package:flutter/material.dart';
 const viberSystemFontFamily = '.AppleSystemUIFont';
 const viberFontFallback = <String>['PingFang SC', 'Hiragino Sans GB'];
 
+/// Shared outcome-to-colour mapping across Sessions (ledger, inspector,
+/// full request, Overview, conversation directory, and session list).
+enum RequestOutcomeTone { changed, blocked, failed, inProgress, succeeded }
+
 @immutable
 final class ViberColors extends ThemeExtension<ViberColors> {
   const ViberColors({
@@ -84,6 +88,17 @@ final class ViberColors extends ThemeExtension<ViberColors> {
   final Color danger;
   final Color focus;
   final Color input;
+
+  /// One consistent semantic colour for every request outcome across Sessions.
+  /// Succeeded uses normal text in rows and verified green only in chart bars.
+  Color outcomeColor(RequestOutcomeTone tone, {bool forChart = false}) =>
+      switch (tone) {
+        RequestOutcomeTone.changed => route,
+        RequestOutcomeTone.blocked => danger,
+        RequestOutcomeTone.failed => warning,
+        RequestOutcomeTone.inProgress => textMuted,
+        RequestOutcomeTone.succeeded => forChart ? verified : text,
+      };
 
   @override
   ViberColors copyWith({
@@ -174,6 +189,7 @@ abstract final class ViberMetrics {
   static const double masterPaneWidth = 268;
   static const double masterPaneMinWidth = 220;
   static const double masterPaneMaxWidth = 360;
+  static const double sidePanelWidth = 360;
   static const double splitDividerWidth = 5;
 
   // Dialogs use three intentional widths. Content may still contract to the

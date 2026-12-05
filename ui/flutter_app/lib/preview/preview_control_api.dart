@@ -1670,10 +1670,37 @@ final class PreviewControlApi
     }
     final requestedEnd = offset + limit;
     final end = requestedEnd < values.length ? requestedEnd : values.length;
-    // Like the Runtime, each listed capture says which routing set it is on.
-    CaptureRecord withRoutingSet(CaptureRecord capture) {
+    // Like the Runtime, each listed capture says which routing set it is on
+    // and carries compact outcome counts for the session list.
+    CaptureRecord withAnnotations(CaptureRecord capture) {
       final assignment = _assignments[capture.key];
-      if (assignment == null) return capture;
+      final activities = _previewActivitiesFor(capture);
+      CaptureActivitySummary? summary;
+      if (activities.isNotEmpty) {
+        var changed = 0;
+        var blocked = 0;
+        var failed = 0;
+        for (final record in activities) {
+          final isBlocked =
+              record.reasonCode == 'message_transform_blocked' ||
+              record.scripts.any((script) => script.blocked);
+          if (isBlocked) {
+            blocked += 1;
+          } else if (record.status == 'failed') {
+            failed += 1;
+          }
+          if (record.scripts.any((script) => script.changedMessage)) {
+            changed += 1;
+          }
+        }
+        summary = CaptureActivitySummary(
+          requests: activities.length,
+          changed: changed,
+          blocked: blocked,
+          failed: failed,
+        );
+      }
+      if (assignment == null && summary == null) return capture;
       return CaptureRecord(
         key: capture.key,
         id: capture.id,
@@ -1687,15 +1714,20 @@ final class PreviewControlApi
         managedRun: capture.managedRun,
         manualCapture: capture.manualCapture,
         transport: capture.transport,
-        environment: CaptureEnvironmentRef(
-          id: assignment.environmentId,
-          revision: assignment.environmentRevision,
-        ),
+        environment: assignment == null
+            ? null
+            : CaptureEnvironmentRef(
+                id: assignment.environmentId,
+                revision: assignment.environmentRevision,
+              ),
+        summary: summary,
       );
     }
 
     return CapturePage(
-      items: List.unmodifiable(values.sublist(offset, end).map(withRoutingSet)),
+      items: List.unmodifiable(
+        values.sublist(offset, end).map(withAnnotations),
+      ),
       nextCursor: end < values.length ? 'preview-captures-$end' : null,
     );
   }
@@ -3510,19 +3542,34 @@ final class PreviewControlApi
     scope.toQueryParameters();
     final values = _allPreviewActivities().where((record) {
       if (scope.captureRunId.isNotEmpty) {
-        return record.captureRunId == scope.captureRunId;
+        if (record.captureRunId != scope.captureRunId) return false;
+        return scope.conversationId.isEmpty ||
+            record.conversation.id == scope.conversationId;
       }
       if (scope.manualCaptureId.isNotEmpty) {
-        return record.manualCaptureId == scope.manualCaptureId;
+        if (record.manualCaptureId != scope.manualCaptureId) return false;
+        return scope.conversationId.isEmpty ||
+            record.conversation.id == scope.conversationId;
       }
       final identity = record.conversation.clientIdentity;
       return identity?.client == scope.client &&
           identity?.sessionId == scope.sessionId;
     }).toList()..sort((a, b) => a.occurredAt.compareTo(b.occurredAt));
     final failures = <String, int>{};
-    for (final record in values.where((record) => record.status == 'failed')) {
-      final reason = record.reasonCode ?? '';
-      failures[reason] = (failures[reason] ?? 0) + 1;
+    var blocked = 0;
+    var changed = 0;
+    for (final record in values) {
+      if (record.status == 'failed') {
+        final reason = record.reasonCode ?? '';
+        failures[reason] = (failures[reason] ?? 0) + 1;
+      }
+      if (record.reasonCode == 'message_transform_blocked' ||
+          record.scripts.any((script) => script.blocked)) {
+        blocked += 1;
+      }
+      if (record.scripts.any((script) => script.changedMessage)) {
+        changed += 1;
+      }
     }
     int count(String status) =>
         values.where((record) => record.status == status).length;
@@ -3534,6 +3581,8 @@ final class PreviewControlApi
       requests: values.length,
       succeeded: count('succeeded'),
       failed: count('failed'),
+      blocked: blocked,
+      changed: changed,
       canceled: count('canceled'),
       pending: count('pending'),
       firstObservedAt: values.firstOrNull?.occurredAt,
@@ -3568,7 +3617,9 @@ final class PreviewControlApi
               activity.accountId != request.accountId) ||
           (request.status.isNotEmpty && activity.status != request.status) ||
           (request.reason.isNotEmpty &&
-              !contains(activity.reasonCode ?? '', request.reason))) {
+              !(contains(activity.reasonCode ?? '', request.reason) ||
+                  (request.reason.toLowerCase() == 'message_transform_failed' &&
+                      activity.reasonCode == 'message_transform_blocked')))) {
         continue;
       }
       final capture = _captures.values
@@ -4113,8 +4164,13 @@ final class PreviewControlApi
         216 => 'provider_transport_failed',
         217 => 'unsupported_client_input',
         218 => 'provider_response_idle',
-        205 when capture.id == 'run-1' => 'message_transform_failed',
+        205 when capture.id == 'run-1' => 'message_transform_blocked',
         _ => null,
+      };
+      final providerStatus = switch (index) {
+        214 => 401,
+        215 => 429,
+        _ => 0,
       };
       // A few requests in the first preview session were touched by scripts,
       // so the request ledger has something to show.
@@ -4188,6 +4244,7 @@ final class PreviewControlApi
             ? 'succeeded'
             : 'failed',
         reasonCode: reasonCode,
+        providerStatus: providerStatus,
         requestPreview: !_retainConversationBodies
             ? null
             : ActivityRequestPreview(

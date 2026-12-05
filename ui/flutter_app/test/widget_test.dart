@@ -39,13 +39,10 @@ void main() {
     await tester.pumpAndSettle();
     // A session opens on its request ledger; the conversation is one tap away.
     expect(find.byKey(const Key('session-ledger-list')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('ledger-read-conversation')));
+    await tester.tap(find.text('Conversation'));
     await tester.pumpAndSettle();
     expect(find.text('Session conversation'), findsOneWidget);
-    expect(
-      find.byKey(const Key('capture-conversation-selector')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('capture-showing-picker')), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.tune).first);
     await tester.pumpAndSettle();

@@ -87,6 +87,8 @@ final class _ConversationReadingViewState
   List<RuntimeUsageReport> _inspectedUsage = const [];
   FocusNode? _returnFocus;
   bool _reading = true, _legacyOpened = false, _follow = true;
+  bool _hintDismissed = false;
+  String? _lastScrolledHighlightId;
   int _unread = 0;
 
   AppCopy get copy => widget.copy;
@@ -119,6 +121,60 @@ final class _ConversationReadingViewState
   void initState() {
     super.initState();
     _scroll.addListener(_scrolled);
+    widget.controller.addListener(_handleControllerChange);
+    _maybeScrollToHighlighted();
+  }
+
+  void _handleControllerChange() {
+    if (!mounted) return;
+    _maybeScrollToHighlighted();
+  }
+
+  void _maybeScrollToHighlighted() {
+    final targetId = widget.controller.highlightedConversationActivityId;
+    if (targetId == null || targetId == _lastScrolledHighlightId) return;
+    final ordered = _ordered;
+    final position = ordered.indexWhere((a) => a.id == targetId);
+    if (position < 0) return;
+    _lastScrolledHighlightId = targetId;
+    _follow = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final itemContext = _itemKeys[targetId]?.currentContext;
+      if (itemContext != null) {
+        unawaited(
+          Scrollable.ensureVisible(
+            itemContext,
+            alignment: 0.3,
+            duration: const Duration(milliseconds: 200),
+          ),
+        );
+        return;
+      }
+      if (_scroll.hasClients && ordered.length > 1) {
+        final reverseIndex = ordered.length - 1 - position;
+        final fraction = reverseIndex / (ordered.length - 1);
+        _scroll.jumpTo(
+          (fraction * _scroll.position.maxScrollExtent).clamp(
+            0,
+            _scroll.position.maxScrollExtent,
+          ),
+        );
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final ctx = _itemKeys[targetId]?.currentContext;
+          if (ctx != null) {
+            unawaited(
+              Scrollable.ensureVisible(
+                ctx,
+                alignment: 0.3,
+                duration: const Duration(milliseconds: 150),
+              ),
+            );
+          }
+        });
+      }
+    });
   }
 
   @override
@@ -127,6 +183,10 @@ final class _ConversationReadingViewState
     final conversationChanged = _conversationIds(
       oldWidget.activities,
     ).intersection(_conversationIds(widget.activities)).isEmpty;
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_handleControllerChange);
+      widget.controller.addListener(_handleControllerChange);
+    }
     if (oldWidget.controller != widget.controller || conversationChanged) {
       _usageLoads.clear();
       _usage.clear();
@@ -139,6 +199,7 @@ final class _ConversationReadingViewState
       _panelOffsets.clear();
       _follow = true;
       _unread = 0;
+      _lastScrolledHighlightId = null;
     }
     final ids = widget.activities.map((a) => a.id).toSet();
     final previous = oldWidget.activities.map((a) => a.id).toSet();
@@ -204,6 +265,7 @@ final class _ConversationReadingViewState
       _selection = null;
       _inspection = null;
     }
+    _maybeScrollToHighlighted();
   }
 
   Set<String> _conversationIds(List<ActivityRecord> activities) =>
@@ -380,6 +442,7 @@ final class _ConversationReadingViewState
   }
 
   void _inspect(_ReaderSelection selection) {
+    final restore = _selection == null ? _beforeLayoutChange() : null;
     _savePanel();
     _cancelToolPanelRestore();
     final focus = FocusManager.instance.primaryFocus;
@@ -402,11 +465,13 @@ final class _ConversationReadingViewState
             : 'incremental',
       );
     });
+    restore?.call();
     unawaited(_loadUsage(selection.activity.id));
     _restorePanel();
   }
 
   void _closeDetails() {
+    final restore = _selection != null ? _beforeLayoutChange() : null;
     _savePanel();
     _cancelToolPanelRestore();
     setState(() {
@@ -416,6 +481,7 @@ final class _ConversationReadingViewState
       _selection = null;
       _inspection = null;
     });
+    restore?.call();
     if (_returnFocus?.context != null) _returnFocus!.requestFocus();
   }
 
@@ -430,6 +496,7 @@ final class _ConversationReadingViewState
 
   @override
   void dispose() {
+    widget.controller.removeListener(_handleControllerChange);
     _invalidateToolLookups(clearResults: true);
     _scroll.dispose();
     _panelScroll.dispose();
@@ -502,6 +569,39 @@ final class _ConversationReadingViewState
               ),
             ),
             const Divider(height: 1),
+            if (!_hintDismissed && _selection == null)
+              Container(
+                key: const Key('reader-inspect-tip'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: context.viberColors.panelRaised,
+                  border: Border(
+                    bottom: BorderSide(color: context.viberColors.dividerSoft),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        copy('reader.inspect_hint'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.viberColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: const Key('reader-inspect-tip-dismiss'),
+                      tooltip: copy('common.close'),
+                      icon: const Icon(Icons.close, size: 14),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => setState(() => _hintDismissed = true),
+                    ),
+                  ],
+                ),
+              ),
             Expanded(
               child: Stack(
                 children: [
@@ -545,6 +645,11 @@ final class _ConversationReadingViewState
                           controller: widget.controller,
                           copy: copy,
                           number: position + 1,
+                          highlighted:
+                              activity.id ==
+                              widget
+                                  .controller
+                                  .highlightedConversationActivityId,
                           loadUsage: () => _loadUsage(activity.id),
                           onInspect: _inspect,
                           beforeLayoutChange: _beforeLayoutChange,
@@ -576,15 +681,7 @@ final class _ConversationReadingViewState
             ),
           ],
         );
-        final panel = _selection == null
-            ? Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  copy('reader.inspect_hint'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              )
-            : _inspector();
+        final panel = _selection == null ? null : _inspector();
         return Row(
           children: [
             Expanded(
@@ -606,13 +703,14 @@ final class _ConversationReadingViewState
                       ),
                     ),
                   ),
-                  if (narrowDetails) Positioned.fill(child: panel),
+                  if (narrowDetails && panel != null)
+                    Positioned.fill(child: panel),
                 ],
               ),
             ),
-            if (wide) ...[
+            if (wide && panel != null) ...[
               const VerticalDivider(width: 1),
-              SizedBox(width: 360, child: panel),
+              SizedBox(width: ViberMetrics.sidePanelWidth, child: panel),
             ],
           ],
         );
@@ -678,13 +776,14 @@ final class _ConversationReadingViewState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 8, 4),
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 2),
                 child: Row(
                   children: [
                     Expanded(
                       child: Text(
                         copy('reader.detail.${selection.kind.name}'),
-                        style: Theme.of(context).textTheme.titleSmall,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                     IconButton(
@@ -697,18 +796,34 @@ final class _ConversationReadingViewState
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: SelectableText(
-                  selection.aggregateUsage
-                      ? copy.format('reader.usage_snapshot', {
-                          'count': _inspectedUsage.length,
-                        })
-                      : selection.kind == _ReaderDetail.raw
-                      ? selection.activity.id
-                      : TimeFormat(copy).compact(selection.activity.occurredAt),
-                  style: monoStyle.copyWith(
-                    color: context.viberColors.textMuted,
-                  ),
+                padding: const EdgeInsets.fromLTRB(12, 0, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: SelectableText(
+                        selection.aggregateUsage
+                            ? copy.format('reader.usage_snapshot', {
+                                'count': _inspectedUsage.length,
+                              })
+                            : TimeFormat(
+                                copy,
+                              ).compact(selection.activity.occurredAt),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.viberColors.textMuted,
+                        ),
+                      ),
+                    ),
+                    if (!selection.aggregateUsage)
+                      IconButton(
+                        key: const Key('reader-copy-request-id'),
+                        tooltip: copy('ledger.detail.copy_id'),
+                        icon: const Icon(Icons.copy, size: 14),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Clipboard.setData(
+                          ClipboardData(text: selection.activity.id),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const Divider(height: 1),
@@ -762,6 +877,7 @@ final class _ConversationReadingViewState
         _EvidenceDisclosure(detail: detail, copy: copy),
         _RawEvidenceDisclosure(
           detail: detail,
+          activity: selection.activity,
           controller: widget.controller,
           copy: copy,
         ),
@@ -1266,16 +1382,7 @@ final class _ConversationReadingViewState
   }
 
   Widget _usageInspector(_ReaderSelection selection) => selection.aggregateUsage
-      ? _panelList([
-          Text(
-            copy.format('reader.usage_snapshot', {
-              'count': _inspectedUsage.length,
-            }),
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 8),
-          _ReaderUsageDetails(reports: _inspectedUsage, copy: copy),
-        ])
+      ? _panelList([_ReaderUsageDetails(reports: _inspectedUsage, copy: copy)])
       : FutureBuilder<RuntimeUsageReport?>(
           future: _loadUsage(selection.activity.id),
           builder: (context, snapshot) => _panelList([
@@ -1352,12 +1459,14 @@ final class _ReadingRequest extends StatefulWidget {
     required this.beforeLayoutChange,
     required this.showInput,
     required this.onInputLoaded,
+    this.highlighted = false,
     super.key,
   });
   final ActivityRecord activity;
   final WorkbenchController controller;
   final AppCopy copy;
   final int number;
+  final bool highlighted;
   final Future<RuntimeUsageReport?> Function() loadUsage;
   final ValueChanged<_ReaderSelection> onInspect;
   final VoidCallback Function() beforeLayoutChange;
@@ -1515,9 +1624,18 @@ final class _ReadingRequestState extends State<_ReadingRequest> {
             }.contains(widget.activity.conversation.kind)
             ? copy('reader.subagent')
             : null);
-    return Padding(
+    return AnimatedContainer(
       key: Key('reader-request-${detail.id}'),
-      padding: const EdgeInsets.only(bottom: 22),
+      duration: const Duration(milliseconds: 250),
+      margin: const EdgeInsets.only(bottom: 22),
+      padding: widget.highlighted ? const EdgeInsets.all(8) : EdgeInsets.zero,
+      decoration: widget.highlighted
+          ? BoxDecoration(
+              color: context.viberColors.route.withValues(alpha: 0.10),
+              border: Border.all(color: context.viberColors.route),
+              borderRadius: ViberMetrics.surfaceRadius,
+            )
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1549,13 +1667,24 @@ final class _ReadingRequestState extends State<_ReadingRequest> {
           ),
           const SizedBox(height: 12),
           if (detail.status == 'failed')
-            _FailureNotice(
-              key: PageStorageKey('reader-failure:${detail.id}'),
-              diagnosis: detail.diagnosis,
-              result: detail.processingTrace.result,
-              providerErrorClass: null,
-              copy: copy,
-            ),
+            if (_isActivityBlocked(
+              widget.activity,
+              traceResult: detail.processingTrace.result,
+            ))
+              _BlockedNotice(
+                key: PageStorageKey('reader-blocked:${detail.id}'),
+                activity: widget.activity,
+                result: detail.processingTrace.result,
+                copy: copy,
+              )
+            else
+              _FailureNotice(
+                key: PageStorageKey('reader-failure:${detail.id}'),
+                diagnosis: detail.diagnosis,
+                result: detail.processingTrace.result,
+                providerErrorClass: null,
+                copy: copy,
+              ),
           if (content.state == 'not_recorded')
             InlineNotice(message: copy('exchange.content.not_recorded')),
           if (content.requestProjection?.relationship == 'checkpoint' &&
@@ -1612,7 +1741,10 @@ final class _ReadingRequestState extends State<_ReadingRequest> {
               onUsage: () => _inspect(_ReaderDetail.usage),
             ),
           if (detail.status == 'pending')
-            _PendingResponse(copy: copy)
+            _PendingResponse(
+              copy: copy,
+              noResult: widget.controller.captureFinishedRefreshed,
+            )
           else if (response != null && text.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1852,9 +1984,23 @@ final class _ReaderUsageBadge extends StatelessWidget {
     final known = total.known;
     final partial = total.partial;
     final cost = total.cost;
-    final count = known == 0
+    final tokenCount = known == 0
         ? '—'
-        : '${partial ? '≥' : ''}${tokens >= 1000 ? '${(partial ? (tokens ~/ 100) / 10 : tokens / 1000).toStringAsFixed(1)}K' : tokens}';
+        : '${tokens >= 1000 ? '${(partial ? (tokens ~/ 100) / 10 : tokens / 1000).toStringAsFixed(1)}K' : _groupedInt(tokens)}${partial ? '+' : ''}';
+    final costLabel =
+        '${cost.pricedCalls > 0 && !cost.partial ? '≈ ' : ''}${usageCostLabel(cost)}';
+    final badgeText = aggregate
+        ? (cost.pricedCalls > 0
+              ? copy.format('reader.badge.summary_cost', {
+                  'requests': copy.plural('conversation.turns', reports.length),
+                  'tokens': tokenCount,
+                  'cost': costLabel,
+                })
+              : copy.format('reader.badge.summary', {
+                  'requests': copy.plural('conversation.turns', reports.length),
+                  'tokens': tokenCount,
+                }))
+        : '$tokenCount · $costLabel';
     return TextButton(
       key: aggregate ? const Key('reader-usage-summary') : null,
       style: TextButton.styleFrom(
@@ -1867,11 +2013,7 @@ final class _ReaderUsageBadge extends StatelessWidget {
         message: copy(
           aggregate ? 'reader.loaded_usage' : 'reader.request_usage',
         ),
-        child: Text(
-          '${aggregate ? '${reports.length} · ' : ''}$count · ${cost.pricedCalls > 0 && !cost.partial ? '≈' : ''}${usageCostLabel(cost)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
+        child: Text(badgeText, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
@@ -1909,7 +2051,7 @@ final class _ReaderUsageDetails extends StatelessWidget {
                 Text(
                   entry.$2.knownCalls == 0
                       ? '—'
-                      : '${entry.$2.unknownCalls > 0 ? '≥' : ''}${entry.$2.tokens}',
+                      : '${entry.$2.unknownCalls > 0 ? '≥ ' : ''}${_groupedInt(entry.$2.tokens)}',
                   style: monoStyle,
                 ),
               ],
@@ -1995,4 +2137,17 @@ final class _ReaderUsageTotals {
   RuntimeCostEstimate cost = const RuntimeCostEstimate();
   int collected = 0, count = 0, known = 0;
   bool partial = false;
+}
+
+String _groupedInt(int value) {
+  final sign = value < 0 ? '-' : '';
+  final digits = value.abs().toString();
+  final buffer = StringBuffer(sign);
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) {
+      buffer.write(',');
+    }
+    buffer.write(digits[i]);
+  }
+  return buffer.toString();
 }

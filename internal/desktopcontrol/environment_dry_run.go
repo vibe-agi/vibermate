@@ -113,7 +113,7 @@ func (handler *Handler) dryRunEnvironment(writer http.ResponseWriter, request *h
 		switch exchange.ReasonOf(err) {
 		case exchange.ReasonAccountSelectorFailed:
 			reason = ReasonDryRunSelectorFailed
-		case exchange.ReasonMessageTransformFailed:
+		case exchange.ReasonMessageTransformFailed, exchange.ReasonMessageTransformBlocked:
 			reason = ReasonDryRunTransformFailed
 		case exchange.ReasonInvalidExchangeRequest, exchange.ReasonUnsupportedClientInput:
 			reason = ReasonDryRunInputInvalid

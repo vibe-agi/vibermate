@@ -405,12 +405,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(
-        find.descendant(
-          of: find.byKey(const Key('capture-summary-scope')),
-          matching: find.text(copy('capture.summary.session')),
-        ),
-      );
+      await tester.tap(find.byKey(const Key('capture-summary-scope')));
       await tester.pumpAndSettle();
       final identity =
           controller.selectedCaptureConversation!.conversation.clientIdentity!;

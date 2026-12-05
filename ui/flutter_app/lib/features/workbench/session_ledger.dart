@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
@@ -10,6 +11,8 @@ import '../../core/i18n/time_format.dart';
 import 'conversation_timeline.dart';
 import 'raw_evidence_diff_dialog.dart';
 import 'workbench_controller.dart';
+
+export 'workbench_controller.dart' show SessionLedgerFilter;
 
 /// What happened to one request, as the audit sees it. A script decision
 /// outranks the upstream result: a blocked request is "blocked", not "failed".
@@ -24,7 +27,8 @@ enum LedgerResult {
 }
 
 LedgerResult ledgerResultOf(ActivityRecord activity) {
-  if (activity.scripts.any((script) => script.blocked)) {
+  if (activity.reasonCode == 'message_transform_blocked' ||
+      activity.scripts.any((script) => script.blocked)) {
     return LedgerResult.blocked;
   }
   if (activity.scripts.any((script) => script.failed)) {
@@ -44,7 +48,27 @@ LedgerResult ledgerResultOf(ActivityRecord activity) {
   return LedgerResult.forwarded;
 }
 
-enum SessionLedgerFilter { all, changed, blocked, failed }
+/// Refines a failure reason code with HTTP status when available (401/403 vs
+/// 429) so the list, inspector, and full request show the same human cause.
+String? ledgerReasonCodeFor(
+  ActivityRecord activity, {
+  int? detailProviderStatus,
+}) {
+  final code = activity.reasonCode;
+  if (code == null) return null;
+  if (code == 'provider_status_rejected') {
+    final status = detailProviderStatus != null && detailProviderStatus > 0
+        ? detailProviderStatus
+        : activity.providerStatus;
+    if (status == 401 || status == 403) {
+      return 'provider_status_rejected_auth';
+    }
+    if (status == 429) {
+      return 'provider_status_rejected_rate_limit';
+    }
+  }
+  return code;
+}
 
 bool ledgerFilterMatches(SessionLedgerFilter filter, ActivityRecord activity) {
   switch (filter) {
@@ -55,7 +79,7 @@ bool ledgerFilterMatches(SessionLedgerFilter filter, ActivityRecord activity) {
       // still belongs under "changed".
       return activity.scripts.any((script) => script.changedMessage);
     case SessionLedgerFilter.blocked:
-      return activity.scripts.any((script) => script.blocked);
+      return ledgerResultOf(activity) == LedgerResult.blocked;
     case SessionLedgerFilter.failed:
       final result = ledgerResultOf(activity);
       return result == LedgerResult.failed ||
@@ -74,8 +98,10 @@ final class SessionLedger extends StatefulWidget {
     required this.canLoadEarlier,
     required this.loadingEarlier,
     required this.onLoadEarlier,
-    required this.onReadConversation,
+    this.onReadConversation,
     this.wholeSessionOnly = false,
+    this.showScopePicker = true,
+    this.onInspectorChanged,
     super.key,
   });
 
@@ -93,12 +119,22 @@ final class SessionLedger extends StatefulWidget {
   /// list, so its ledger always covers the whole session.
   final bool wholeSessionOnly;
 
+  /// Set false when the parent Showing picker owns scope selection.
+  final bool showScopePicker;
+
+  /// Notifies CapturesView when the inspector opens or closes so it can
+  /// collapse the session list at laptop widths (1024-1280 px).
+  final ValueChanged<bool>? onInspectorChanged;
+
   @override
   State<SessionLedger> createState() => _SessionLedgerState();
 }
 
 final class _SessionLedgerState extends State<SessionLedger> {
   bool _comparing = false;
+  int _autoLoadPages = 0;
+  bool _lastInspectorOpen = false;
+  String? _detailRequestedId;
 
   /// Opens the stage comparison for one request: what the agent sent next to
   /// what reached the provider, and the response both ways.
@@ -122,18 +158,16 @@ final class _SessionLedgerState extends State<SessionLedger> {
         exchangeId: activity.id,
         page: page,
         copy: widget.copy,
+        agentName: activity.sourceName,
+        serviceName: widget.controller.activityEndpointLabel(activity),
+        scripts: activity.scripts,
       );
     } finally {
       _comparing = false;
     }
   }
 
-  static const _inspectorWidth = 340.0;
   static const _wideLayout = 900.0;
-
-  SessionLedgerFilter _filter = SessionLedgerFilter.all;
-  String? _selectedId;
-  String? _openedId;
 
   bool get _whole =>
       widget.wholeSessionOnly || widget.controller.captureLedgerWholeSession;
@@ -148,6 +182,13 @@ final class _SessionLedgerState extends State<SessionLedger> {
   @override
   void dispose() {
     widget.controller.captureLedgerViewers -= 1;
+    if (_lastInspectorOpen) {
+      _lastInspectorOpen = false;
+      final cb = widget.onInspectorChanged;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(false));
+      }
+    }
     super.dispose();
   }
 
@@ -171,11 +212,66 @@ final class _SessionLedgerState extends State<SessionLedger> {
     });
   }
 
+  void _notifyInspectorState(bool open) {
+    if (_lastInspectorOpen == open) return;
+    _lastInspectorOpen = open;
+    final cb = widget.onInspectorChanged;
+    if (cb != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) cb(open);
+      });
+    }
+  }
+
+  void _ensureInspectorDetail(ActivityRecord? selected) {
+    if (selected == null || _detailRequestedId == selected.id) return;
+    _detailRequestedId = selected.id;
+    if (widget.controller.exchangeDetail(selected.id) == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          unawaited(widget.controller.loadExchangeDetail(selected.id));
+        }
+      });
+    }
+  }
+
+  Future<void> _showInConversation(ActivityRecord activity) async {
+    final found = await widget.controller.showRequestInConversation(activity);
+    if (!mounted || found) return;
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(
+        content: Text(
+          widget.copy('ledger.detail.show_in_conversation.fallback'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _loadAll({
+    required bool whole,
+    required VoidCallback loadMore,
+  }) async {
+    if (whole) {
+      for (var step = 0; step < 20; step += 1) {
+        if (!mounted ||
+            widget.controller.captureLedgerPage?.nextCursor == null) {
+          break;
+        }
+        await widget.controller.loadCaptureLedger(more: true);
+      }
+    } else {
+      loadMore();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
     final controller = widget.controller;
     final whole = _whole;
+    final filter = controller.captureLedgerFilter;
+    final selectedId = controller.captureLedgerSelectedId;
+    final openedId = controller.captureLedgerOpenedId;
     final sessionPage = controller.captureLedgerPage;
     final severalConversations =
         !widget.wholeSessionOnly && controller.captureConversations.length > 1;
@@ -207,6 +303,10 @@ final class _SessionLedgerState extends State<SessionLedger> {
     // A running session that has not sent anything yet is waiting, not
     // empty: say what makes its first request appear.
     final selectedCapture = controller.selectedCapture;
+    final finishedRefreshed =
+        selectedCapture != null &&
+        !selectedCapture.running &&
+        controller.captureFinishedRefreshed;
     final waiting =
         selectedCapture != null &&
             selectedCapture.kind == 'managed_run' &&
@@ -214,25 +314,48 @@ final class _SessionLedgerState extends State<SessionLedger> {
             selectedCapture.observation == 'waiting_for_traffic'
         ? selectedCapture
         : null;
-    final counts = {
-      for (final filter in SessionLedgerFilter.values)
-        filter: ordered
-            .where((activity) => ledgerFilterMatches(filter, activity))
-            .length,
-    };
+    final scopeSummary = controller.captureLedgerScopeSummary;
+    final exactCounts = scopeSummary != null && scopeSummary.hasScriptCounts;
+    final counts = exactCounts
+        ? <SessionLedgerFilter, int>{
+            SessionLedgerFilter.all: scopeSummary.requests,
+            SessionLedgerFilter.changed: scopeSummary.changedCount,
+            SessionLedgerFilter.blocked: scopeSummary.blockedCount,
+            SessionLedgerFilter.failed: scopeSummary.failedExcludingBlocked,
+          }
+        : <SessionLedgerFilter, int>{
+            for (final candidate in SessionLedgerFilter.values)
+              candidate: ordered
+                  .where((activity) => ledgerFilterMatches(candidate, activity))
+                  .length,
+          };
     final visible = ordered
-        .where((activity) => ledgerFilterMatches(_filter, activity))
+        .where((activity) => ledgerFilterMatches(filter, activity))
         .toList(growable: false);
+    if (filter != SessionLedgerFilter.all &&
+        canLoadEarlier &&
+        !loadingEarlier &&
+        visible.length < 12 &&
+        _autoLoadPages < 5) {
+      _autoLoadPages += 1;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) onLoadEarlier();
+      });
+    } else if (filter == SessionLedgerFilter.all) {
+      _autoLoadPages = 0;
+    }
     final selected = ordered
-        .where((activity) => activity.id == _selectedId)
+        .where((activity) => activity.id == selectedId)
         .firstOrNull;
-
     final opened = ordered
-        .where((activity) => activity.id == _openedId)
+        .where((activity) => activity.id == openedId)
         .firstOrNull;
+    _notifyInspectorState(selected != null && opened == null);
+    _ensureInspectorDetail(selected);
+
     if (opened != null) {
       // The full request reuses the request-record view, so everything it
-      // offers (content, raw record, frozen routing) is available from a row.
+      // offers (content, raw record, routing) is available from a row.
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -240,7 +363,8 @@ final class _SessionLedgerState extends State<SessionLedger> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               key: const Key('ledger-back'),
-              onPressed: () => setState(() => _openedId = null),
+              onPressed: () =>
+                  controller.selectCaptureLedgerRequest(selectedId),
               icon: const Icon(Icons.arrow_back, size: 16),
               label: Text(copy('ledger.back')),
             ),
@@ -253,28 +377,44 @@ final class _SessionLedgerState extends State<SessionLedger> {
               copy: copy,
               exchangeScoped: true,
               showCount: false,
+              title: copy.format('exchange.request_at', {
+                'time': ledgerClockTime(opened.occurredAt),
+              }),
             ),
           ),
         ],
       );
     }
 
+    final currentConversationName =
+        controller.selectedCaptureConversation?.conversation.displayName ??
+        copy('capture.showing.other');
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= _wideLayout;
+        final narrowRows = constraints.maxWidth < 1024;
+        final compactRows = constraints.maxWidth < 560;
         final list = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _LedgerToolbar(
               copy: copy,
-              filter: _filter,
+              filter: filter,
               counts: counts,
-              partial: canLoadEarlier,
-              wholeSession: severalConversations ? whole : null,
+              partial: canLoadEarlier && !exactCounts,
+              wholeSession: widget.showScopePicker && severalConversations
+                  ? whole
+                  : null,
+              conversationName: currentConversationName,
               onScope: controller.selectCaptureLedgerScope,
-              onFilter: (filter) => setState(() => _filter = filter),
-              onReadConversation: widget.onReadConversation,
+              onFilter: (next) {
+                _autoLoadPages = 0;
+                controller.selectCaptureLedgerFilter(next);
+              },
             ),
+            if (visible.isNotEmpty && !compactRows)
+              _LedgerColumnHeader(copy: copy),
             Expanded(
               child: visible.isEmpty
                   ? CenteredMessage(
@@ -301,7 +441,12 @@ final class _SessionLedgerState extends State<SessionLedger> {
                             copy: copy,
                             canLoadEarlier: canLoadEarlier,
                             loading: loadingEarlier,
+                            loadedCount: ordered.length,
+                            totalCount: scopeSummary?.requests,
                             onLoadEarlier: onLoadEarlier,
+                            onLoadAll: () => unawaited(
+                              _loadAll(whole: whole, loadMore: onLoadEarlier),
+                            ),
                           );
                         }
                         final activity = visible[index];
@@ -313,12 +458,12 @@ final class _SessionLedgerState extends State<SessionLedger> {
                             activity,
                             withConversation: whole && severalConversations,
                           ),
-                          selected: activity.id == _selectedId,
-                          compact: constraints.maxWidth < 560,
-                          onTap: () => setState(
-                            () => _selectedId = activity.id == _selectedId
-                                ? null
-                                : activity.id,
+                          selected: activity.id == selectedId,
+                          compact: compactRows,
+                          wrapResult: narrowRows,
+                          finishedRefreshed: finishedRefreshed,
+                          onTap: () => controller.selectCaptureLedgerRequest(
+                            activity.id == selectedId ? null : activity.id,
                           ),
                         );
                       },
@@ -330,12 +475,24 @@ final class _SessionLedgerState extends State<SessionLedger> {
         final inspector = _LedgerInspector(
           key: ValueKey('ledger-inspector-${selected.id}'),
           activity: selected,
+          detail: controller.exchangeDetail(selected.id),
           copy: copy,
           endpoint: widget.controller.activityEndpointLabel(selected),
           account: widget.controller.activityAccountLabel(selected),
-          onClose: () => setState(() => _selectedId = null),
-          onOpen: () => setState(() => _openedId = selected.id),
+          finishedRefreshed: finishedRefreshed,
+          onClose: () => controller.selectCaptureLedgerRequest(null),
+          onOpen: () => controller.selectCaptureLedgerRequest(
+            selected.id,
+            openFull: true,
+          ),
+          onShowInConversation: widget.onReadConversation == null
+              ? null
+              : () => unawaited(_showInConversation(selected)),
           onCompare: () => unawaited(_compare(selected)),
+          onOpenScript: controller.openScriptInLibrary,
+          onOpenAccount: () =>
+              controller.openAccountInAccounts(selected.accountId),
+          onOpenExit: (exitId) => controller.openNetworkExitInExits(exitId),
         );
         if (!wide) return inspector;
         return Row(
@@ -343,7 +500,7 @@ final class _SessionLedgerState extends State<SessionLedger> {
           children: [
             Expanded(child: list),
             VerticalDivider(width: 1, color: context.viberColors.divider),
-            SizedBox(width: _inspectorWidth, child: inspector),
+            SizedBox(width: ViberMetrics.sidePanelWidth, child: inspector),
           ],
         );
       },
@@ -358,12 +515,54 @@ final class _SessionLedgerState extends State<SessionLedger> {
       account,
     ].where((part) => part.isNotEmpty).join(' › ');
     if (!withConversation) return route;
-    // Across a whole session, say whose request this was.
-    final conversation = activity.conversation.displayName;
-    return [
-      conversation,
-      route,
-    ].whereType<String>().where((part) => part.isNotEmpty).join(' · ');
+    // Across a whole session, say whose request this was using the picker name.
+    final rawName = activity.conversation.displayName?.trim() ?? '';
+    final conversation = rawName.isEmpty
+        ? widget.copy('capture.showing.other')
+        : rawName;
+    return [conversation, route].where((part) => part.isNotEmpty).join(' · ');
+  }
+}
+
+final class _LedgerColumnHeader extends StatelessWidget {
+  const _LedgerColumnHeader({required this.copy});
+  final AppCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.labelSmall?.copyWith(color: context.viberColors.textFaint);
+    return Container(
+      key: const Key('ledger-column-header'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: ViberSpacing.lg,
+        vertical: ViberSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: context.viberColors.panelRaised.withValues(alpha: 0.45),
+        border: Border(
+          bottom: BorderSide(color: context.viberColors.dividerSoft),
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 68,
+            child: Text(copy('ledger.header.time'), style: style),
+          ),
+          Expanded(
+            flex: 5,
+            child: Text(copy('ledger.header.request'), style: style),
+          ),
+          const SizedBox(width: ViberSpacing.lg),
+          Expanded(
+            flex: 3,
+            child: Text(copy('ledger.header.result'), style: style),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -374,9 +573,9 @@ final class _LedgerToolbar extends StatelessWidget {
     required this.counts,
     required this.partial,
     required this.wholeSession,
+    required this.conversationName,
     required this.onScope,
     required this.onFilter,
-    required this.onReadConversation,
   });
 
   final AppCopy copy;
@@ -384,11 +583,12 @@ final class _LedgerToolbar extends StatelessWidget {
   final Map<SessionLedgerFilter, int> counts;
   final bool partial;
 
-  /// Null when the session has a single conversation and there is no choice.
+  /// Null when the session has a single conversation or parent Showing picker
+  /// owns scope selection.
   final bool? wholeSession;
+  final String conversationName;
   final ValueChanged<bool> onScope;
   final ValueChanged<SessionLedgerFilter> onFilter;
-  final VoidCallback? onReadConversation;
 
   @override
   Widget build(BuildContext context) {
@@ -397,8 +597,14 @@ final class _LedgerToolbar extends StatelessWidget {
     Widget tab(SessionLedgerFilter value, String label, Color? accent) {
       final selected = value == filter;
       final count = counts[value] ?? 0;
-      // More requests can still be loaded, so every count is a minimum.
       final shown = partial ? '$count+' : '$count';
+      final countText = Text(
+        shown,
+        style: text.bodyMedium?.copyWith(
+          color: count > 0 && accent != null ? accent : colors.textMuted,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
       return Semantics(
         button: true,
         selected: selected,
@@ -431,15 +637,13 @@ final class _LedgerToolbar extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: ViberSpacing.sm),
-                  Text(
-                    shown,
-                    style: text.bodyMedium?.copyWith(
-                      color: count > 0 && accent != null
-                          ? accent
-                          : colors.textMuted,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                  if (partial)
+                    Tooltip(
+                      message: copy('ledger.partial.tooltip'),
+                      child: countText,
+                    )
+                  else
+                    countText,
                 ],
               ),
             ),
@@ -453,106 +657,69 @@ final class _LedgerToolbar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: colors.dividerSoft)),
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final tabs = SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                tab(SessionLedgerFilter.all, copy('ledger.filter.all'), null),
-                tab(
-                  SessionLedgerFilter.changed,
-                  copy('ledger.filter.changed'),
-                  colors.route,
-                ),
-                tab(
-                  SessionLedgerFilter.blocked,
-                  copy('ledger.filter.blocked'),
-                  colors.danger,
-                ),
-                tab(
-                  SessionLedgerFilter.failed,
-                  copy('ledger.filter.failed'),
-                  colors.warning,
-                ),
-              ],
-            ),
-          );
-          final scope = wholeSession == null
-              ? null
-              : DropdownButtonHideUnderline(
-                  child: DropdownButton<bool>(
-                    key: const Key('ledger-scope'),
-                    value: wholeSession,
-                    isDense: true,
-                    // Fills the width it is given, so large text truncates
-                    // instead of overflowing.
-                    isExpanded: true,
-                    style: text.bodyMedium,
-                    items: [
-                      DropdownMenuItem(
-                        value: true,
-                        child: Text(
-                          copy('ledger.scope.session'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      DropdownMenuItem(
-                        value: false,
-                        child: Text(
-                          copy('ledger.scope.conversation'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) onScope(value);
-                    },
-                  ),
-                );
-          final read = onReadConversation == null
-              ? null
-              : TextButton(
-                  key: const Key('ledger-read-conversation'),
-                  onPressed: onReadConversation,
-                  child: Text(
-                    copy('ledger.read_conversation'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                );
-          // Narrow panes and large text: the tabs scroll on their own line.
-          if (constraints.maxWidth < 560) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                tabs,
-                if (scope != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: ViberSpacing.xs,
-                    ),
-                    child: scope,
-                  ),
-                ?read,
-              ],
-            );
-          }
-          return Row(
+      child: Wrap(
+        spacing: ViberSpacing.lg,
+        runSpacing: ViberSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        alignment: WrapAlignment.spaceBetween,
+        children: [
+          Wrap(
             children: [
-              Expanded(child: tabs),
-              const SizedBox(width: ViberSpacing.lg),
-              if (scope != null) ...[
-                SizedBox(width: 190, child: scope),
-                const SizedBox(width: ViberSpacing.md),
-              ],
-              ?read,
+              tab(SessionLedgerFilter.all, copy('ledger.filter.all'), null),
+              tab(
+                SessionLedgerFilter.changed,
+                copy('ledger.filter.changed'),
+                colors.outcomeColor(RequestOutcomeTone.changed),
+              ),
+              tab(
+                SessionLedgerFilter.blocked,
+                copy('ledger.filter.blocked'),
+                colors.outcomeColor(RequestOutcomeTone.blocked),
+              ),
+              tab(
+                SessionLedgerFilter.failed,
+                copy('ledger.filter.failed'),
+                colors.outcomeColor(RequestOutcomeTone.failed),
+              ),
             ],
-          );
-        },
+          ),
+          if (wholeSession != null)
+            SizedBox(
+              width: 220,
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<bool>(
+                  key: const Key('ledger-scope'),
+                  value: wholeSession,
+                  isDense: true,
+                  isExpanded: true,
+                  style: text.bodyMedium,
+                  items: [
+                    DropdownMenuItem(
+                      value: true,
+                      child: Text(
+                        copy('capture.showing.all_plain'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    DropdownMenuItem(
+                      value: false,
+                      child: Text(
+                        copy.format('capture.showing.only', {
+                          'conversation': conversationName,
+                        }),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) onScope(value);
+                  },
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -565,6 +732,8 @@ final class _LedgerRow extends StatelessWidget {
     required this.subtitle,
     required this.selected,
     required this.compact,
+    required this.wrapResult,
+    required this.finishedRefreshed,
     required this.onTap,
     super.key,
   });
@@ -574,6 +743,8 @@ final class _LedgerRow extends StatelessWidget {
   final String subtitle;
   final bool selected;
   final bool compact;
+  final bool wrapResult;
+  final bool finishedRefreshed;
   final VoidCallback onTap;
 
   @override
@@ -583,8 +754,17 @@ final class _LedgerRow extends StatelessWidget {
     final preview = activity.requestPreview;
     final title = preview == null
         ? activity.title
+        : preview.kind == 'tool_call'
+        ? copy.format('ledger.row.tool_result', {
+            'tool': '${preview.text}${preview.truncated ? '…' : ''}',
+          })
         : '${preview.text}${preview.truncated ? '…' : ''}';
-    final result = _LedgerResultLabel(activity: activity, copy: copy);
+    final result = _LedgerResultLabel(
+      activity: activity,
+      copy: copy,
+      maxLines: wrapResult ? 2 : 1,
+      finishedRefreshed: finishedRefreshed,
+    );
     return Semantics(
       button: true,
       selected: selected,
@@ -674,21 +854,41 @@ final class _LedgerRow extends StatelessWidget {
 }
 
 final class _LedgerResultLabel extends StatelessWidget {
-  const _LedgerResultLabel({required this.activity, required this.copy});
+  const _LedgerResultLabel({
+    required this.activity,
+    required this.copy,
+    this.maxLines = 1,
+    this.finishedRefreshed = false,
+  });
 
   final ActivityRecord activity;
   final AppCopy copy;
+  final int maxLines;
+  final bool finishedRefreshed;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.viberColors;
     final result = ledgerResultOf(activity);
+    if (result == LedgerResult.inProgress && finishedRefreshed) {
+      return Tooltip(
+        message: copy('ledger.result.no_result.tooltip'),
+        child: Text(
+          copy('ledger.result.no_result'),
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.bodyMedium?.copyWith(color: colors.textMuted),
+        ),
+      );
+    }
     final label = ledgerResultText(copy, activity);
     switch (result) {
       case LedgerResult.forwarded:
         return Text(
           label,
-          maxLines: 1,
+          maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodyMedium,
         );
@@ -696,19 +896,31 @@ final class _LedgerResultLabel extends StatelessWidget {
       case LedgerResult.canceled:
         return Text(
           label,
-          maxLines: 1,
+          maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: colors.textMuted),
         );
       case LedgerResult.changed:
-        return _LedgerStatus(label: label, color: colors.route);
+        return _LedgerStatus(
+          label: label,
+          color: colors.outcomeColor(RequestOutcomeTone.changed),
+          maxLines: maxLines,
+        );
       case LedgerResult.blocked:
-        return _LedgerStatus(label: label, color: colors.danger);
+        return _LedgerStatus(
+          label: label,
+          color: colors.outcomeColor(RequestOutcomeTone.blocked),
+          maxLines: maxLines,
+        );
       case LedgerResult.scriptFailed:
       case LedgerResult.failed:
-        return _LedgerStatus(label: label, color: colors.warning);
+        return _LedgerStatus(
+          label: label,
+          color: colors.outcomeColor(RequestOutcomeTone.failed),
+          maxLines: maxLines,
+        );
     }
   }
 }
@@ -733,7 +945,10 @@ String ledgerResultText(AppCopy copy, ActivityRecord activity) {
 
   switch (ledgerResultOf(activity)) {
     case LedgerResult.blocked:
-      final blocking = activity.scripts.firstWhere((script) => script.blocked);
+      final blocking = activity.scripts
+          .where((script) => script.blocked)
+          .firstOrNull;
+      if (blocking == null) return copy('ledger.result.blocked');
       return named('ledger.result.blocked', [blocking], blocking.blockReason);
     case LedgerResult.scriptFailed:
       return named(
@@ -746,7 +961,7 @@ String ledgerResultText(AppCopy copy, ActivityRecord activity) {
         activity.scripts.where((script) => script.changedMessage),
       );
     case LedgerResult.failed:
-      final reason = activity.reasonCode;
+      final reason = ledgerReasonCodeFor(activity);
       return reason == null
           ? copy('ledger.result.failed')
           : '${copy('ledger.result.failed')} · ${ledgerReasonText(copy, reason)}';
@@ -786,13 +1001,19 @@ final class _LedgerFooter extends StatelessWidget {
     required this.copy,
     required this.canLoadEarlier,
     required this.loading,
+    required this.loadedCount,
+    required this.totalCount,
     required this.onLoadEarlier,
+    required this.onLoadAll,
   });
 
   final AppCopy copy;
   final bool canLoadEarlier;
   final bool loading;
+  final int loadedCount;
+  final int? totalCount;
   final VoidCallback onLoadEarlier;
+  final VoidCallback onLoadAll;
 
   @override
   Widget build(BuildContext context) {
@@ -805,7 +1026,8 @@ final class _LedgerFooter extends StatelessWidget {
             ? CompactLoadingMessage(label: copy('common.loading'))
             : Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: ViberSpacing.lg,
+                spacing: ViberSpacing.md,
+                runSpacing: ViberSpacing.xs,
                 children: [
                   TextButton(
                     key: const Key('ledger-load-earlier'),
@@ -813,11 +1035,22 @@ final class _LedgerFooter extends StatelessWidget {
                     child: Text(copy('ledger.load_earlier')),
                   ),
                   Text(
-                    copy('ledger.partial'),
+                    totalCount != null && totalCount! > loadedCount
+                        ? copy.format('ledger.partial.numbered', {
+                            'loaded': '$loadedCount',
+                            'total': '$totalCount',
+                          })
+                        : copy('ledger.partial'),
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: context.viberColors.textMuted,
                     ),
                   ),
+                  if (totalCount != null && totalCount! > loadedCount)
+                    TextButton(
+                      key: const Key('ledger-load-all'),
+                      onPressed: onLoadAll,
+                      child: Text(copy('ledger.partial.load_all')),
+                    ),
                 ],
               ),
       ),
@@ -828,28 +1061,58 @@ final class _LedgerFooter extends StatelessWidget {
 final class _LedgerInspector extends StatelessWidget {
   const _LedgerInspector({
     required this.activity,
+    required this.detail,
     required this.copy,
     required this.endpoint,
     required this.account,
+    required this.finishedRefreshed,
     required this.onClose,
     required this.onOpen,
+    required this.onShowInConversation,
     required this.onCompare,
+    required this.onOpenScript,
+    required this.onOpenAccount,
+    required this.onOpenExit,
     super.key,
   });
 
   final ActivityRecord activity;
+  final ExchangeDetail? detail;
   final AppCopy copy;
   final String endpoint;
   final String account;
+  final bool finishedRefreshed;
   final VoidCallback onClose;
   final VoidCallback onOpen;
+  final VoidCallback? onShowInConversation;
   final VoidCallback onCompare;
+  final ValueChanged<String?> onOpenScript;
+  final VoidCallback onOpenAccount;
+  final ValueChanged<String?> onOpenExit;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.viberColors;
     final text = Theme.of(context).textTheme;
     final preview = activity.requestPreview;
+    final result = ledgerResultOf(activity);
+    final blocking = result == LedgerResult.blocked
+        ? activity.scripts.where((script) => script.blocked).firstOrNull
+        : null;
+    final refinedReason = ledgerReasonCodeFor(
+      activity,
+      detailProviderStatus: detail?.diagnosis?.providerStatus,
+    );
+    final isFailure =
+        result == LedgerResult.failed || result == LedgerResult.scriptFailed;
+    final latestAttempt = detail?.processingTrace.attempts.lastOrNull;
+    final exitLabel = latestAttempt == null
+        ? null
+        : (latestAttempt.proxyId != null && latestAttempt.proxyId!.isNotEmpty
+              ? latestAttempt.proxyId!
+              : copy('environment.egress.proxy.direct'));
+    final durationLabel = _formatAttemptDuration(latestAttempt);
+
     Widget section(String title) => Padding(
       padding: const EdgeInsets.only(
         top: ViberSpacing.xl,
@@ -860,16 +1123,29 @@ final class _LedgerInspector extends StatelessWidget {
         style: text.bodySmall?.copyWith(color: colors.textMuted),
       ),
     );
-    Widget step(String label, String value) => Padding(
+    Widget step(
+      String label,
+      String value, {
+      Widget? action,
+      Color? valueColor,
+    }) => Padding(
       padding: const EdgeInsets.only(bottom: ViberSpacing.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: text.bodySmall?.copyWith(color: colors.textMuted)),
-          Text(value, style: text.bodyMedium),
+          Text(value, style: text.bodyMedium?.copyWith(color: valueColor)),
+          if (action != null) ...[
+            const SizedBox(height: ViberSpacing.xs),
+            action,
+          ],
         ],
       ),
     );
+
+    final headingText = result == LedgerResult.inProgress && finishedRefreshed
+        ? copy('ledger.result.no_result')
+        : ledgerResultText(copy, activity);
 
     return Container(
       color: colors.panel,
@@ -878,13 +1154,17 @@ final class _LedgerInspector extends StatelessWidget {
         padding: const EdgeInsets.all(ViberSpacing.xl),
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: SelectableText(
-                  '${TimeFormat(copy).compact(activity.occurredAt, seconds: true)}'
-                  ' · ${activity.id}',
-                  maxLines: 1,
-                  style: text.bodySmall?.copyWith(color: colors.textMuted),
+                child: Text(
+                  headingText,
+                  style: text.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: result == LedgerResult.blocked
+                        ? colors.outcomeColor(RequestOutcomeTone.blocked)
+                        : null,
+                  ),
                 ),
               ),
               IconButton(
@@ -895,10 +1175,11 @@ final class _LedgerInspector extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: ViberSpacing.sm),
-          Text(
-            ledgerResultText(copy, activity),
-            style: text.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          SelectableText(
+            '${TimeFormat(copy).compact(activity.occurredAt, seconds: true)}'
+            ' · ${activity.id}',
+            maxLines: 1,
+            style: text.bodySmall?.copyWith(color: colors.textMuted),
           ),
           if (preview != null) ...[
             const SizedBox(height: ViberSpacing.md),
@@ -910,13 +1191,22 @@ final class _LedgerInspector extends StatelessWidget {
             ),
           ],
           const SizedBox(height: ViberSpacing.lg),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton(
-              key: const Key('ledger-inspector-open'),
-              onPressed: onOpen,
-              child: Text(copy('ledger.open_exchange')),
-            ),
+          Wrap(
+            spacing: ViberSpacing.sm,
+            runSpacing: ViberSpacing.sm,
+            children: [
+              FilledButton(
+                key: const Key('ledger-inspector-open'),
+                onPressed: onOpen,
+                child: Text(copy('ledger.open_exchange')),
+              ),
+              if (onShowInConversation != null)
+                OutlinedButton(
+                  key: const Key('ledger-inspector-show-conversation'),
+                  onPressed: onShowInConversation,
+                  child: Text(copy('ledger.detail.show_in_conversation')),
+                ),
+            ],
           ),
           section(copy('ledger.detail.scripts')),
           if (activity.scripts.isEmpty)
@@ -924,8 +1214,6 @@ final class _LedgerInspector extends StatelessWidget {
           else ...[
             for (final script in activity.scripts)
               _LedgerScriptOutcome(script: script, copy: copy),
-            // What a script changed is the difference between what the agent
-            // sent and what went to the provider (or back).
             if (activity.scripts.any((script) => script.changed > 0))
               Align(
                 alignment: Alignment.centerLeft,
@@ -942,16 +1230,168 @@ final class _LedgerInspector extends StatelessWidget {
           if (endpoint.isNotEmpty)
             step(copy('ledger.detail.service'), endpoint),
           if (account.isNotEmpty) step(copy('ledger.detail.account'), account),
-          if (activity.reasonCode case final reason?)
+          if (exitLabel != null)
+            step(copy('ledger.detail.leaves_through'), exitLabel),
+          if (result == LedgerResult.blocked) ...[
+            _blockedSummary(context, blocking, text, colors),
+          ] else if (isFailure && refinedReason != null) ...[
             step(
               copy('ledger.detail.reason'),
-              ledgerReasonText(copy, reason) == reason
-                  ? reason
-                  : '${ledgerReasonText(copy, reason)} ($reason)',
+              ledgerReasonText(copy, refinedReason),
+              valueColor: colors.outcomeColor(RequestOutcomeTone.failed),
             ),
+            step(
+              copy('ledger.detail.what_to_do'),
+              copy.maybe('exchange.failure.$refinedReason.action') ??
+                  copy('exchange.failure.default.action'),
+              action: _failureActionLink(refinedReason, latestAttempt?.proxyId),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: ViberSpacing.xs),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      '${copy('ledger.detail.error_code')}: ${activity.reasonCode}',
+                      key: const Key('ledger-inspector-error-code'),
+                      style: monoStyle.copyWith(
+                        fontSize: 11,
+                        color: colors.textFaint,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: copy('common.copy'),
+                    icon: const Icon(Icons.copy, size: 14),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: activity.reasonCode ?? ''),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ] else if (activity.status == 'succeeded') ...[
+            step(
+              copy('ledger.header.result'),
+              durationLabel == null
+                  ? copy('ledger.detail.reply_succeeded')
+                  : copy.format('ledger.detail.reply_succeeded_duration', {
+                      'duration': durationLabel,
+                    }),
+            ),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _blockedSummary(
+    BuildContext context,
+    ScriptOutcome? blocking,
+    TextTheme text,
+    ViberColors colors,
+  ) {
+    final scriptName =
+        blocking?.name ?? blocking?.scriptId ?? copy('ledger.detail.script');
+    final stageSentence = blocking != null && !blocking.isRequestStage
+        ? copy.format('ledger.blocked.response_stage', {
+            'agent': activity.sourceName,
+          })
+        : endpoint.isNotEmpty
+        ? copy.format('ledger.blocked.request_stage', {
+            'service': endpoint,
+            'agent': activity.sourceName,
+          })
+        : copy.format('ledger.blocked.request_stage_no_service', {
+            'agent': activity.sourceName,
+          });
+    return Padding(
+      padding: const EdgeInsets.only(bottom: ViberSpacing.md),
+      child: Column(
+        key: const Key('ledger-inspector-blocked'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            copy.format('ledger.blocked.by', {'script': scriptName}),
+            style: text.bodyMedium?.copyWith(
+              color: colors.outcomeColor(RequestOutcomeTone.blocked),
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          if (blocking?.blockReason case final reason?
+              when reason.isNotEmpty) ...[
+            const SizedBox(height: ViberSpacing.xs),
+            Text(
+              copy.format('ledger.blocked.reason', {'reason': reason}),
+              style: text.bodyMedium,
+            ),
+          ],
+          const SizedBox(height: ViberSpacing.xs),
+          Text(
+            stageSentence,
+            style: text.bodySmall?.copyWith(color: colors.textMuted),
+          ),
+          const SizedBox(height: ViberSpacing.xs),
+          TextButton(
+            key: const Key('ledger-inspector-open-script'),
+            onPressed: () => onOpenScript(blocking?.scriptId),
+            style: TextButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+            ),
+            child: Text(copy('ledger.blocked.open_script')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget? _failureActionLink(String refinedReason, String? proxyId) {
+    if (refinedReason == 'message_transform_failed') {
+      final failedScript = activity.scripts
+          .where((script) => script.failed)
+          .firstOrNull;
+      return TextButton(
+        onPressed: () => onOpenScript(failedScript?.scriptId),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+        ),
+        child: Text(copy('ledger.blocked.open_script')),
+      );
+    }
+    if (refinedReason.startsWith('provider_status_rejected') ||
+        refinedReason == 'provider_credential_unavailable') {
+      return TextButton(
+        onPressed: onOpenAccount,
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+        ),
+        child: Text(copy('ledger.detail.open_account')),
+      );
+    }
+    if (refinedReason.startsWith('provider_transport')) {
+      return TextButton(
+        onPressed: () => onOpenExit(proxyId),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: EdgeInsets.zero,
+        ),
+        child: Text(copy('ledger.detail.open_exit')),
+      );
+    }
+    return null;
+  }
+
+  String? _formatAttemptDuration(EgressAttemptRecord? attempt) {
+    final completedAt = attempt?.completedAt;
+    if (attempt == null || completedAt == null) return null;
+    final ms = completedAt.difference(attempt.startedAt).inMilliseconds;
+    if (ms <= 0) return null;
+    if (ms < 1000) return '$ms ms';
+    return '${(ms / 1000).toStringAsFixed(1)} s';
   }
 }
 
@@ -1028,10 +1468,15 @@ final class _LedgerScriptOutcome extends StatelessWidget {
 
 /// A status dot and label that truncates instead of overflowing its column.
 final class _LedgerStatus extends StatelessWidget {
-  const _LedgerStatus({required this.label, required this.color});
+  const _LedgerStatus({
+    required this.label,
+    required this.color,
+    this.maxLines = 1,
+  });
 
   final String label;
   final Color color;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -1041,13 +1486,17 @@ final class _LedgerStatus extends StatelessWidget {
       child: ExcludeSemantics(
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.circle, size: 6, color: color),
+            Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Icon(Icons.circle, size: 6, color: color),
+            ),
             const SizedBox(width: ViberSpacing.xs),
             Flexible(
               child: Text(
                 label,
-                maxLines: 1,
+                maxLines: maxLines,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: color,

@@ -176,7 +176,7 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 		headers, providerRequest.Body(),
 	)
 	if err != nil {
-		return DryRunResult{}, newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+		return DryRunResult{}, newFailure(messageTransformReason(err), request.exchangeID, 0, err)
 	}
 	if translatedChatGPT {
 		if err := validateTranslatedChatGPTHeaders(transformedHeaders, selection); err != nil {
@@ -250,7 +250,7 @@ func (pipeline *Pipeline) dryRunOriginal(
 		ctx, turn, request.operation.Method(), request.operation.Path(), headers, request.body,
 	)
 	if err != nil {
-		return DryRunResult{}, newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+		return DryRunResult{}, newFailure(messageTransformReason(err), request.exchangeID, 0, err)
 	}
 	if pipeline.bodyAdmission != nil {
 		path, err := pipeline.protocolPaths.Select(selection.codecPlan, request.operation.id)

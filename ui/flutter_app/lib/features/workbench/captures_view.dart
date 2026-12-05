@@ -19,9 +19,11 @@ import 'agent_connection.dart';
 import 'conversation_timeline.dart';
 import 'deletion_dialog.dart';
 import 'evidence_search_dialog.dart';
+import 'request_path_summary.dart';
 import 'session_ledger.dart';
 import 'settings_view.dart' show rootCAErrorMessage;
 import 'setup_guide.dart';
+import 'usage_dashboard_view.dart' show usageCostLabel;
 import 'workbench_controller.dart';
 import 'control_failure_notice.dart';
 import 'routing_set_name.dart';
@@ -42,7 +44,10 @@ final class _CapturesViewState extends State<CapturesView> {
   bool _narrowDetail = false;
   bool _confirmRevoke = false;
   bool _masterVisible = true;
+  bool _autoCollapsedMaster = false;
+  bool _userToggledMasterDuringInspector = false;
   double _masterWidth = ViberMetrics.masterPaneWidth;
+  double _lastWidth = 0;
 
   /// The session last marked as completing the setup guide. Seeded from the
   /// controller so returning to Sessions does not open it again.
@@ -54,10 +59,36 @@ final class _CapturesViewState extends State<CapturesView> {
     _connectedKey = widget.controller.setupConnectedCaptureKey;
   }
 
+  void _handleInspectorChanged(bool open) {
+    final narrow = _lastWidth < 760;
+    if (narrow) return;
+    if (open) {
+      final ledgerWidthWithMaster = _lastWidth - _masterWidth;
+      if (_masterVisible && ledgerWidthWithMaster < 900 && _lastWidth >= 900) {
+        setState(() {
+          _masterVisible = false;
+          _autoCollapsedMaster = true;
+          _userToggledMasterDuringInspector = false;
+        });
+      }
+      return;
+    }
+    if (_autoCollapsedMaster) {
+      setState(() {
+        if (!_userToggledMasterDuringInspector) {
+          _masterVisible = true;
+        }
+        _autoCollapsedMaster = false;
+        _userToggledMasterDuringInspector = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        _lastWidth = constraints.maxWidth;
         final narrow = constraints.maxWidth < 760;
         final connected = widget.controller.setupConnectedCaptureKey;
         if (connected != _connectedKey) {
@@ -112,7 +143,13 @@ final class _CapturesViewState extends State<CapturesView> {
           masterVisible: _masterVisible,
           onToggleMaster: narrow
               ? null
-              : () => setState(() => _masterVisible = !_masterVisible),
+              : () => setState(() {
+                  if (_autoCollapsedMaster) {
+                    _userToggledMasterDuringInspector = true;
+                  }
+                  _masterVisible = !_masterVisible;
+                }),
+          onInspectorChanged: _handleInspectorChanged,
         );
         final Widget content;
         if (narrow) {
@@ -480,6 +517,10 @@ final class _CaptureMaster extends StatelessWidget {
                             capture,
                             captureEnvironment(capture, environments),
                           ),
+                          pendingApprovals: _matchingPendingApprovals(
+                            controller,
+                            capture,
+                          ).length,
                           activityAt: _activityAt(capture),
                           selected:
                               capture.key == controller.selectedCaptureKey,
@@ -498,6 +539,10 @@ final class _CaptureMaster extends StatelessWidget {
                             capture,
                             captureEnvironment(capture, environments),
                           ),
+                          pendingApprovals: _matchingPendingApprovals(
+                            controller,
+                            capture,
+                          ).length,
                           activityAt: _activityAt(capture),
                           selected:
                               capture.key == controller.selectedCaptureKey,
@@ -593,12 +638,14 @@ final class _CaptureRow extends StatelessWidget {
     required this.selected,
     required this.onPressed,
     this.cannotConnect = false,
+    this.pendingApprovals = 0,
   });
 
   final CaptureRecord capture;
 
   /// The agent cannot connect through ViberMate (see agentCannotConnect).
   final bool cannotConnect;
+  final int pendingApprovals;
   final AppCopy copy;
   final DateTime activityAt;
   final bool selected;
@@ -606,11 +653,15 @@ final class _CaptureRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final managed = capture.managedRun;
-    final subtitle =
+    final manualClass = capture.manualCapture?.clientClass;
+    final workspacePrefix =
         managed?.workspaceLabel ??
         managed?.cwd ??
-        capture.manualCapture?.clientClass ??
+        (manualClass != null
+            ? copy.localized('capture.manual.client_class', manualClass)
+            : null) ??
         capture.id;
     final activity = TimeFormat(copy).age(activityAt);
     final state = copy.localized('capture.state', capture.state);
@@ -621,28 +672,102 @@ final class _CaptureRow extends StatelessWidget {
         : cannotConnect
         ? copy('capture.cannot_connect.badge')
         : null;
-    return Semantics(
+    final summary = capture.summary;
+    final waitingApprovals =
+        pendingApprovals > 0 || (summary?.approvalsWaiting ?? 0) > 0;
+    final summarySpans = <({String text, Color color, FontWeight weight})>[];
+    if (waitingApprovals) {
+      summarySpans.add((
+        text: copy('capture.list.waiting_approval'),
+        color: colors.warning,
+        weight: FontWeight.w600,
+      ));
+    }
+    if (summary != null) {
+      if (summary.blocked > 0) {
+        summarySpans.add((
+          text: copy.format('capture.list.blocked', {'count': summary.blocked}),
+          color: colors.outcomeColor(RequestOutcomeTone.blocked),
+          weight: FontWeight.w600,
+        ));
+      }
+      if (summary.failed > 0) {
+        summarySpans.add((
+          text: copy.format('capture.list.failed', {'count': summary.failed}),
+          color: colors.outcomeColor(RequestOutcomeTone.failed),
+          weight: FontWeight.w600,
+        ));
+      }
+      if (summary.changed > 0) {
+        summarySpans.add((
+          text: copy.format('capture.list.changed', {'count': summary.changed}),
+          color: colors.outcomeColor(RequestOutcomeTone.changed),
+          weight: FontWeight.w500,
+        ));
+      }
+      if (summarySpans.isEmpty && summary.requests > 0) {
+        summarySpans.add((
+          text: copy('capture.list.all_forwarded'),
+          color: colors.textMuted,
+          weight: FontWeight.w400,
+        ));
+      }
+    }
+    final summaryPlain = summarySpans.map((item) => item.text).join(', ');
+    final baseStyle = Theme.of(context).textTheme.bodySmall;
+    final secondLine = summarySpans.isEmpty
+        ? Text(
+            workspacePrefix,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: baseStyle,
+          )
+        : Text.rich(
+            TextSpan(
+              style: baseStyle,
+              children: [
+                TextSpan(text: '$workspacePrefix · '),
+                for (var i = 0; i < summarySpans.length; i++) ...[
+                  if (i > 0) const TextSpan(text: ', '),
+                  TextSpan(
+                    text: summarySpans[i].text,
+                    style: baseStyle?.copyWith(
+                      color: summarySpans[i].color,
+                      fontWeight: summarySpans[i].weight,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          );
+    final rowContent = Semantics(
       key: Key('capture-row-${capture.key}'),
       selected: selected,
       button: true,
-      label: [capture.displayName, subtitle, state, ?outcome].join(', '),
+      label: [
+        capture.displayName,
+        workspacePrefix,
+        if (summaryPlain.isNotEmpty) summaryPlain,
+        state,
+        ?outcome,
+      ].join(', '),
       child: Material(
-        color: selected ? context.viberColors.selection : Colors.transparent,
+        color: selected ? colors.selection : Colors.transparent,
         child: InkWell(
           onTap: onPressed,
           canRequestFocus: true,
-          focusColor: context.viberColors.focus.withValues(alpha: 0.15),
+          focusColor: colors.focus.withValues(alpha: 0.15),
           child: Container(
             height: 8 + 40 * MediaQuery.textScalerOf(context).scale(13) / 13,
             decoration: BoxDecoration(
               border: Border(
                 left: BorderSide(
                   width: 2,
-                  color: selected
-                      ? context.viberColors.route
-                      : Colors.transparent,
+                  color: selected ? colors.route : Colors.transparent,
                 ),
-                bottom: BorderSide(color: context.viberColors.dividerSoft),
+                bottom: BorderSide(color: colors.dividerSoft),
               ),
             ),
             padding: const EdgeInsets.fromLTRB(8, 4, 7, 4),
@@ -669,35 +794,27 @@ final class _CaptureRow extends StatelessWidget {
                           Text(
                             activity,
                             key: Key('capture-activity-${capture.key}'),
-                            style: Theme.of(context).textTheme.bodySmall,
+                            style: baseStyle,
                           ),
                         ],
                       ),
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          Expanded(
-                            child: Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                          ),
+                          Expanded(child: secondLine),
                           if (outcome case final value?) ...[
                             const SizedBox(width: ViberSpacing.sm),
                             Text(
                               value,
                               key: Key('capture-outcome-${capture.key}'),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    // "Didn't start" is a failed outcome, as
-                                    // in the ledger; "Can't connect" is red.
-                                    color: capture.stoppedBeforeStart
-                                        ? context.viberColors.warning
-                                        : context.viberColors.danger,
-                                    fontWeight: FontWeight.w600,
-                                  ),
+                              style: baseStyle?.copyWith(
+                                // "Didn't start" is a failed outcome, as
+                                // in the ledger; "Can't connect" is red.
+                                color: capture.stoppedBeforeStart
+                                    ? colors.warning
+                                    : colors.danger,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ],
                         ],
@@ -711,6 +828,15 @@ final class _CaptureRow extends StatelessWidget {
         ),
       ),
     );
+    final preview = summary?.latestPreview?.trim();
+    if (preview != null && preview.isNotEmpty) {
+      return Tooltip(
+        message: preview,
+        waitDuration: const Duration(milliseconds: 450),
+        child: rowContent,
+      );
+    }
+    return rowContent;
   }
 }
 
@@ -756,6 +882,7 @@ final class _CaptureDetail extends StatelessWidget {
     required this.onDeleteCapture,
     required this.masterVisible,
     required this.onToggleMaster,
+    this.onInspectorChanged,
   });
 
   final WorkbenchController controller;
@@ -772,6 +899,7 @@ final class _CaptureDetail extends StatelessWidget {
   final VoidCallback onDeleteCapture;
   final bool masterVisible;
   final VoidCallback? onToggleMaster;
+  final ValueChanged<bool>? onInspectorChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -845,6 +973,7 @@ final class _CaptureDetail extends StatelessWidget {
         route == null ||
         route.accountPolicy.mode != 'fixed' ||
         account != null && endpoint != null && account.isLinkedTo(endpoint.id);
+    final pendingApprovals = _matchingPendingApprovals(controller, capture);
     final notice = controller.operationNotice;
     return ColoredBox(
       color: context.viberColors.canvas,
@@ -867,6 +996,52 @@ final class _CaptureDetail extends StatelessWidget {
                 label: Text(copy('setup.back')),
               ),
             ),
+          if (pendingApprovals.isNotEmpty)
+            Container(
+              key: const Key('capture-approval-banner'),
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: ViberSpacing.lg,
+                vertical: ViberSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: context.viberColors.warning.withValues(alpha: 0.10),
+                border: Border(
+                  bottom: BorderSide(
+                    color: context.viberColors.warning.withValues(alpha: 0.32),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.pending_actions_outlined,
+                    size: 16,
+                    color: context.viberColors.warning,
+                  ),
+                  const SizedBox(width: ViberSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      copy.format('capture.approval_banner', {
+                        'target':
+                            pendingApprovals.first.target ??
+                            pendingApprovals.first.subjectLabels.firstOrNull ??
+                            pendingApprovals.first.kind,
+                      }),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: ViberSpacing.sm),
+                  TextButton(
+                    key: const Key('capture-approval-banner-review'),
+                    onPressed: controller.openApprovalsSection,
+                    child: Text(copy('capture.approval_banner.review')),
+                  ),
+                ],
+              ),
+            ),
           if (controller.captureInspectionFailure case final failure?)
             ControlFailureNotice(
               message: failure.messageKey,
@@ -882,6 +1057,7 @@ final class _CaptureDetail extends StatelessWidget {
               dismissLabel: copy('common.dismiss'),
             ),
           _CaptureContext(
+            controller: controller,
             acp: controller.selectedACP,
             capture: capture,
             assignment: assignment,
@@ -972,6 +1148,7 @@ final class _CaptureDetail extends StatelessWidget {
                 : _CaptureConversationWorkspace(
                     controller: controller,
                     copy: copy,
+                    onInspectorChanged: onInspectorChanged,
                   ),
           ),
         ],
@@ -1081,10 +1258,12 @@ final class _CaptureConversationWorkspace extends StatefulWidget {
   const _CaptureConversationWorkspace({
     required this.controller,
     required this.copy,
+    this.onInspectorChanged,
   });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final ValueChanged<bool>? onInspectorChanged;
 
   @override
   State<_CaptureConversationWorkspace> createState() =>
@@ -1187,8 +1366,9 @@ final class _CaptureConversationWorkspaceState
                     canLoadEarlier: false,
                     loadingEarlier: false,
                     onLoadEarlier: () {},
-                    onReadConversation: null,
                     wholeSessionOnly: true,
+                    showScopePicker: false,
+                    onInspectorChanged: widget.onInspectorChanged,
                   )
                 : CaptureRequestOverview(
                     controller: controller,
@@ -1242,53 +1422,92 @@ final class _CaptureConversationWorkspaceState
             loadingEarlier: controller.captureActivitiesLoading,
             onLoadEarlier: () =>
                 unawaited(controller.loadMoreSelectedCapture()),
-            onReadConversation: () => controller.selectCaptureDetailMode(
-              CaptureDetailMode.conversation,
-            ),
+            showScopePicker: false,
+            onInspectorChanged: widget.onInspectorChanged,
           );
+    final totalRequests =
+        controller.captureHeaderSummary?.requests ??
+        conversations.fold<int>(0, (sum, item) => sum + item.turnCount);
+    final showScopePicker = conversations.length > 1;
     timeline = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            // On the Web the first layout can run before the CJK fallback font
-            // arrives, and equal-width segments keep that narrow measurement.
-            // A minimum width keeps either language's label whole.
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minWidth: 264),
-              child: SegmentedButton<CaptureDetailMode>(
-                key: const Key('capture-evidence-mode'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: CaptureDetailMode.requests,
-                    label: Text(
-                      copy('capture.summary.requests'),
-                      softWrap: false,
+          child: Wrap(
+            spacing: ViberSpacing.md,
+            runSpacing: ViberSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (showScopePicker)
+                _CaptureShowingPicker(
+                  sessions: sessions,
+                  conversations: conversations,
+                  selectedConversation: selected,
+                  wholeSession: controller.captureLedgerWholeSession,
+                  mode: controller.captureDetailMode,
+                  totalRequests: totalRequests,
+                  copy: copy,
+                  onSelectWholeSession: () =>
+                      controller.selectCaptureLedgerScope(true),
+                  onSelectConversation: (key) {
+                    final group = sessions
+                        .where(
+                          (session) =>
+                              session.conversations.any((c) => c.key == key),
+                        )
+                        .firstOrNull;
+                    if (group != null && group.key != _selectedSessionKey) {
+                      setState(() {
+                        _selectedSessionKey = group.key;
+                        _collapsed.clear();
+                      });
+                    }
+                    unawaited(
+                      controller.selectCaptureConversation(
+                        key,
+                        scopeLedger: true,
+                      ),
+                    );
+                  },
+                ),
+              // On the Web the first layout can run before the CJK fallback font
+              // arrives, and equal-width segments keep that narrow measurement.
+              // A minimum width keeps either language's label whole.
+              ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 264),
+                child: SegmentedButton<CaptureDetailMode>(
+                  key: const Key('capture-evidence-mode'),
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(
+                      value: CaptureDetailMode.requests,
+                      label: Text(
+                        copy('capture.summary.requests'),
+                        softWrap: false,
+                      ),
                     ),
-                  ),
-                  ButtonSegment(
-                    value: CaptureDetailMode.conversation,
-                    label: Text(
-                      copy('capture.summary.records'),
-                      softWrap: false,
+                    ButtonSegment(
+                      value: CaptureDetailMode.conversation,
+                      label: Text(
+                        copy('capture.summary.records'),
+                        softWrap: false,
+                      ),
                     ),
-                  ),
-                  ButtonSegment(
-                    value: CaptureDetailMode.overview,
-                    label: Text(
-                      copy('capture.summary.overview'),
-                      softWrap: false,
+                    ButtonSegment(
+                      value: CaptureDetailMode.overview,
+                      label: Text(
+                        copy('capture.summary.overview'),
+                        softWrap: false,
+                      ),
                     ),
-                  ),
-                ],
-                selected: {controller.captureDetailMode},
-                onSelectionChanged: (value) =>
-                    controller.selectCaptureDetailMode(value.single),
+                  ],
+                  selected: {controller.captureDetailMode},
+                  onSelectionChanged: (value) =>
+                      controller.selectCaptureDetailMode(value.single),
+                ),
               ),
-            ),
+            ],
           ),
         ),
         Expanded(
@@ -1305,10 +1524,7 @@ final class _CaptureConversationWorkspaceState
         ),
       ],
     );
-    final hasExactSession = sessions.any(
-      (session) => session.sessionId != null,
-    );
-    if (conversations.length <= 1 && !hasExactSession) return timeline;
+    if (conversations.length <= 1) return timeline;
 
     void selectSession(String key) {
       final session = sessions.where((value) => value.key == key).firstOrNull;
@@ -1319,32 +1535,19 @@ final class _CaptureConversationWorkspaceState
       });
       final preferred = _preferredSessionConversation(session.conversations);
       if (preferred != null) {
-        unawaited(controller.selectCaptureConversation(preferred.key));
+        unawaited(
+          controller.selectCaptureConversation(
+            preferred.key,
+            scopeLedger: true,
+          ),
+        );
       }
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.maxWidth < 1040) {
-          return Column(
-            children: [
-              _CaptureSessionSelector(
-                sessions: sessions,
-                selectedKey: _selectedSessionKey,
-                copy: copy,
-                onSelected: selectSession,
-              ),
-              if (visibleConversations.length > 1)
-                _CaptureConversationSelector(
-                  conversations: tree,
-                  selectedKey: controller.selectedCaptureConversationKey,
-                  copy: copy,
-                  onSelected: (key) =>
-                      unawaited(controller.selectCaptureConversation(key)),
-                ),
-              Expanded(child: timeline),
-            ],
-          );
+          return timeline;
         }
         final maximumWidth = math.min(
           _maximumDirectoryWidth,
@@ -1364,9 +1567,17 @@ final class _CaptureConversationWorkspaceState
                 selectedSessionKey: _selectedSessionKey,
                 collapsed: _collapsed,
                 selectedKey: controller.selectedCaptureConversationKey,
+                wholeSessionSelected:
+                    controller.captureLedgerWholeSession &&
+                    controller.captureDetailMode !=
+                        CaptureDetailMode.conversation,
+                totalRequests: totalRequests,
                 copy: copy,
-                onSelected: (key) =>
-                    unawaited(controller.selectCaptureConversation(key)),
+                onSelectWholeSession: () =>
+                    controller.selectCaptureLedgerScope(true),
+                onSelected: (key) => unawaited(
+                  controller.selectCaptureConversation(key, scopeLedger: true),
+                ),
                 onSessionSelected: selectSession,
                 onToggleBranch: (key) => setState(() {
                   if (!_collapsed.add(key)) _collapsed.remove(key);
@@ -1561,61 +1772,222 @@ final class _CaptureSessionSelector extends StatelessWidget {
   }
 }
 
-final class _CaptureConversationSelector extends StatelessWidget {
-  const _CaptureConversationSelector({
+final class _CaptureShowingPicker extends StatelessWidget {
+  const _CaptureShowingPicker({
+    required this.sessions,
     required this.conversations,
-    required this.selectedKey,
+    required this.selectedConversation,
+    required this.wholeSession,
+    required this.mode,
+    required this.totalRequests,
     required this.copy,
-    required this.onSelected,
+    required this.onSelectWholeSession,
+    required this.onSelectConversation,
   });
 
-  final List<CaptureConversationTreeEntry<ConversationSummary>> conversations;
-  final String? selectedKey;
+  final List<_CaptureSessionGroup> sessions;
+  final List<ConversationSummary> conversations;
+  final ConversationSummary? selectedConversation;
+  final bool wholeSession;
+  final CaptureDetailMode mode;
+  final int totalRequests;
   final AppCopy copy;
-  final ValueChanged<String> onSelected;
+  final VoidCallback onSelectWholeSession;
+  final ValueChanged<String> onSelectConversation;
+
+  static const _wholeValue = '__whole_session__';
+
+  String _sessionHeading(_CaptureSessionGroup session) {
+    if (session.sessionId == null) return copy('capture.session_unavailable');
+    final agent = switch (session.client) {
+      'codex' => 'Codex',
+      'claude' => 'Claude Code',
+      final value? => value,
+      null => 'Agent',
+    };
+    final startedAt = session.conversations
+        .map((c) => c.firstObservedAt)
+        .reduce((a, b) => a.isBefore(b) ? a : b);
+    return copy.format('capture.showing.agent_session_started', {
+      'agent': agent,
+      'time': TimeFormat.clock(startedAt),
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      key: const Key('capture-conversation-selector'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: context.viberColors.panel,
-        border: Border(bottom: BorderSide(color: context.viberColors.divider)),
-      ),
-      child: Row(
-        children: [
-          Text(
-            copy('capture.conversations'),
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Semantics(
-              label: copy('capture.conversation_select'),
-              child: CompactSelectField<String>(
-                key: ValueKey('capture-conversation-select:$selectedKey'),
-                initialValue: selectedKey,
-                isExpanded: true,
-                items: [
-                  for (final entry in conversations.indexed)
-                    DropdownMenuItem(
-                      value: entry.$2.value.key,
-                      child: Text(
-                        '${entry.$2.depth == 0 ? '' : '${'  ' * entry.$2.depth}\u21b3 '}'
-                        '${_captureConversationTitle(copy, entry.$2.value, entry.$1)}  ·  '
-                        '${copy.plural('conversations.turn_count', entry.$2.value.turnCount)}',
+    final colors = context.viberColors;
+    final text = Theme.of(context).textTheme;
+    final selectedIndex = selectedConversation == null
+        ? 0
+        : math.max(
+            0,
+            conversations.indexWhere((c) => c.key == selectedConversation!.key),
+          );
+    final selectedName = selectedConversation == null
+        ? copy('capture.showing.other')
+        : _captureConversationTitle(copy, selectedConversation!, selectedIndex);
+    final showingConversationOnly =
+        mode == CaptureDetailMode.conversation || !wholeSession;
+    final currentLabel = showingConversationOnly
+        ? selectedName
+        : copy.format('capture.showing.all', {'count': totalRequests});
+    final showSessionHeadings = sessions.length > 1;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${copy('capture.showing')}:',
+          style: text.labelMedium?.copyWith(color: colors.textMuted),
+        ),
+        const SizedBox(width: ViberSpacing.xs),
+        Flexible(
+          child: PopupMenuButton<String>(
+            key: const Key('capture-showing-picker'),
+            tooltip: copy('capture.showing'),
+            onSelected: (value) {
+              if (value == _wholeValue) {
+                onSelectWholeSession();
+              } else {
+                onSelectConversation(value);
+              }
+            },
+            itemBuilder: (context) {
+              final items = <PopupMenuEntry<String>>[];
+              if (mode != CaptureDetailMode.conversation) {
+                items.add(
+                  PopupMenuItem<String>(
+                    key: const Key('capture-showing-option-whole'),
+                    value: _wholeValue,
+                    child: Row(
+                      children: [
+                        Icon(
+                          wholeSession ? Icons.check : Icons.layers_outlined,
+                          size: 15,
+                          color: wholeSession ? colors.route : colors.textMuted,
+                        ),
+                        const SizedBox(width: ViberSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            copy.format('capture.showing.all', {
+                              'count': totalRequests,
+                            }),
+                            style: wholeSession
+                                ? text.titleSmall?.copyWith(color: colors.route)
+                                : text.bodyMedium,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                items.add(const PopupMenuDivider(height: 8));
+              }
+              for (final session in sessions) {
+                if (showSessionHeadings) {
+                  items.add(
+                    PopupMenuItem<String>(
+                      enabled: false,
+                      height: 28,
+                      child: Tooltip(
+                        message: session.sessionId ?? '',
+                        child: Text(
+                          _sessionHeading(session),
+                          style: text.labelSmall?.copyWith(
+                            color: colors.textMuted,
+                          ),
+                        ),
                       ),
                     ),
+                  );
+                }
+                final tree = _captureConversationTree(session.conversations);
+                for (final entry in tree.indexed) {
+                  final conv = entry.$2.value;
+                  final isSelected =
+                      showingConversationOnly &&
+                      selectedConversation?.key == conv.key;
+                  final title = conv.exchangeScoped
+                      ? copy('capture.showing.other')
+                      : _captureConversationTitle(copy, conv, entry.$1);
+                  final countLabel = copy.plural(
+                    'conversations.turn_count',
+                    conv.turnCount,
+                  );
+                  final indent = '  ' * entry.$2.depth;
+                  items.add(
+                    PopupMenuItem<String>(
+                      key: Key('capture-showing-option-${conv.key}'),
+                      value: conv.key,
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 18,
+                            child: isSelected
+                                ? Icon(
+                                    Icons.check,
+                                    size: 15,
+                                    color: colors.route,
+                                  )
+                                : null,
+                          ),
+                          Expanded(
+                            child: Text(
+                              '$indent$title · $countLabel',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: isSelected
+                                  ? text.titleSmall?.copyWith(
+                                      color: colors.route,
+                                    )
+                                  : text.bodyMedium,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+              }
+              return items;
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: ViberSpacing.sm,
+                vertical: 5,
+              ),
+              decoration: BoxDecoration(
+                color: colors.panel,
+                border: Border.all(color: colors.divider),
+                borderRadius: ViberMetrics.controlRadius,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 240),
+                      child: Text(
+                        currentLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelLarge,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: ViberSpacing.xs),
+                  Icon(
+                    Icons.arrow_drop_down,
+                    size: 18,
+                    color: colors.textMuted,
+                  ),
                 ],
-                onChanged: (value) {
-                  if (value != null) onSelected(value);
-                },
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1627,7 +1999,10 @@ final class _CaptureConversationDirectory extends StatelessWidget {
     required this.selectedSessionKey,
     required this.collapsed,
     required this.selectedKey,
+    required this.wholeSessionSelected,
+    required this.totalRequests,
     required this.copy,
+    required this.onSelectWholeSession,
     required this.onSelected,
     required this.onSessionSelected,
     required this.onToggleBranch,
@@ -1638,7 +2013,10 @@ final class _CaptureConversationDirectory extends StatelessWidget {
   final String? selectedSessionKey;
   final Set<String> collapsed;
   final String? selectedKey;
+  final bool wholeSessionSelected;
+  final int totalRequests;
   final AppCopy copy;
+  final VoidCallback onSelectWholeSession;
   final ValueChanged<String> onSelected;
   final ValueChanged<String> onSessionSelected;
   final ValueChanged<String> onToggleBranch;
@@ -1662,11 +2040,58 @@ final class _CaptureConversationDirectory extends StatelessWidget {
       color: context.viberColors.panel,
       child: Column(
         children: [
-          _CaptureSessionSelector(
-            sessions: sessions,
-            selectedKey: selectedSessionKey,
-            copy: copy,
-            onSelected: onSessionSelected,
+          if (sessions.length > 1)
+            _CaptureSessionSelector(
+              sessions: sessions,
+              selectedKey: selectedSessionKey,
+              copy: copy,
+              onSelected: onSessionSelected,
+            ),
+          Material(
+            color: wholeSessionSelected
+                ? context.viberColors.selection
+                : Colors.transparent,
+            child: InkWell(
+              key: const Key('capture-conversation-whole-session'),
+              onTap: onSelectWholeSession,
+              child: Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(
+                      width: 2,
+                      color: wholeSessionSelected
+                          ? context.viberColors.route
+                          : Colors.transparent,
+                    ),
+                    bottom: BorderSide(color: context.viberColors.dividerSoft),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.layers_outlined,
+                      size: 15,
+                      color: wholeSessionSelected
+                          ? context.viberColors.route
+                          : context.viberColors.textMuted,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        copy.format('capture.showing.all', {
+                          'count': totalRequests,
+                        }),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
           SectionLabel(
             label: copy('capture.conversations'),
@@ -1678,7 +2103,8 @@ final class _CaptureConversationDirectory extends StatelessWidget {
               itemBuilder: (context, index) {
                 final treeEntry = visibleConversations[index];
                 final conversation = treeEntry.value;
-                final selected = conversation.key == selectedKey;
+                final selected =
+                    !wholeSessionSelected && conversation.key == selectedKey;
                 final title = _captureConversationTitle(
                   copy,
                   conversation,
@@ -1793,11 +2219,12 @@ final class _ConversationBranchStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final color = switch (status) {
-      'pending' => context.viberColors.warning,
-      'failed' => context.viberColors.danger,
-      'canceled' => context.viberColors.textFaint,
-      _ => context.viberColors.verified,
+      'pending' => colors.outcomeColor(RequestOutcomeTone.inProgress),
+      'failed' => colors.outcomeColor(RequestOutcomeTone.failed),
+      'canceled' => colors.textFaint,
+      _ => colors.outcomeColor(RequestOutcomeTone.succeeded, forChart: true),
     };
     final icon = switch (status) {
       'pending' => Icons.hourglass_top_rounded,
@@ -1986,6 +2413,11 @@ String _captureConversationTitle(
   final actorId = identity?.actorId?.trim();
   return switch (conversation.conversation.kind) {
     'main' => copy('capture.conversation_main'),
+    'agent'
+        when identity?.actorIsSubagent == true &&
+            actorLabel != null &&
+            actorLabel.isNotEmpty =>
+      copy.format('capture.showing.subagent', {'name': actorLabel}),
     'agent' when actorLabel != null && actorLabel.isNotEmpty => actorLabel,
     'agent'
         when displayName != null &&
@@ -2066,8 +2498,9 @@ IconData _captureConversationIcon(ConversationSummary conversation) =>
       _ => Icons.swap_horiz,
     };
 
-final class _CaptureContext extends StatelessWidget {
+final class _CaptureContext extends StatefulWidget {
   const _CaptureContext({
+    required this.controller,
     this.acp,
     required this.capture,
     required this.assignment,
@@ -2092,6 +2525,7 @@ final class _CaptureContext extends StatelessWidget {
     required this.onSearch,
   });
 
+  final WorkbenchController controller;
   final CaptureRecord capture;
   final ACPRecord? acp;
   final CaptureAssignment? assignment;
@@ -2116,7 +2550,26 @@ final class _CaptureContext extends StatelessWidget {
   final VoidCallback onSearch;
 
   @override
+  State<_CaptureContext> createState() => _CaptureContextState();
+}
+
+final class _CaptureContextState extends State<_CaptureContext> {
+  bool _detailsExpanded = false;
+
+  @override
+  void didUpdateWidget(covariant _CaptureContext oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.capture.key != widget.capture.key) {
+      _detailsExpanded = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final capture = widget.capture;
+    final acp = widget.acp;
+    final copy = widget.copy;
+    final colors = context.viberColors;
     final source = acp != null || capture.isACP
         ? 'vibermate acp'
         : capture.isManual
@@ -2129,38 +2582,59 @@ final class _CaptureContext extends StatelessWidget {
         : copy('capture.source.managed');
     final aggregate = acp != null
         ? copy.format('acp.counts', {
-            'sessions': acp!.sessions.length,
-            'prompts': acp!.prompts.length,
+            'sessions': acp.sessions.length,
+            'prompts': acp.prompts.length,
           })
         : capture.isACP
         ? copy('acp.transport')
-        : !conversationsLoaded
+        : !widget.conversationsLoaded
         ? '—'
         : _captureAggregate(
             copy,
-            conversations,
+            widget.conversations,
             exchangeScoped: capture.isManual,
-            hasEarlier: hasEarlierConversations,
+            hasEarlier: widget.hasEarlierConversations,
           );
+    final stateColor = capture.running ? colors.verified : colors.textMuted;
+    final stateChip = Container(
+      key: const Key('capture-state-chip'),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: stateColor.withValues(alpha: 0.10),
+        border: Border.all(color: stateColor.withValues(alpha: 0.32)),
+        borderRadius: ViberMetrics.controlRadius,
+      ),
+      child: Text(
+        copy.localized('capture.state', capture.state),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          color: stateColor,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+    final showDetailSearch = !widget.masterVisible || widget.showBack;
     return Container(
-      color: context.viberColors.panel,
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 7),
+      color: colors.panel,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          final phoneHeader = constraints.maxWidth < 600;
           // Manual Captures have multiple longer actions. Give their Wrap the
           // full pane width instead of letting an unbounded Row crowd out the
           // Capture identity.
           final compact = constraints.maxWidth < 520 || capture.isManual;
           final canManage =
-              capture.isManual && capture.running && !confirmRevoke;
+              capture.isManual && capture.running && !widget.confirmRevoke;
           final revokeButton = OutlinedButton.icon(
             key: const Key('manual-capture-revoke'),
-            onPressed: mutating ? null : () => onConfirmRevoke(true),
+            onPressed: widget.mutating
+                ? null
+                : () => widget.onConfirmRevoke(true),
             icon: const Icon(Icons.link_off, size: 14),
             label: Text(copy('capture.revoke')),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.viberColors.warning,
-            ),
+            style: OutlinedButton.styleFrom(foregroundColor: colors.warning),
           );
           // Deleting a Capture is the one action here that removes evidence,
           // so it is offered only once the Capture has stopped: while it runs
@@ -2168,7 +2642,9 @@ final class _CaptureContext extends StatelessWidget {
           // Neutral at rest: the red is kept for the dialog's last step.
           final deleteButton = OutlinedButton.icon(
             key: const Key('capture-delete'),
-            onPressed: mutating || capture.running ? null : () => onDelete(),
+            onPressed: widget.mutating || capture.running
+                ? null
+                : () => widget.onDelete(),
             icon: const Icon(Icons.delete_outline, size: 14),
             label: Text(copy('deletion.capture.confirm')),
           );
@@ -2180,7 +2656,7 @@ final class _CaptureContext extends StatelessWidget {
               if (canManage) ...[
                 OutlinedButton.icon(
                   key: const Key('manual-capture-rotate'),
-                  onPressed: mutating ? null : onRotate,
+                  onPressed: widget.mutating ? null : widget.onRotate,
                   icon: const Icon(Icons.sync_lock, size: 14),
                   label: Text(copy('capture.manual.rotate')),
                 ),
@@ -2189,21 +2665,22 @@ final class _CaptureContext extends StatelessWidget {
               if (!capture.running) deleteButton,
             ],
           );
+          final showExpandedBody = !phoneHeader || _detailsExpanded;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  if (onToggleMaster case final toggle?) ...[
+                  if (widget.onToggleMaster case final toggle?) ...[
                     IconButton(
                       key: const Key('capture-directory-toggle'),
                       onPressed: toggle,
                       tooltip: copy(
-                        masterVisible
+                        widget.masterVisible
                             ? 'common.hide_directory'
                             : 'common.show_directory',
                       ),
-                      icon: Icon(Icons.view_sidebar_outlined, size: 15),
+                      icon: const Icon(Icons.view_sidebar_outlined, size: 15),
                       constraints: const BoxConstraints.tightFor(
                         width: 24,
                         height: 24,
@@ -2212,127 +2689,225 @@ final class _CaptureContext extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
-                  if (showBack) ...[
+                  if (widget.showBack) ...[
                     IconButton(
-                      onPressed: onBack,
+                      onPressed: widget.onBack,
                       tooltip: copy('common.back'),
                       icon: const Icon(Icons.arrow_back, size: 17),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 30,
-                        height: 30,
+                      constraints: BoxConstraints.tightFor(
+                        width: phoneHeader ? 26 : 30,
+                        height: phoneHeader ? 26 : 30,
                       ),
                       padding: EdgeInsets.zero,
                     ),
-                    const SizedBox(width: 4),
+                    SizedBox(width: phoneHeader ? 2 : 4),
                   ],
-                  IconButton(
-                    key: const Key('evidence-search-open-detail'),
-                    onPressed: onSearch,
-                    tooltip: copy('evidence_search.open'),
-                    icon: const Icon(Icons.manage_search, size: 17),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 24,
-                      height: 24,
+                  if (showDetailSearch) ...[
+                    IconButton(
+                      key: const Key('evidence-search-open-detail'),
+                      onPressed: widget.onSearch,
+                      tooltip: copy('evidence_search.open'),
+                      icon: const Icon(Icons.manage_search, size: 17),
+                      constraints: BoxConstraints.tightFor(
+                        width: phoneHeader ? 22 : 24,
+                        height: phoneHeader ? 22 : 24,
+                      ),
+                      padding: EdgeInsets.zero,
                     ),
-                    padding: EdgeInsets.zero,
+                    SizedBox(width: phoneHeader ? 2 : 4),
+                  ],
+                  _CaptureGlyph(
+                    capture: capture,
+                    size: phoneHeader ? 22 : 30,
+                    glyphSize: phoneHeader ? 14 : 18,
                   ),
-                  const SizedBox(width: 4),
-                  _CaptureGlyph(capture: capture, size: 30, glyphSize: 18),
-                  const SizedBox(width: 8),
+                  SizedBox(width: phoneHeader ? 6 : 8),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 2,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Expanded(
-                              child: Text(
-                                capture.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(
-                                  context,
-                                ).textTheme.headlineSmall,
-                              ),
+                            Text(
+                              capture.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: phoneHeader
+                                  ? Theme.of(context).textTheme.titleSmall
+                                  : Theme.of(context).textTheme.headlineSmall,
                             ),
+                            stateChip,
                           ],
                         ),
-                        const SizedBox(height: 2),
-                        _CaptureSummaryLine(
-                          metadata: _captureMetadata(copy, capture, source),
-                          aggregate: aggregate,
-                          detail: detail,
-                        ),
-                        if (acp == null &&
-                            !capture.isACP &&
-                            conversationsLoaded &&
-                            capture.managedRun != null) ...[
-                          const SizedBox(height: 3),
-                          _CaptureClientCompatibility(
-                            key: Key(
-                              'capture-client-compatibility-${capture.key}',
-                            ),
-                            capture: capture,
-                            managed: capture.managedRun!,
-                            conversations: conversations,
-                            copy: copy,
-                            blocked: agentCannotConnect(
-                              capture,
-                              captureEnvironment(
-                                capture,
-                                environments,
-                                assignedId: assignment?.environmentId,
-                              ),
-                            ),
-                          ),
-                          if (protections case final value?
-                              when value.captureKey == capture.key &&
-                                  value.protections.isNotEmpty) ...[
-                            const SizedBox(height: 3),
-                            _CaptureClientProtections(
-                              key: Key(
-                                'capture-client-protections-${capture.key}',
-                              ),
-                              protections: value.protections,
+                        if (!phoneHeader) ...[
+                          const SizedBox(height: 2),
+                          if (acp == null && !capture.isACP)
+                            _CaptureHeaderStats(
+                              controller: widget.controller,
+                              conversations: widget.conversations,
+                              conversationsLoaded: widget.conversationsLoaded,
+                              hasEarlier: widget.hasEarlierConversations,
+                              metadata: _captureMetadata(copy, capture, source),
+                              detail: detail,
                               copy: copy,
+                            )
+                          else
+                            _CaptureSummaryLine(
+                              metadata: _captureMetadata(copy, capture, source),
+                              aggregate: aggregate,
+                              detail: detail,
                             ),
+                          if (acp == null &&
+                              !capture.isACP &&
+                              widget.conversationsLoaded &&
+                              capture.managedRun != null) ...[
+                            const SizedBox(height: 3),
+                            _CaptureClientCompatibility(
+                              key: Key(
+                                'capture-client-compatibility-${capture.key}',
+                              ),
+                              capture: capture,
+                              managed: capture.managedRun!,
+                              conversations: widget.conversations,
+                              copy: copy,
+                              blocked: agentCannotConnect(
+                                capture,
+                                captureEnvironment(
+                                  capture,
+                                  widget.environments,
+                                  assignedId: widget.assignment?.environmentId,
+                                ),
+                              ),
+                            ),
+                            if (widget.protections case final value?
+                                when value.captureKey == capture.key &&
+                                    value.protections.isNotEmpty) ...[
+                              const SizedBox(height: 3),
+                              _CaptureClientProtections(
+                                key: Key(
+                                  'capture-client-protections-${capture.key}',
+                                ),
+                                protections: value.protections,
+                                copy: copy,
+                              ),
+                            ],
                           ],
                         ],
                       ],
                     ),
                   ),
-                  if (hasHeaderActions && !compact) ...[
+                  if (phoneHeader)
+                    TextButton(
+                      key: const Key('capture-header-details-toggle'),
+                      onPressed: () =>
+                          setState(() => _detailsExpanded = !_detailsExpanded),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(copy('capture.header.details')),
+                          const SizedBox(width: 2),
+                          Icon(
+                            _detailsExpanded
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (hasHeaderActions && !compact) ...[
                     const SizedBox(width: 8),
                     headerActions,
                   ],
                 ],
               ),
-              if (hasHeaderActions && compact) ...[
+              if (phoneHeader && _detailsExpanded) ...[
+                const SizedBox(height: 6),
+                if (acp == null && !capture.isACP)
+                  _CaptureHeaderStats(
+                    controller: widget.controller,
+                    conversations: widget.conversations,
+                    conversationsLoaded: widget.conversationsLoaded,
+                    hasEarlier: widget.hasEarlierConversations,
+                    metadata: _captureMetadata(copy, capture, source),
+                    detail: detail,
+                    copy: copy,
+                  )
+                else
+                  _CaptureSummaryLine(
+                    metadata: _captureMetadata(copy, capture, source),
+                    aggregate: aggregate,
+                    detail: detail,
+                  ),
+                if (acp == null &&
+                    !capture.isACP &&
+                    widget.conversationsLoaded &&
+                    capture.managedRun != null) ...[
+                  const SizedBox(height: 3),
+                  _CaptureClientCompatibility(
+                    key: Key('capture-client-compatibility-${capture.key}'),
+                    capture: capture,
+                    managed: capture.managedRun!,
+                    conversations: widget.conversations,
+                    copy: copy,
+                    blocked: agentCannotConnect(
+                      capture,
+                      captureEnvironment(
+                        capture,
+                        widget.environments,
+                        assignedId: widget.assignment?.environmentId,
+                      ),
+                    ),
+                  ),
+                  if (widget.protections case final value?
+                      when value.captureKey == capture.key &&
+                          value.protections.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    _CaptureClientProtections(
+                      key: Key('capture-client-protections-${capture.key}'),
+                      protections: value.protections,
+                      copy: copy,
+                    ),
+                  ],
+                ],
+              ],
+              if (showExpandedBody && hasHeaderActions && compact) ...[
                 const SizedBox(height: 7),
                 Align(alignment: Alignment.centerLeft, child: headerActions),
               ],
-              const SizedBox(height: 6),
-              if (acp == null && !capture.isACP)
-                _EnvironmentScopeControls(
+              if (showExpandedBody && acp == null && !capture.isACP) ...[
+                const SizedBox(height: 6),
+                _RequestPathStrip(
+                  controller: widget.controller,
                   capture: capture,
-                  assignment: assignment,
-                  environments: environments,
+                  assignment: widget.assignment,
+                  environments: widget.environments,
                   copy: copy,
-                  routeDetail: routeDetail,
-                  mutating: mutating,
-                  onApplyLatest: onApplyLatestEnvironment,
+                  mutating: widget.mutating,
+                  onApplyLatest: widget.onApplyLatestEnvironment,
                 ),
-              if (confirmRevoke) ...[
+              ],
+              if (widget.confirmRevoke) ...[
                 const SizedBox(height: 9),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(9),
                   decoration: BoxDecoration(
-                    color: context.viberColors.warning.withValues(alpha: 0.08),
+                    color: colors.warning.withValues(alpha: 0.08),
                     border: Border.all(
-                      color: context.viberColors.warning.withValues(
-                        alpha: 0.32,
-                      ),
+                      color: colors.warning.withValues(alpha: 0.32),
                     ),
                     borderRadius: ViberMetrics.surfaceRadius,
                   ),
@@ -2345,7 +2920,7 @@ final class _CaptureContext extends StatelessWidget {
                                 Icon(
                                   Icons.info_outline,
                                   size: 16,
-                                  color: context.viberColors.warning,
+                                  color: colors.warning,
                                 ),
                                 const SizedBox(width: 7),
                                 Expanded(
@@ -2375,16 +2950,18 @@ final class _CaptureContext extends StatelessWidget {
                                     key: const Key(
                                       'manual-capture-revoke-cancel',
                                     ),
-                                    onPressed: mutating
+                                    onPressed: widget.mutating
                                         ? null
-                                        : () => onConfirmRevoke(false),
+                                        : () => widget.onConfirmRevoke(false),
                                     child: Text(copy('common.cancel')),
                                   ),
                                   FilledButton(
                                     key: const Key(
                                       'manual-capture-revoke-confirm',
                                     ),
-                                    onPressed: mutating ? null : onRevoke,
+                                    onPressed: widget.mutating
+                                        ? null
+                                        : widget.onRevoke,
                                     style: dangerFilledButtonStyle(context),
                                     child: Text(copy('capture.revoke.action')),
                                   ),
@@ -2398,7 +2975,7 @@ final class _CaptureContext extends StatelessWidget {
                             Icon(
                               Icons.info_outline,
                               size: 16,
-                              color: context.viberColors.warning,
+                              color: colors.warning,
                             ),
                             const SizedBox(width: 8),
                             Expanded(
@@ -2422,15 +2999,17 @@ final class _CaptureContext extends StatelessWidget {
                             ),
                             TextButton(
                               key: const Key('manual-capture-revoke-cancel'),
-                              onPressed: mutating
+                              onPressed: widget.mutating
                                   ? null
-                                  : () => onConfirmRevoke(false),
+                                  : () => widget.onConfirmRevoke(false),
                               child: Text(copy('common.cancel')),
                             ),
                             const SizedBox(width: 4),
                             FilledButton(
                               key: const Key('manual-capture-revoke-confirm'),
-                              onPressed: mutating ? null : onRevoke,
+                              onPressed: widget.mutating
+                                  ? null
+                                  : widget.onRevoke,
                               style: dangerFilledButtonStyle(context),
                               child: Text(copy('capture.revoke.action')),
                             ),
@@ -2441,6 +3020,120 @@ final class _CaptureContext extends StatelessWidget {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+final class _CaptureHeaderStats extends StatelessWidget {
+  const _CaptureHeaderStats({
+    required this.controller,
+    required this.conversations,
+    required this.conversationsLoaded,
+    required this.hasEarlier,
+    required this.metadata,
+    required this.detail,
+    required this.copy,
+  });
+
+  final WorkbenchController controller;
+  final List<ConversationSummary> conversations;
+  final bool conversationsLoaded;
+  final bool hasEarlier;
+  final String metadata;
+  final String detail;
+  final AppCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final text = Theme.of(context).textTheme;
+    final summary = controller.captureHeaderSummary;
+    final usage = controller.captureHeaderUsage;
+    final requestCountLabel = summary != null
+        ? '${summary.requests}'
+        : !conversationsLoaded
+        ? '—'
+        : _requestTotal(conversations, hasEarlier: hasEarlier).label;
+    final statSegments = <({String label, Color color})>[
+      (
+        label: copy.format('capture.header.stat.requests', {
+          'count': requestCountLabel,
+        }),
+        color: colors.text,
+      ),
+      if (summary != null &&
+          summary.hasScriptCounts &&
+          summary.changedCount > 0)
+        (
+          label: copy.format('capture.header.stat.changed', {
+            'count': summary.changedCount,
+          }),
+          color: colors.outcomeColor(RequestOutcomeTone.changed),
+        ),
+      if (summary != null &&
+          summary.hasScriptCounts &&
+          summary.blockedCount > 0)
+        (
+          label: copy.format('capture.header.stat.blocked', {
+            'count': summary.blockedCount,
+          }),
+          color: colors.outcomeColor(RequestOutcomeTone.blocked),
+        ),
+      if (summary != null && summary.failedExcludingBlocked > 0)
+        (
+          label: copy.format('capture.header.stat.failed', {
+            'count': summary.failedExcludingBlocked,
+          }),
+          color: colors.outcomeColor(RequestOutcomeTone.failed),
+        ),
+      if (usage?.total case final total? when total.cost.pricedCalls > 0)
+        (
+          label: copy.format('capture.header.stat.cost', {
+            'cost': usageCostLabel(total.cost),
+          }),
+          color: colors.textMuted,
+        ),
+    ];
+    final plainStats = statSegments.map((segment) => segment.label).join(' · ');
+    return Tooltip(
+      message: '$plainStats. $metadata. $detail',
+      child: Wrap(
+        spacing: 10,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text.rich(
+            key: const Key('capture-aggregate-summary'),
+            TextSpan(
+              style: text.labelMedium?.copyWith(color: colors.text),
+              children: [
+                for (var i = 0; i < statSegments.length; i++) ...[
+                  if (i > 0)
+                    TextSpan(
+                      text: ' · ',
+                      style: text.bodySmall?.copyWith(color: colors.textFaint),
+                    ),
+                  TextSpan(
+                    text: statSegments[i].label,
+                    style: text.labelMedium?.copyWith(
+                      color: statSegments[i].color,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          if (metadata.isNotEmpty)
+            Text(
+              metadata,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall,
+            ),
+        ],
       ),
     );
   }
@@ -2793,220 +3486,282 @@ final class _CaptureClientProtections extends StatelessWidget {
   }
 }
 
-final class _EnvironmentScopeControls extends StatelessWidget {
-  const _EnvironmentScopeControls({
+final class _RequestPathStrip extends StatelessWidget {
+  const _RequestPathStrip({
+    required this.controller,
     required this.capture,
     required this.assignment,
     required this.environments,
     required this.copy,
-    required this.routeDetail,
     required this.mutating,
     required this.onApplyLatest,
   });
 
+  final WorkbenchController controller;
   final CaptureRecord capture;
   final CaptureAssignment? assignment;
   final List<EnvironmentRecord> environments;
   final AppCopy copy;
-  final String routeDetail;
   final bool mutating;
   final VoidCallback onApplyLatest;
 
   @override
   Widget build(BuildContext context) {
-    final assigned = assignment?.environmentId;
-    final assignedName = environments
-        .where((environment) => environment.id == assigned)
-        .map((environment) => environmentDisplayName(environment, copy))
-        .firstOrNull;
+    final colors = context.viberColors;
+    final text = Theme.of(context).textTheme;
+    if (assignment == null) {
+      final statusMessage = copy(
+        controller.selectedCaptureLaunchIncomplete
+            ? 'capture.assignment.missing'
+            : controller.detailLoading
+            ? 'common.loading'
+            : 'capture.assignment.unavailable',
+      );
+      return Container(
+        key: const Key('capture-environment-scope'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: colors.panelRaised,
+          border: Border.all(color: colors.dividerSoft),
+          borderRadius: ViberMetrics.surfaceRadius,
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                statusMessage,
+                style: text.bodySmall?.copyWith(color: colors.textMuted),
+              ),
+            ),
+            ContextHelpButton(
+              key: const Key('capture-environment-help'),
+              title: copy('capture.environment.current'),
+              tooltip: copy('capture.environment.current'),
+              message: copy(
+                capture.running
+                    ? 'capture.environment.help'
+                    : 'capture.environment.history',
+              ),
+              copy: copy,
+            ),
+          ],
+        ),
+      );
+    }
+    final assignedId = assignment?.environmentId;
     final latest = environments
-        .where((environment) => environment.id == assigned)
+        .where((environment) => environment.id == assignedId)
         .firstOrNull;
+    final assignedName = latest != null
+        ? environmentDisplayName(latest, copy)
+        : assignedId ?? '—';
+    final path = summarizeRequestPath(
+      capture: capture,
+      environment: latest,
+      assignment: assignment,
+      endpoints: controller.data?.endpoints ?? const [],
+      accounts: controller.data?.accounts ?? const [],
+    );
     final updateAvailable =
         capture.running &&
         assignment != null &&
         latest != null &&
         latest.state == 'active' &&
         latest.revision > assignment!.environmentRevision;
-    final revisions = assignment == null
-        ? null
-        : copy.format(
-            updateAvailable
-                ? 'capture.environment.revisions_update'
-                : 'capture.environment.revisions',
-            {
-              'launch': assignment!.launchEnvironmentRevision,
-              'current': assignment!.environmentRevision,
-              if (latest != null) 'latest': latest.revision,
-            },
-          );
-    final visibleDetails = [
-      if (routeDetail.isNotEmpty) routeDetail,
-      ?revisions,
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _EnvironmentScopeRow(
-          key: const Key('capture-environment-scope'),
-          icon: Icons.adjust,
-          tone: context.viberColors.route,
-          title: copy('capture.environment.current'),
-          visibleDetail: visibleDetails.isEmpty
-              ? null
-              : visibleDetails.join(' · '),
-          detail: [
-            if (routeDetail.isNotEmpty) routeDetail,
-            copy(
-              capture.running
-                  ? 'capture.environment.help'
-                  : 'capture.environment.history',
-            ),
-          ].join('. '),
-          control: _ReadOnlyEnvironmentValue(
-            key: const Key('capture-environment-readonly'),
-            name: assignedName ?? assigned ?? '—',
-          ),
-        ),
-        if (updateAvailable)
-          Padding(
-            padding: const EdgeInsets.only(left: 28, top: 2),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: OutlinedButton.icon(
-                key: const Key('capture-environment-apply-latest'),
-                onPressed: mutating ? null : onApplyLatest,
-                icon: const Icon(Icons.update, size: 14),
-                label: Text(copy('capture.environment.apply_latest')),
+    final versionChanged =
+        updateAvailable ||
+        (assignment != null &&
+            assignment!.launchEnvironmentRevision !=
+                assignment!.environmentRevision);
+
+    Widget node({
+      required String labelKey,
+      required String value,
+      VoidCallback? onTap,
+      String? tooltip,
+      Key? buttonKey,
+    }) {
+      final valueWidget = onTap == null
+          ? Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: text.bodySmall?.copyWith(
+                color: colors.text,
+                fontWeight: FontWeight.w500,
               ),
+            )
+          : InkWell(
+              key: buttonKey,
+              onTap: onTap,
+              borderRadius: ViberMetrics.controlRadius,
+              child: Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.bodySmall?.copyWith(
+                  color: colors.route,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            );
+      final column = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            copy(labelKey),
+            style: text.labelSmall?.copyWith(color: colors.textFaint),
+          ),
+          const SizedBox(height: 1),
+          valueWidget,
+        ],
+      );
+      return tooltip == null || tooltip.isEmpty
+          ? column
+          : Tooltip(message: tooltip, child: column);
+    }
+
+    Widget arrow() => Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Icon(Icons.chevron_right, size: 14, color: colors.textFaint),
+    );
+
+    final scriptsValue = path == null || path.activeScriptCount == 0
+        ? copy('capture.path.scripts_none')
+        : copy.format('capture.path.scripts_active', {
+            'count': path.activeScriptCount,
+          });
+    final sendsToValue = path == null || path.passthrough
+        ? copy('capture.path.passthrough')
+        : (path.serviceName ?? copy('environment.destination.original'));
+    final accountValue = path == null || path.passthrough
+        ? copy('common.client_passthrough')
+        : path.selectorName != null
+        ? copy.format('capture.path.script_account', {
+            'selector': path.selectorName!,
+          })
+        : (path.accountName ?? copy('common.client_passthrough'));
+    final exitValue = path == null || path.directExit
+        ? copy('environment.egress.proxy.direct')
+        : (path.exitName ?? copy('environment.egress.proxy.direct'));
+
+    final openRouting = assignedId == null || latest == null
+        ? null
+        : () => unawaited(
+            controller.inspectEnvironmentRevision(
+              assignedId,
+              assignment?.environmentRevision ?? latest.revision,
             ),
-          ),
-      ],
-    );
-  }
-}
+          );
 
-final class _ReadOnlyEnvironmentValue extends StatelessWidget {
-  const _ReadOnlyEnvironmentValue({required this.name, super.key});
-
-  final String name;
-
-  @override
-  Widget build(BuildContext context) {
     return Container(
-      height: ViberMetrics.controlHeight,
-      alignment: Alignment.centerLeft,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      key: const Key('capture-environment-scope'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
       decoration: BoxDecoration(
-        color: context.viberColors.canvas,
-        borderRadius: ViberMetrics.controlRadius,
+        color: colors.panelRaised,
+        border: Border.all(color: colors.dividerSoft),
+        borderRadius: ViberMetrics.surfaceRadius,
       ),
-      child: Text(
-        name,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: Theme.of(
-          context,
-        ).textTheme.titleSmall?.copyWith(color: context.viberColors.textMuted),
-      ),
-    );
-  }
-}
-
-final class _EnvironmentScopeRow extends StatelessWidget {
-  const _EnvironmentScopeRow({
-    required this.icon,
-    required this.tone,
-    required this.title,
-    required this.detail,
-    required this.control,
-    this.visibleDetail,
-    super.key,
-  });
-
-  final IconData icon;
-  final Color tone;
-  final String title;
-  final String detail;
-  final Widget control;
-  final String? visibleDetail;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: '$title. $detail',
-      container: true,
-      child: Tooltip(
-        message: detail,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 280;
-              final label = Row(
-                children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: tone.withValues(alpha: 0.08),
-                      borderRadius: ViberMetrics.controlRadius,
-                    ),
-                    child: Icon(icon, size: 13, color: tone),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.titleSmall,
-                        ),
-                        if (visibleDetail case final value?)
-                          Text(
-                            value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  Icon(
-                    Icons.info_outline,
-                    size: 12,
-                    color: context.viberColors.textFaint,
-                  ),
-                ],
-              );
-              if (compact) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    label,
-                    if (control is! SizedBox) ...[
-                      const SizedBox(height: 4),
-                      control,
-                    ],
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: label),
-                  const SizedBox(width: 8),
-                  SizedBox(width: 170, child: control),
-                ],
-              );
-            },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.start,
+            children: [
+              node(labelKey: 'capture.path.agent', value: capture.displayName),
+              arrow(),
+              node(
+                labelKey: 'capture.path.scripts',
+                value: scriptsValue,
+                tooltip: path?.scriptNames.join(', '),
+                buttonKey: const Key('capture-path-scripts-link'),
+                onTap: () =>
+                    controller.openScriptInLibrary(path?.scriptIds.firstOrNull),
+              ),
+              arrow(),
+              node(
+                labelKey: 'capture.path.sends_to',
+                value: sendsToValue,
+                buttonKey: const Key('capture-path-service-link'),
+                onTap: path?.passthrough == true ? null : openRouting,
+              ),
+              arrow(),
+              node(
+                labelKey: 'capture.path.account',
+                value: accountValue,
+                buttonKey: const Key('capture-path-account-link'),
+                onTap: path == null || path.passthrough
+                    ? null
+                    : path.selectorScriptId != null
+                    ? () =>
+                          controller.openScriptInLibrary(path.selectorScriptId)
+                    : path.accountId != null
+                    ? () => controller.openAccountInAccounts(path.accountId)
+                    : null,
+              ),
+              arrow(),
+              node(
+                labelKey: 'capture.path.exit',
+                value: exitValue,
+                buttonKey: const Key('capture-path-exit-link'),
+                onTap: () => controller.openNetworkExitInExits(path?.exitId),
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 5),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              InkWell(
+                key: const Key('capture-path-routing-set'),
+                onTap: openRouting,
+                borderRadius: ViberMetrics.controlRadius,
+                child: Text(
+                  '${copy.format('capture.path.routing_set', {'name': assignedName})} ›',
+                  style: text.labelSmall?.copyWith(
+                    color: openRouting == null
+                        ? colors.textMuted
+                        : colors.route,
+                  ),
+                ),
+              ),
+              if (versionChanged) ...[
+                Text(
+                  copy('capture.path.current_settings'),
+                  style: text.labelSmall?.copyWith(color: colors.textMuted),
+                ),
+                Text(
+                  copy('capture.path.changed_since_start'),
+                  key: const Key('capture-environment-changed'),
+                  style: text.labelSmall?.copyWith(color: colors.warning),
+                ),
+              ],
+              ContextHelpButton(
+                key: const Key('capture-environment-help'),
+                title: copy('capture.environment.current'),
+                tooltip: copy('capture.environment.current'),
+                message: copy(
+                  capture.running
+                      ? 'capture.environment.help'
+                      : 'capture.environment.history',
+                ),
+                copy: copy,
+              ),
+              if (updateAvailable)
+                OutlinedButton.icon(
+                  key: const Key('capture-environment-apply-latest'),
+                  onPressed: mutating ? null : onApplyLatest,
+                  icon: const Icon(Icons.update, size: 14),
+                  label: Text(copy('capture.environment.apply_latest')),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -3836,6 +4591,26 @@ String _durationLabel(int seconds, AppCopy copy) {
   });
 }
 
+List<ApprovalRecord> _matchingPendingApprovals(
+  WorkbenchController controller,
+  CaptureRecord capture,
+) {
+  final approvals = controller.pendingApprovals;
+  if (approvals == null || approvals.isEmpty) return const [];
+  final runId = capture.captureRunId;
+  return approvals
+      .where((approval) {
+        if (approval.state != 'pending') return false;
+        if (approval.subjectRefs.contains(capture.id) ||
+            approval.subjectRefs.contains(capture.key) ||
+            (runId != null && approval.subjectRefs.contains(runId))) {
+          return true;
+        }
+        return false;
+      })
+      .toList(growable: false);
+}
+
 String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
   final managed = capture.managedRun;
   final parts = <String>[
@@ -3843,9 +4618,11 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
     if (_usefulLabel(managed?.deviceName)) managed!.deviceName!,
     if (_usefulLabel(managed?.localUserLabel)) managed!.localUserLabel!,
     if (capture.isManual && capture.manualCapture != null)
-      copy('capture.manual.client_class.${capture.manualCapture!.clientClass}'),
+      copy.localized(
+        'capture.manual.client_class',
+        capture.manualCapture!.clientClass,
+      ),
     source,
-    copy.localized('capture.state', capture.state),
   ];
   return parts.join('  ·  ');
 }
@@ -3907,12 +4684,17 @@ String _captureAggregate(
   required bool exchangeScoped,
   required bool hasEarlier,
 }) {
-  final count = _requestTotal(conversations, hasEarlier: hasEarlier).label;
+  final count = _requestTotal(conversations, hasEarlier: hasEarlier);
   final values = <String>[
-    copy.format(
-      exchangeScoped ? 'conversation.exchanges' : 'conversation.turns',
-      {'count': count},
-    ),
+    count.hasEarlier
+        ? copy.format(
+            exchangeScoped ? 'conversation.exchanges' : 'conversation.turns',
+            {'count': count.label},
+          )
+        : copy.plural(
+            exchangeScoped ? 'conversation.exchanges' : 'conversation.turns',
+            count.total,
+          ),
   ];
   if (!exchangeScoped && conversations.length > 1) {
     values.add(

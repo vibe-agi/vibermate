@@ -817,7 +817,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('native-tool-reader')), findsOneWidget);
+      expect(find.byKey(const Key('capture-request-overview')), findsOneWidget);
+      expect(find.byKey(const Key('native-tool-reader')), findsNothing);
       expect(
         tester.takeException(),
         isNull,

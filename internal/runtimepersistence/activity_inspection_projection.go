@@ -17,7 +17,7 @@ import (
 func activityScopeWhere(q activity.PageRequest, prefix string) (string, []any) {
 	where := []string{prefix + `kind IN('exchange.started','exchange.completed')`}
 	args := []any{}
-	for _, f := range []struct{ column, value string }{{"capture_run_id", q.CaptureRunID}, {"manual_capture_id", q.ManualCaptureID}, {"environment_id", q.EnvironmentID}} {
+	for _, f := range []struct{ column, value string }{{"capture_run_id", q.CaptureRunID}, {"manual_capture_id", q.ManualCaptureID}, {"environment_id", q.EnvironmentID}, {"conversation_projection_id", q.ConversationProjectionID}} {
 		if f.value != "" {
 			where = append(where, prefix+f.column+"<>'' AND "+prefix+f.column+"=?")
 			args = append(args, f.value)
@@ -149,14 +149,14 @@ func (r *ActivityInspectionReader) SummarizeExchanges(ctx context.Context, q act
 	defer s.close()
 	var cte string
 	var args []any
-	columns := `a.subject_id,a.status,a.reason_code,a.occurred_at_unix_ms`
+	columns := `a.subject_id,a.status,a.reason_code,a.occurred_at_unix_ms,{{script_outcomes}}`
 	if q.SessionID != "" {
 		cte, args, err = r.sessionIDs(s, q)
 		if err == nil {
 			cte, args, err = s.canonicalFromIDs(activity.PageRequest{}, columns, cte, args, true)
 		}
 	} else {
-		cte, args, err = s.canonicalRelation(activity.PageRequest{CaptureRunID: q.CaptureRunID, ManualCaptureID: q.ManualCaptureID}, columns)
+		cte, args, err = s.canonicalRelation(activity.PageRequest{CaptureRunID: q.CaptureRunID, ManualCaptureID: q.ManualCaptureID, ConversationProjectionID: q.ConversationID}, columns)
 	}
 	if err != nil {
 		return activity.ExchangeSummary{}, err
@@ -227,6 +227,31 @@ func (r *ActivityInspectionReader) SummarizeExchanges(ctx context.Context, q act
 			return activity.ExchangeSummary{}, err
 		}
 	}
+	scriptRows, err := s.tx.QueryContext(s.lease.ctx, cte+` SELECT reason_code,script_outcomes FROM canonical WHERE reason_code='message_transform_blocked' OR script_outcomes IS NOT NULL`, args...)
+	if err != nil {
+		return activity.ExchangeSummary{}, err
+	}
+	for scriptRows.Next() {
+		var reason string
+		var encoded []byte
+		if err = scriptRows.Scan(&reason, &encoded); err != nil {
+			break
+		}
+		blocked, changed, scriptErr := classifyScriptSummaryRow(reason, encoded)
+		if scriptErr != nil {
+			err = ErrInspectionUnavailable
+			break
+		}
+		if blocked {
+			result.Blocked++
+		}
+		if changed {
+			result.Changed++
+		}
+	}
+	if err = errors.Join(err, scriptRows.Err(), scriptRows.Close()); err != nil {
+		return activity.ExchangeSummary{}, err
+	}
 	var expiry time.Time
 	if q.SessionID == "" {
 		available, expires, bodyErr := r.launchBodies(s, q)
@@ -245,6 +270,109 @@ func (r *ActivityInspectionReader) SummarizeExchanges(ctx context.Context, q act
 		return activity.ExchangeSummary{}, ErrInspectionChanged
 	}
 	return result, nil
+}
+
+func (r *ActivityInspectionReader) SummarizeCaptures(
+	ctx context.Context,
+	refs []captureidentity.Reference,
+) (resultValue map[captureidentity.Reference]activity.CaptureActivitySummary, resultErr error) {
+	if r.catalog != nil {
+		defer func(caller context.Context) { resultErr = r.catalog.classifyReadCancellation(caller, resultErr) }(ctx)
+	}
+	summaries := make(map[captureidentity.Reference]activity.CaptureActivitySummary, len(refs))
+	if len(refs) == 0 {
+		return summaries, nil
+	}
+	var runIDs, manualIDs []string
+	for _, ref := range refs {
+		if ref.Validate() != nil {
+			continue
+		}
+		if ref.Kind == captureidentity.KindManagedRun {
+			runIDs = append(runIDs, ref.ID)
+		} else if ref.Kind == captureidentity.KindManualCapture {
+			manualIDs = append(manualIDs, ref.ID)
+		}
+	}
+	if len(runIDs) == 0 && len(manualIDs) == 0 {
+		return summaries, nil
+	}
+	s, err := r.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer s.close()
+	var idSelects []string
+	var args []any
+	for ordinal := range s.lease.sources {
+		var clauses []string
+		if len(runIDs) > 0 {
+			clauses = append(clauses, "capture_run_id IN ("+sqlPlaceholders(len(runIDs))+")")
+			for _, id := range runIDs {
+				args = append(args, id)
+			}
+		}
+		if len(manualIDs) > 0 {
+			clauses = append(clauses, "manual_capture_id IN ("+sqlPlaceholders(len(manualIDs))+")")
+			for _, id := range manualIDs {
+				args = append(args, id)
+			}
+		}
+		idSelects = append(idSelects, fmt.Sprintf(
+			`SELECT subject_id FROM s%d.runtime_activities WHERE kind IN('exchange.started','exchange.completed') AND (%s)`,
+			ordinal, strings.Join(clauses, " OR "),
+		))
+	}
+	cte := `WITH ids AS (` + strings.Join(idSelects, ` UNION `) + `)`
+	columns := `a.subject_id,a.capture_run_id,a.manual_capture_id,a.status,a.reason_code,{{script_outcomes}}`
+	cte, args, err = s.canonicalFromIDs(activity.PageRequest{}, columns, cte, args, false)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.tx.QueryContext(s.lease.ctx, cte+` SELECT capture_run_id,manual_capture_id,status,reason_code,script_outcomes FROM canonical`, args...)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var runID, manualID, reason string
+		var status activity.Status
+		var encoded []byte
+		if err = rows.Scan(&runID, &manualID, &status, &reason, &encoded); err != nil {
+			break
+		}
+		var ref captureidentity.Reference
+		if runID != "" {
+			ref = captureidentity.Reference{Kind: captureidentity.KindManagedRun, ID: runID}
+		} else if manualID != "" {
+			ref = captureidentity.Reference{Kind: captureidentity.KindManualCapture, ID: manualID}
+		} else {
+			continue
+		}
+		blocked, changed, scriptErr := classifyScriptSummaryRow(reason, encoded)
+		if scriptErr != nil {
+			err = ErrInspectionUnavailable
+			break
+		}
+		entry := summaries[ref]
+		entry.Requests++
+		if blocked {
+			entry.Blocked++
+		} else if status == activity.StatusFailed {
+			entry.Failed++
+		}
+		if changed {
+			entry.Changed++
+		}
+		summaries[ref] = entry
+	}
+	if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	s.endSQL()
+	if err = r.Check(s.lease.ctx, s.token); err != nil {
+		return nil, err
+	}
+	return summaries, nil
 }
 func (r *ActivityInspectionReader) launchBodies(s *activityInspectionRead, q activity.SummaryScope) (bool, time.Time, error) {
 	kind, id := "managed_run", q.CaptureRunID

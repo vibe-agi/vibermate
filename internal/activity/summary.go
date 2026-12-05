@@ -6,11 +6,13 @@ import (
 	"time"
 )
 
-// SummaryScope selects one launch or one proven native client session. A
-// session may span launches; its client is part of its identity, not a label.
+// SummaryScope selects one launch (optionally narrowed to one conversation) or
+// one proven native client session. A session may span launches; its client is
+// part of its identity, not a label.
 type SummaryScope struct {
 	CaptureRunID    string `json:"captureRunId,omitempty"`
 	ManualCaptureID string `json:"manualCaptureId,omitempty"`
+	ConversationID  string `json:"conversationId,omitempty"`
 	Client          string `json:"client,omitempty"`
 	SessionID       string `json:"sessionId,omitempty"`
 }
@@ -20,7 +22,11 @@ func (scope SummaryScope) Validate() error {
 	session := scope.Client != "" || scope.SessionID != ""
 	if launch == session || (PageRequest{
 		Limit: 1, CaptureRunID: scope.CaptureRunID, ManualCaptureID: scope.ManualCaptureID,
+		ConversationProjectionID: scope.ConversationID,
 	}).Validate() != nil {
+		return ErrInvalidEvent
+	}
+	if session && scope.ConversationID != "" {
 		return ErrInvalidEvent
 	}
 	if session && (validateIdentity("client", scope.Client, false) != nil ||
@@ -28,6 +34,17 @@ func (scope SummaryScope) Validate() error {
 		return ErrInvalidEvent
 	}
 	return nil
+}
+
+// CaptureActivitySummary carries compact per-session request outcome counts
+// for the Sessions list so rows can surface attention without per-row reads.
+// Failed excludes requests blocked on purpose by a script.
+type CaptureActivitySummary struct {
+	Requests         int `json:"requests"`
+	Changed          int `json:"changed"`
+	Blocked          int `json:"blocked"`
+	Failed           int `json:"failed"`
+	ApprovalsWaiting int `json:"approvalsWaiting,omitempty"`
 }
 
 type FailureCount struct {
@@ -58,6 +75,8 @@ type ExchangeSummary struct {
 	Requests            int                        `json:"requests"`
 	Succeeded           int                        `json:"succeeded"`
 	Failed              int                        `json:"failed"`
+	Blocked             int                        `json:"blocked,omitempty"`
+	Changed             int                        `json:"changed,omitempty"`
 	Canceled            int                        `json:"canceled"`
 	Pending             int                        `json:"pending"`
 	FirstObservedAt     *time.Time                 `json:"firstObservedAt"`
@@ -84,4 +103,27 @@ func (manager *Manager) SummarizeExchanges(ctx context.Context, scope SummarySco
 		result.GeneratedAt = manager.clock.Now().UTC()
 	}
 	return result, err
+}
+
+type captureSummaryRepository interface {
+	SummarizeCaptures(context.Context, []captureidentity.Reference) (map[captureidentity.Reference]CaptureActivitySummary, error)
+}
+
+func (manager *Manager) SummarizeCaptures(
+	ctx context.Context,
+	refs []captureidentity.Reference,
+) (map[captureidentity.Reference]CaptureActivitySummary, error) {
+	if manager == nil {
+		return nil, ErrInvalidEvent
+	}
+	reader, ok := manager.repository.(captureSummaryRepository)
+	if !ok {
+		return map[captureidentity.Reference]CaptureActivitySummary{}, nil
+	}
+	operation, finish, err := manager.begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer finish()
+	return reader.SummarizeCaptures(operation, refs)
 }

@@ -206,7 +206,7 @@ Future<void> openCaptureConversation(
   final pane = find.byKey(const Key('capture-conversation-pane'));
   final label = find.descendant(
     of: pane,
-    matching: find.text(conversationLabel),
+    matching: find.textContaining(conversationLabel),
   );
   final row = find.ancestor(
     of: label.first,
@@ -1725,7 +1725,7 @@ void main() {
       expect(find.text('Session conversation'), findsOneWidget);
       // The Capture header is an aggregate over every proven Conversation,
       // independent of how many rows the selected timeline has paged in.
-      expect(find.textContaining('224 turns'), findsOneWidget);
+      expect(find.textContaining('Requests 224'), findsOneWidget);
       expect(
         find.byKey(const Key('capture-aggregate-summary')),
         findsOneWidget,
@@ -1733,7 +1733,7 @@ void main() {
       await openRetainedRequests(tester);
       await tester.tap(find.byKey(const Key('conversation-load-earlier')));
       await tester.pumpAndSettle();
-      expect(find.textContaining('224 turns'), findsOneWidget);
+      expect(find.textContaining('Requests 224'), findsOneWidget);
       expect(find.byKey(const Key('conversation-load-earlier')), findsNothing);
       expect(tester.takeException(), isNull);
 
@@ -1766,11 +1766,10 @@ void main() {
     final currentScope = find.byKey(const Key('capture-environment-scope'));
     expect(currentScope, findsOneWidget);
     expect(
-      find.descendant(of: currentScope, matching: find.text('Work')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('capture-environment-readonly')),
+      find.descendant(
+        of: find.byKey(const Key('capture-path-routing-set')),
+        matching: find.textContaining('Work'),
+      ),
       findsOneWidget,
     );
     expect(
@@ -1788,10 +1787,7 @@ void main() {
     await tester.tap(finishedCapture);
     await tester.pumpAndSettle();
 
-    expect(
-      find.byKey(const Key('capture-environment-readonly')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('capture-path-routing-set')), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const Key('capture-environment-scope')),
@@ -1840,6 +1836,10 @@ void main() {
         final row = find.byKey(const Key('capture-row-managed_run:run-9'));
         await tester.ensureVisible(row);
         await tester.tap(row);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const Key('capture-header-details-toggle')),
+        );
         await tester.pumpAndSettle();
 
         final section = find.byKey(
@@ -2105,17 +2105,22 @@ void main() {
       await tester.pumpAndSettle();
       await openCaptureConversation(tester, capture: 'managed_run:run-2');
 
-      final selector = find.byKey(const Key('capture-session-selector'));
-      expect(selector, findsOneWidget);
-      expect(
-        tester.getSize(selector).height,
-        lessThan(size.width >= 1024 ? 52 : 90),
-      );
+      final showingPicker = find.byKey(const Key('capture-showing-picker'));
+      expect(showingPicker, findsOneWidget);
+      if (size.width < 600) {
+        expect(
+          find.byKey(const Key('capture-header-details-toggle')),
+          findsOneWidget,
+        );
+        await tester.tap(
+          find.byKey(const Key('capture-header-details-toggle')),
+        );
+        await tester.pumpAndSettle();
+      }
       expect(
         find.byKey(const Key('capture-client-compatibility-managed_run:run-2')),
         findsOneWidget,
       );
-      expect(find.text('仅过滤证据，不会切换客户端会话。'), findsNothing);
       if (size.width == 1280) {
         expect(
           tester
@@ -2124,18 +2129,6 @@ void main() {
           greaterThan(400),
         );
       }
-      await tester.tap(find.byKey(const Key('capture-session-help')));
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsOneWidget);
-      expect(find.text('仅过滤证据，不会切换客户端会话。'), findsOneWidget);
-      await tester.tap(
-        find.descendant(
-          of: find.byType(AlertDialog),
-          matching: find.byType(TextButton),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }
@@ -2175,9 +2168,7 @@ void main() {
       final action = find.byKey(const Key('capture-environment-apply-latest'));
       expect(action, findsOneWidget);
       expect(
-        find.textContaining(
-          'Routing set version 7 (started on 7) · version 8 is available',
-        ),
+        find.byKey(const Key('capture-environment-changed')),
         findsOneWidget,
       );
 
@@ -2188,7 +2179,7 @@ void main() {
       expect(controller.selectedAssignment?.launchEnvironmentRevision, 7);
       expect(controller.selectedAssignment?.environmentRevision, 8);
       expect(
-        find.textContaining('Routing set version 8 (started on 7)'),
+        find.byKey(const Key('capture-environment-changed')),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -2209,8 +2200,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Claude Code').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture-header-details-toggle')));
+    await tester.pumpAndSettle();
 
-    expect(find.text('流量策略'), findsOneWidget);
+    expect(find.textContaining('流量策略'), findsWidgets);
     expect(find.byKey(const Key('capture-environment-scope')), findsOneWidget);
     expect(
       find.descendant(
@@ -2219,10 +2212,7 @@ void main() {
       ),
       findsNothing,
     );
-    expect(
-      find.byKey(const Key('capture-environment-readonly')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('capture-path-routing-set')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -2241,8 +2231,8 @@ void main() {
       );
       await tester.pumpAndSettle();
       await showCaptureConversation(tester);
-      expect(find.text('Independent exchanges'), findsOneWidget);
-      expect(find.textContaining('24 exchanges'), findsOneWidget);
+      expect(find.text('Requests'), findsWidgets);
+      expect(find.textContaining('Requests 24'), findsWidgets);
       expect(find.text('24 turns'), findsNothing);
       expect(find.bySemanticsLabel('Turn map'), findsNothing);
       expect(tester.takeException(), isNull);
@@ -2280,7 +2270,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await openCaptureConversation(tester, capture: 'managed_run:run-1');
-      expect(find.textContaining('195 requests'), findsWidgets);
+      expect(find.textContaining('Requests 224'), findsWidgets);
 
       final turn = find.byKey(
         const Key('conversation-turn-run-1-exchange-222'),
@@ -2301,7 +2291,7 @@ void main() {
             matching: find.byWidgetPredicate(
               (widget) =>
                   widget is Text &&
-                  RegExp(r'^Turn \d+$').hasMatch(widget.data ?? ''),
+                  RegExp(r'^Request \d+$').hasMatch(widget.data ?? ''),
             ),
           )
           .first;
@@ -2496,8 +2486,8 @@ void main() {
         find.textContaining('You are an interactive agent'),
         findsOneWidget,
       );
-      expect(find.text('Frozen routing and attempt evidence'), findsOneWidget);
-      final evidenceTitle = find.text('Frozen routing and attempt evidence');
+      expect(find.text('Delivery attempts'), findsOneWidget);
+      final evidenceTitle = find.text('Delivery attempts');
       final evidenceSummary = find.byKey(
         const Key('exchange-evidence-summary-run-1-exchange-222'),
       );
@@ -2524,7 +2514,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(rawEvidence);
       await tester.pumpAndSettle();
-      expect(find.text('6 boundary messages'), findsOneWidget);
+      expect(find.text('6 messages'), findsOneWidget);
       final rawReveal = find.byKey(
         const Key('raw-reveal-raw-preview-run-1-exchange-222'),
       );
@@ -2780,7 +2770,7 @@ void main() {
     await tester.tap(compare);
     await tester.pumpAndSettle();
 
-    expect(find.text('比较请求与响应阶段'), findsOneWidget);
+    expect(find.text('转发途中的改动'), findsOneWidget);
     expect(find.text('/body/model'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -2908,7 +2898,10 @@ void main() {
     await ensureTurnVisible(tester, turn);
     await tester.tap(turn);
     await tester.pumpAndSettle();
-    expect(find.text('The upstream rate limit was reached.'), findsOneWidget);
+    expect(
+      find.text('This account hit its rate limit or quota.'),
+      findsOneWidget,
+    );
     expect(
       find.text(
         'Check this account’s quota or wait for the provider reset before retrying.',
@@ -2941,8 +2934,8 @@ void main() {
     await ensureTurnVisible(tester, turn);
     await tester.tap(turn);
     await tester.pumpAndSettle();
-    expect(find.text('上游服务拒绝了本次请求。'), findsOneWidget);
-    expect(find.text('检查所选账号是否有权使用该服务和模型；必要时刷新账号凭据。'), findsOneWidget);
+    expect(find.text('AI 服务不接受此账号。'), findsOneWidget);
+    expect(find.text('在「账号」中检查此账号：替换密钥或重新登录，并确认它可以使用此模型。'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -3415,7 +3408,7 @@ void main() {
         conversationLabel: 'reviewer',
       );
 
-      expect(find.text('reviewer'), findsWidgets);
+      expect(find.textContaining('reviewer'), findsWidgets);
       expect(find.textContaining('16 requests'), findsWidgets);
       expect(
         find.byKey(const Key('conversation-subconversations')),
@@ -3484,7 +3477,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await openCaptureConversation(tester, capture: 'managed_run:run-1');
+    await tester.tap(find.byKey(const Key('capture-header-details-toggle')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('vibermate run'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('capture-header-details-toggle')));
+    await tester.pumpAndSettle();
     expect(
       find.byWidgetPredicate(
         (widget) =>
@@ -3539,7 +3536,7 @@ void main() {
     expect(tester.getCenter(rawSection).dy, lessThan(740));
     await tester.tap(rawSection);
     await tester.pumpAndSettle();
-    expect(find.text('6 条边界消息'), findsOneWidget);
+    expect(find.text('6 条消息'), findsOneWidget);
     final rawReveal = find.byKey(
       const Key('raw-reveal-raw-preview-run-1-exchange-222'),
     );
@@ -3576,9 +3573,11 @@ void main() {
     );
     await tester.tap(find.text('Figma Desktop').first);
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('capture-header-details-toggle')));
+    await tester.pumpAndSettle();
     expect(find.text('Revoke proxy login'), findsOneWidget);
     await showCaptureConversation(tester);
-    expect(find.text('Independent exchanges'), findsOneWidget);
+    expect(find.text('Requests'), findsWidgets);
     expect(
       tester.takeException(),
       isNull,
@@ -3608,7 +3607,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Independent exchanges'), findsOneWidget);
+    expect(find.text('Requests'), findsWidgets);
     expect(find.text('Revoke proxy login'), findsNothing);
     expect(tester.takeException(), isNull);
 
@@ -3765,7 +3764,7 @@ void main() {
       await tester.tap(find.text('Figma Desktop').first);
       await tester.pumpAndSettle();
       await showCaptureConversation(tester);
-      expect(find.text('Independent exchanges'), findsOneWidget);
+      expect(find.text('Requests'), findsWidgets);
       await tester.tap(find.byKey(const Key('manual-capture-rotate')));
       await tester.pumpAndSettle();
       expect(find.text('Rotate this proxy credential?'), findsOneWidget);
@@ -3784,7 +3783,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Independent exchanges'), findsOneWidget);
+      expect(find.text('Requests'), findsWidgets);
       expect(find.text('preview-password-3'), findsNothing);
       expect(tester.takeException(), isNull);
 
@@ -5557,10 +5556,7 @@ void main() {
             .mode,
         'javascript',
       );
-      expect(
-        find.textContaining('JavaScript rule · Workspace account · v1'),
-        findsWidgets,
-      );
+      expect(find.textContaining('Script: Workspace account'), findsWidgets);
       expect(tester.takeException(), isNull);
       controller.dispose();
       await tester.pumpWidget(const SizedBox.shrink());

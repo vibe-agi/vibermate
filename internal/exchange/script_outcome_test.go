@@ -23,7 +23,7 @@ func TestAttemptObservationReportsScriptOutcomes(t *testing.T) {
 	}{
 		{name: "unchanged", script: `const size = request.body.length;`, wantCalls: 1, want: messagetransform.OutcomeUnchanged},
 		{name: "changed", script: `request.headers["x-audited"] = ["yes"];`, wantCalls: 1, want: messagetransform.OutcomeChanged},
-		{name: "blocked", script: `runtime.block("secret-detected");`, wantReason: ReasonMessageTransformFailed, want: messagetransform.OutcomeBlocked, wantBlock: "secret-detected"},
+		{name: "blocked", script: `runtime.block("secret-detected");`, wantReason: ReasonMessageTransformBlocked, want: messagetransform.OutcomeBlocked, wantBlock: "secret-detected"},
 		{name: "failed", script: `throw new Error(request.body);`, wantReason: ReasonMessageTransformFailed, want: messagetransform.OutcomeFailed},
 	} {
 		t.Run(test.name, func(t *testing.T) {

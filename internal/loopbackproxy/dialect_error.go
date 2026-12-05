@@ -330,6 +330,9 @@ func exchangeReasonMessage(reason exchange.ReasonCode) string {
 	case exchange.ReasonMessageTransformFailed:
 		return "ViberMate could not apply the configured message transform (" +
 			string(reason) + ")."
+	case exchange.ReasonMessageTransformBlocked:
+		return "ViberMate blocked this request with a configured message script (" +
+			string(reason) + ")."
 	default:
 		return "ViberMate could not complete this request (" + string(reason) + ")."
 	}
@@ -339,6 +342,7 @@ func exchangeFailureShouldNotRetry(reason exchange.ReasonCode) bool {
 	switch reason {
 	case exchange.ReasonProviderCredentialUnavailable,
 		exchange.ReasonMessageTransformFailed,
+		exchange.ReasonMessageTransformBlocked,
 		exchange.ReasonCyberAccessProgramUnavailable:
 		return true
 	default:

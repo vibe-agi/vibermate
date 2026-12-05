@@ -16,6 +16,9 @@ Future<void> showRawEvidenceDiffDialog(
   required String exchangeId,
   required RawEvidencePage page,
   required AppCopy copy,
+  String? agentName,
+  String? serviceName,
+  List<ScriptOutcome> scripts = const [],
 }) => showDialog<void>(
   context: context,
   builder: (_) => _RawEvidenceDiffDialog(
@@ -23,6 +26,9 @@ Future<void> showRawEvidenceDiffDialog(
     exchangeId: exchangeId,
     page: page,
     copy: copy,
+    agentName: agentName,
+    serviceName: serviceName,
+    scripts: scripts,
   ),
 );
 
@@ -32,12 +38,18 @@ final class _RawEvidenceDiffDialog extends StatefulWidget {
     required this.exchangeId,
     required this.page,
     required this.copy,
+    this.agentName,
+    this.serviceName,
+    this.scripts = const [],
   });
 
   final WorkbenchController controller;
   final String exchangeId;
   final RawEvidencePage page;
   final AppCopy copy;
+  final String? agentName;
+  final String? serviceName;
+  final List<ScriptOutcome> scripts;
 
   @override
   State<_RawEvidenceDiffDialog> createState() => _RawEvidenceDiffDialogState();
@@ -156,9 +168,60 @@ final class _RawEvidenceDiffDialogState extends State<_RawEvidenceDiffDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              copy('exchange.raw.diff.boundary'),
+              copy('exchange.raw.diff.sources_hint'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            const SizedBox(height: ViberSpacing.xs),
+            Text(
+              copy('exchange.raw.diff.boundary'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.viberColors.textMuted,
+              ),
+            ),
+            for (final script in widget.scripts.where(
+              (item) =>
+                  item.changedMessage &&
+                  (item.isRequestStage == (_selected == 'request')),
+            )) ...[
+              const SizedBox(height: ViberSpacing.sm),
+              Container(
+                key: Key(
+                  'raw-evidence-diff-script-${script.scriptId ?? script.name ?? 'script'}',
+                ),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: ViberSpacing.sm,
+                  vertical: ViberSpacing.xs,
+                ),
+                decoration: BoxDecoration(
+                  color: context.viberColors.route.withValues(alpha: 0.08),
+                  border: Border.all(
+                    color: context.viberColors.route.withValues(alpha: 0.28),
+                  ),
+                  borderRadius: ViberMetrics.controlRadius,
+                ),
+                child: Text(
+                  copy.format('exchange.raw.diff.script_summary', {
+                    'script':
+                        script.name ??
+                        script.scriptId ??
+                        copy('ledger.detail.script'),
+                    'part': copy(
+                      script.headersChanged && script.bodyChanged
+                          ? 'exchange.raw.diff.part.both'
+                          : script.headersChanged
+                          ? 'exchange.raw.diff.part.headers'
+                          : 'exchange.raw.diff.part.body',
+                    ),
+                    'before': _groupedInt(script.bytesBefore),
+                    'after': _groupedInt(script.bytesAfter),
+                  }),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.route,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: ViberSpacing.md),
             CompactSegmentedControl<String>(
               key: const Key('raw-evidence-diff-direction'),
@@ -185,12 +248,12 @@ final class _RawEvidenceDiffDialogState extends State<_RawEvidenceDiffDialog> {
             ResponsiveFormGrid(
               children: [
                 _stage(
-                  pair.leftLabel,
+                  _sideLabel(pair, left: true),
                   pair.left,
                   comparison?.leftDecoded ?? false,
                 ),
                 _stage(
-                  pair.rightLabel,
+                  _sideLabel(pair, left: false),
                   pair.right,
                   comparison?.rightDecoded ?? false,
                 ),
@@ -228,27 +291,69 @@ final class _RawEvidenceDiffDialogState extends State<_RawEvidenceDiffDialog> {
     );
   }
 
-  Widget _stage(String labelKey, RawEvidenceEnvelope? envelope, bool decoded) {
+  String _sideLabel(_RawEvidencePair pair, {required bool left}) {
+    final copy = widget.copy;
+    final agent = widget.agentName?.trim() ?? '';
+    final service = widget.serviceName?.trim() ?? '';
+    if (pair.id == 'request') {
+      if (left && agent.isNotEmpty) {
+        return copy.format('exchange.raw.diff.sent_by', {'agent': agent});
+      }
+      if (!left && service.isNotEmpty) {
+        return copy.format('exchange.raw.diff.sent_to', {'service': service});
+      }
+    } else {
+      if (left && service.isNotEmpty) {
+        return copy.format('exchange.raw.diff.from_service', {
+          'service': service,
+        });
+      }
+      if (!left && agent.isNotEmpty) {
+        return copy.format('exchange.raw.diff.to_agent', {'agent': agent});
+      }
+    }
+    return copy(left ? pair.leftLabel : pair.rightLabel);
+  }
+
+  Widget _stage(String label, RawEvidenceEnvelope? envelope, bool decoded) {
     final copy = widget.copy;
     final encoding = envelope?.contentEncoding?.trim().toLowerCase() ?? '';
+    final decodedNote = decoded
+        ? (encoding == 'gzip'
+              ? copy('exchange.raw.diff.decoded_gzip')
+              : copy.format('exchange.raw.diff.decoded', {
+                  'encoding': encoding,
+                }))
+        : null;
     return CompactLabeledControl(
-      label: copy(labelKey),
-      child: Container(
-        padding: const EdgeInsets.all(ViberSpacing.sm),
-        decoration: BoxDecoration(
-          color: context.viberColors.panelRaised,
-          border: Border.all(color: context.viberColors.dividerSoft),
-          borderRadius: ViberMetrics.controlRadius,
-        ),
-        child: Text(
-          envelope == null
-              ? copy('exchange.raw.diff.reason.missing_stage')
-              : decoded
-              ? copy.format('exchange.raw.diff.decoded', {'encoding': encoding})
-              : copy('exchange.raw.diff.original'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
+      label: label,
+      child: envelope == null
+          ? Container(
+              padding: const EdgeInsets.all(ViberSpacing.sm),
+              decoration: BoxDecoration(
+                color: context.viberColors.panelRaised,
+                border: Border.all(color: context.viberColors.dividerSoft),
+                borderRadius: ViberMetrics.controlRadius,
+              ),
+              child: Text(
+                copy('exchange.raw.diff.reason.missing_stage'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          : decodedNote != null
+          ? Container(
+              padding: const EdgeInsets.all(ViberSpacing.sm),
+              decoration: BoxDecoration(
+                color: context.viberColors.panelRaised,
+                border: Border.all(color: context.viberColors.dividerSoft),
+                borderRadius: ViberMetrics.controlRadius,
+              ),
+              child: Text(
+                decodedNote,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            )
+          : const SizedBox.shrink(),
     );
   }
 
@@ -303,7 +408,7 @@ final class _RawEvidenceDiffDialogState extends State<_RawEvidenceDiffDialog> {
     final color = switch (change.kind) {
       RawEvidenceChangeKind.added => context.viberColors.verified,
       RawEvidenceChangeKind.removed => context.viberColors.danger,
-      RawEvidenceChangeKind.changed => context.viberColors.warning,
+      RawEvidenceChangeKind.changed => context.viberColors.route,
     };
     return Container(
       key: Key('raw-evidence-diff-change-$index'),
@@ -343,6 +448,17 @@ final class _RawEvidenceDiffDialogState extends State<_RawEvidenceDiffDialog> {
     label: widget.copy(labelKey),
     child: SelectableText(value ?? '—', style: monoStyle),
   );
+}
+
+String _groupedInt(int value) {
+  final text = value.toString();
+  final buffer = StringBuffer();
+  for (var index = 0; index < text.length; index += 1) {
+    final remaining = text.length - index;
+    if (index > 0 && remaining % 3 == 0) buffer.write(',');
+    buffer.write(text[index]);
+  }
+  return buffer.toString();
 }
 
 final class _RawEvidencePair {

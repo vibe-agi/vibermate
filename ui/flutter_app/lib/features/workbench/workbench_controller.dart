@@ -94,6 +94,9 @@ ActivityPage mergeLedgerPage(
 /// The views of one selected session.
 enum CaptureDetailMode { requests, conversation, overview }
 
+/// Filter tabs of the Requests ledger, shared across the ledger and Overview.
+enum SessionLedgerFilter { all, changed, blocked, failed }
+
 final class WorkbenchController extends ChangeNotifier
     with WidgetsBindingObserver {
   final Map<String, ({AccountFacts facts, int settings})>
@@ -1097,6 +1100,16 @@ final class WorkbenchController extends ChangeNotifier
   bool captureLedgerLoading = false;
   bool captureLedgerFailed = false;
   bool captureLedgerWholeSession = true;
+  SessionLedgerFilter captureLedgerFilter = SessionLedgerFilter.all;
+  String? captureLedgerSelectedId;
+  String? captureLedgerOpenedId;
+  String? highlightedConversationActivityId;
+  Timer? _conversationHighlightTimer;
+  ExchangeSummary? captureHeaderSummary;
+  ExchangeSummary? captureLedgerScopeSummary;
+  RuntimeUsageReport? captureHeaderUsage;
+  int _captureHeaderSummaryGeneration = 0;
+  bool captureFinishedRefreshed = false;
   int _captureLedgerGeneration = 0;
   int _captureLedgerTick = 0;
 
@@ -1671,6 +1684,170 @@ final class WorkbenchController extends ChangeNotifier
     if (_disposed || captureLedgerWholeSession == wholeSession) return;
     captureLedgerWholeSession = wholeSession;
     notifyListeners();
+    unawaited(refreshCaptureHeaderSummary());
+  }
+
+  void selectCaptureLedgerFilter(SessionLedgerFilter filter) {
+    if (_disposed || captureLedgerFilter == filter) return;
+    captureLedgerFilter = filter;
+    notifyListeners();
+  }
+
+  void selectCaptureLedgerRequest(String? activityId, {bool openFull = false}) {
+    if (_disposed) return;
+    captureLedgerSelectedId = activityId;
+    captureLedgerOpenedId = openFull ? activityId : null;
+    notifyListeners();
+  }
+
+  void openCaptureRequestsFiltered(SessionLedgerFilter filter) {
+    if (_disposed) return;
+    _captureViewChosen = true;
+    showCaptureRequestRecords = true;
+    _captureRecordsAsLedger = true;
+    captureLedgerFilter = filter;
+    captureLedgerOpenedId = null;
+    notifyListeners();
+    if (captureLedgerWholeSession && captureLedgerPage == null) {
+      unawaited(loadCaptureLedger());
+    }
+  }
+
+  /// Selects [captureKey], switches to Requests, and opens [activityId] in
+  /// the inspector. Used by Search requests' "Open session" action.
+  Future<void> openCaptureRequestFromSearch(
+    String captureKey,
+    String activityId,
+  ) async {
+    if (_disposed) return;
+    selectSection(WorkbenchSection.captures);
+    await selectCapture(captureKey);
+    if (_disposed) return;
+    _captureViewChosen = true;
+    showCaptureRequestRecords = true;
+    _captureRecordsAsLedger = true;
+    captureLedgerWholeSession = true;
+    captureLedgerFilter = SessionLedgerFilter.all;
+    captureLedgerSelectedId = activityId;
+    captureLedgerOpenedId = null;
+    notifyListeners();
+    await loadCaptureLedger();
+  }
+
+  /// Switches to the Conversation tab for [activity], loading up to five
+  /// earlier pages if needed, and highlights the message for ~2 seconds.
+  /// Returns true when the request is present in the loaded conversation.
+  Future<bool> showRequestInConversation(ActivityRecord activity) async {
+    if (_disposed) return false;
+    final convKey = activity.conversation.id;
+    if (captureConversations.any((item) => item.key == convKey)) {
+      await selectCaptureConversation(convKey);
+    }
+    if (_disposed) return false;
+    selectCaptureDetailMode(CaptureDetailMode.conversation);
+    var found = selectedActivities.any((item) => item.id == activity.id);
+    for (
+      var step = 0;
+      !found && step < 5 && selectedCapturePage?.nextCursor != null;
+      step += 1
+    ) {
+      await loadMoreSelectedCapture();
+      if (_disposed) return false;
+      found = selectedActivities.any((item) => item.id == activity.id);
+    }
+    _conversationHighlightTimer?.cancel();
+    highlightedConversationActivityId = found ? activity.id : null;
+    notifyListeners();
+    if (found) {
+      _conversationHighlightTimer = Timer(const Duration(seconds: 2), () {
+        if (_disposed) return;
+        highlightedConversationActivityId = null;
+        notifyListeners();
+      });
+    }
+    return found;
+  }
+
+  /// Loads the session-level summary (and optional usage) once per selection
+  /// and on ledger poll ticks, keeping the header stat row, exact filter tab
+  /// counts, and Overview consistent without per-row requests.
+  Future<void> refreshCaptureHeaderSummary({bool includeUsage = false}) async {
+    final capture = selectedCapture;
+    if (_disposed || capture == null || capture.isACP) return;
+    final generation = ++_captureHeaderSummaryGeneration;
+    final wholeScope = capture.isManual
+        ? ActivitySummaryScope(manualCaptureId: capture.id)
+        : ActivitySummaryScope(captureRunId: capture.captureRunId!);
+    final conversationId = !captureLedgerWholeSession
+        ? selectedCaptureConversationKey
+        : null;
+    final ledgerScope = (conversationId != null && conversationId.isNotEmpty)
+        ? (capture.isManual
+              ? ActivitySummaryScope(
+                  manualCaptureId: capture.id,
+                  conversationId: conversationId,
+                )
+              : ActivitySummaryScope(
+                  captureRunId: capture.captureRunId!,
+                  conversationId: conversationId,
+                ))
+        : wholeScope;
+    try {
+      final whole = await loadActivitySummary(wholeScope);
+      if (_disposed || generation != _captureHeaderSummaryGeneration) return;
+      captureHeaderSummary = whole;
+      if (ledgerScope == wholeScope) {
+        captureLedgerScopeSummary = whole;
+      } else {
+        try {
+          final scoped = await loadActivitySummary(ledgerScope);
+          if (_disposed || generation != _captureHeaderSummaryGeneration) {
+            return;
+          }
+          captureLedgerScopeSummary = scoped;
+        } on Object {
+          if (_disposed || generation != _captureHeaderSummaryGeneration) {
+            return;
+          }
+          captureLedgerScopeSummary = null;
+        }
+      }
+      notifyListeners();
+      if (includeUsage || captureHeaderUsage == null) {
+        try {
+          final usage = await loadCaptureUsage(wholeScope, whole.generatedAt);
+          if (_disposed || generation != _captureHeaderSummaryGeneration) {
+            return;
+          }
+          captureHeaderUsage = usage;
+          notifyListeners();
+        } on Object {
+          // Optional usage readout never blocks the header or ledger.
+        }
+      }
+    } on Object {
+      // Optional summary readout never blocks the session header or ledger.
+    }
+  }
+
+  void openScriptInLibrary(String? scriptId) {
+    if (_disposed) return;
+    selectSection(WorkbenchSection.codeLibrary);
+  }
+
+  void openAccountInAccounts(String? accountId) {
+    if (_disposed) return;
+    selectSection(WorkbenchSection.providerAccounts);
+  }
+
+  void openNetworkExitInExits(String? exitId) {
+    if (_disposed) return;
+    selectSection(WorkbenchSection.networkExits);
+  }
+
+  void openApprovalsSection() {
+    if (_disposed) return;
+    selectSection(WorkbenchSection.network);
   }
 
   /// Loads the first page of the session ledger, or the next older page with
@@ -1697,6 +1874,12 @@ final class WorkbenchController extends ChangeNotifier
       if (_disposed || generation != _captureLedgerGeneration) return;
       captureLedgerPage = mergeLedgerPage(current, page, older: more);
       captureLedgerFailed = false;
+      if (!capture.running && (quiet || current != null)) {
+        captureFinishedRefreshed = true;
+      }
+      if (!more) {
+        unawaited(refreshCaptureHeaderSummary(includeUsage: current == null));
+      }
     } catch (error) {
       if (_disposed || generation != _captureLedgerGeneration) return;
       // A failed quiet refresh keeps what is on screen.
@@ -4685,6 +4868,16 @@ final class WorkbenchController extends ChangeNotifier
     // Every session opens the same way: its whole request ledger.
     _captureRecordsAsLedger = true;
     captureLedgerWholeSession = true;
+    captureLedgerFilter = SessionLedgerFilter.all;
+    captureLedgerSelectedId = null;
+    captureLedgerOpenedId = null;
+    _conversationHighlightTimer?.cancel();
+    highlightedConversationActivityId = null;
+    _captureHeaderSummaryGeneration += 1;
+    captureHeaderSummary = null;
+    captureLedgerScopeSummary = null;
+    captureHeaderUsage = null;
+    captureFinishedRefreshed = false;
     showCaptureRequestRecords = false;
     _captureViewChosen = false;
     _summaryBodiesAbsent = false;
@@ -5586,17 +5779,29 @@ final class WorkbenchController extends ChangeNotifier
       values.where((value) => value.conversation.kind == 'agent').firstOrNull ??
       values.firstOrNull;
 
-  Future<void> selectCaptureConversation(String key) async {
+  Future<void> selectCaptureConversation(
+    String key, {
+    bool scopeLedger = false,
+  }) async {
     final capture = selectedCapture;
     if (capture == null ||
-        !captureConversations.any((value) => value.key == key) ||
-        (selectedCaptureConversationKey == key &&
-            selectedCapturePage != null)) {
+        !captureConversations.any((value) => value.key == key)) {
+      return;
+    }
+    if (scopeLedger && captureLedgerWholeSession) {
+      captureLedgerWholeSession = false;
+      unawaited(refreshCaptureHeaderSummary());
+      notifyListeners();
+    }
+    if (selectedCaptureConversationKey == key && selectedCapturePage != null) {
       return;
     }
     final generation = ++_selectionGeneration;
     final captureKey = capture.key;
     selectedCaptureConversationKey = key;
+    if (scopeLedger || !captureLedgerWholeSession) {
+      unawaited(refreshCaptureHeaderSummary());
+    }
     if (_captureBodiesKnownAbsent) {
       selectedCapturePage = const ActivityPage(items: [], nextCursor: null);
       captureActivitiesLoading = false;
@@ -6170,6 +6375,7 @@ final class WorkbenchController extends ChangeNotifier
     _poller?.cancel();
     _evidencePoller?.cancel();
     _accountQuotaPoller?.cancel();
+    _conversationHighlightTimer?.cancel();
     for (final load in _providerAccountQuotaLoads.values) {
       if (!load.result.isCompleted) load.result.complete(null);
     }

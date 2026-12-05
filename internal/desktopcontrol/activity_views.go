@@ -61,6 +61,7 @@ type ActivitySummary struct {
 	Title               string                  `json:"title"`
 	Status              string                  `json:"status"`
 	ReasonCode          string                  `json:"reasonCode,omitempty"`
+	ProviderStatus      int                     `json:"providerStatus,omitempty"`
 	Source              ActivitySourceRef       `json:"source"`
 	Conversation        ActivityConversationRef `json:"conversation"`
 	Environment         FrozenEnvironmentRef    `json:"environment"`
@@ -414,12 +415,17 @@ func activityPageOf(page activity.Page) (ActivityPage, error) {
 		if !isExchangeActivity(record.Kind) || record.Validate() != nil {
 			return ActivityPage{}, errors.New("Activity Exchange projection is invalid")
 		}
+		var providerStatus int
+		if record.Diagnosis != nil {
+			providerStatus = record.Diagnosis.ProviderStatus
+		}
 		summary := ActivitySummary{
 			ID: record.SubjectID, OccurredAt: record.OccurredAt, Kind: "exchange",
 			Title: record.SourceDisplayName, Status: string(record.Status), ReasonCode: record.ReasonCode,
-			Source:       ActivitySourceRef{Kind: string(record.SourceKind), DisplayName: record.SourceDisplayName, Recognition: string(record.SourceRecognition)},
-			Conversation: activityConversationRefOf(record),
-			Environment:  frozenEnvironmentRefOf(record), ParentRefs: parentRefsOf(record),
+			ProviderStatus: providerStatus,
+			Source:         ActivitySourceRef{Kind: string(record.SourceKind), DisplayName: record.SourceDisplayName, Recognition: string(record.SourceRecognition)},
+			Conversation:   activityConversationRefOf(record),
+			Environment:    frozenEnvironmentRefOf(record), ParentRefs: parentRefsOf(record),
 			Scripts: slices.Clone(record.Scripts),
 		}
 		if summary.Validate() != nil {

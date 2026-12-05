@@ -8,6 +8,7 @@ import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import '../../core/i18n/time_format.dart';
 import 'usage_dashboard_view.dart';
+import 'session_ledger.dart';
 import 'workbench_controller.dart';
 import 'native_tool_reader.dart';
 
@@ -160,38 +161,77 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
             ?.conversation
             .clientIdentity !=
         null;
+    final hasNativeActivity =
+        !widget.withoutBodies &&
+        (widget.controller.nativeOperations.isNotEmpty ||
+            widget.controller.nativeOperationsError != null);
+    final countingHelpParts = <String>[
+      copy('capture.summary.request_basis'),
+      if (usage != null)
+        copy.format('capture.summary.coverage', {
+          'count': usageIntegerLabel(usage.total!.agentApiCalls),
+          'days': '${usage.collection.retentionDays}',
+        }),
+      if (usage?.collection.collectingSince case final since?)
+        copy.format('usage.collection.since', {
+          'time': _time(copy, since),
+          'days': '${usage!.collection.retentionDays}',
+        }),
+    ];
+    final failureEntries = [
+      if (summary != null)
+        for (final entry in summary.failures.entries)
+          if (entry.key != 'message_transform_blocked') entry,
+    ];
     return SingleChildScrollView(
       key: const Key('capture-request-overview'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Stats-only captures have no tool-operation timeline to refresh.
-          if (!widget.withoutBodies)
-            NativeToolReader(controller: widget.controller, copy: copy),
           Wrap(
             spacing: 12,
             runSpacing: 8,
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              SegmentedButton<bool>(
-                key: const Key('capture-summary-scope'),
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(
-                    value: false,
-                    label: Text(copy('capture.summary.run')),
-                  ),
-                  ButtonSegment(
-                    value: true,
-                    enabled: sessionAvailable,
-                    label: Text(copy('capture.summary.session')),
+              Wrap(
+                spacing: 10,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (!widget.controller.captureLedgerWholeSession && !session)
+                    Text(
+                      copy('capture.summary.whole_session_note'),
+                      key: const Key('capture-summary-whole-session-note'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.viberColors.textMuted,
+                      ),
+                    ),
+                  if (sessionAvailable)
+                    TextButton(
+                      key: const Key('capture-summary-scope'),
+                      onPressed: () => widget.controller
+                          .selectCaptureSummarySession(!session),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      child: Text(
+                        copy(
+                          session
+                              ? 'capture.summary.this_launch_only'
+                              : 'capture.summary.include_earlier_launches',
+                        ),
+                      ),
+                    ),
+                  ContextHelpButton(
+                    key: const Key('capture-summary-how-counted'),
+                    title: copy('capture.summary.how_counted'),
+                    message: countingHelpParts.join('\n\n'),
+                    copy: copy,
                   ),
                 ],
-                selected: {session},
-                onSelectionChanged: (values) => widget.controller
-                    .selectCaptureSummarySession(values.single),
               ),
               IconButton(
                 key: const Key('capture-summary-refresh'),
@@ -204,15 +244,6 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
                     : const Icon(Icons.refresh, size: 18),
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            copy(
-              session
-                  ? 'capture.summary.session_scope'
-                  : 'capture.summary.run_scope',
-            ),
-            style: TextStyle(color: context.viberColors.textMuted),
           ),
           if (widget.withoutBodies) ...[
             const SizedBox(height: 6),
@@ -237,8 +268,17 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
                     ),
             )
           else ...[
-            const SizedBox(height: 20),
-            _RequestStatus(summary: summary, copy: copy),
+            const SizedBox(height: 16),
+            _RequestStatus(
+              summary: summary,
+              usage: usage,
+              copy: copy,
+              onOpenFailed: () => widget.controller.openCaptureRequestsFiltered(
+                SessionLedgerFilter.failed,
+              ),
+              onOpenBlocked: () => widget.controller
+                  .openCaptureRequestsFiltered(SessionLedgerFilter.blocked),
+            ),
             const SizedBox(height: 24),
             Text(
               copy('capture.summary.collected_usage'),
@@ -266,23 +306,8 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
                   fontSize: 12,
                 ),
               ),
-              Text(
-                copy.format('capture.summary.coverage', {
-                  'count': usageIntegerLabel(usage.total!.agentApiCalls),
-                  'days': '${usage.collection.retentionDays}',
-                }),
-                style: TextStyle(color: context.viberColors.textMuted),
-              ),
               if (!usage.collection.enabled)
                 InlineNotice(message: copy('usage.collection.disabled')),
-              if (usage.collection.collectingSince case final since?)
-                Text(
-                  copy.format('usage.collection.since', {
-                    'time': _time(copy, since),
-                    'days': '${usage.collection.retentionDays}',
-                  }),
-                  style: TextStyle(color: context.viberColors.textFaint),
-                ),
               const SizedBox(height: 12),
               _CollectedUsage(report: usage, copy: copy),
               UsagePricingNote(report: usage, copy: copy),
@@ -292,6 +317,7 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
                 report: usage,
                 copy: copy,
                 modelsOnly: true,
+                showRefresh: false,
                 loadPage: widget.controller.loadUsagePage,
                 onRefresh: () => unawaited(_load(forceUsage: true)),
               ),
@@ -302,33 +328,49 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
-            if (summary.failed == 0) Text(copy('capture.summary.no_failures')),
-            for (final failure in summary.failures.entries)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.error_outline,
-                      size: 16,
-                      color: context.viberColors.danger,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        failure.key.isEmpty
-                            ? copy('usage.unknown')
-                            : failure.key,
+            if (summary.failedExcludingBlocked == 0 && failureEntries.isEmpty)
+              Text(copy('capture.summary.no_failures')),
+            for (final failure in failureEntries)
+              InkWell(
+                key: Key('capture-summary-failure-${failure.key}'),
+                onTap: () => widget.controller.openCaptureRequestsFiltered(
+                  SessionLedgerFilter.failed,
+                ),
+                borderRadius: ViberMetrics.controlRadius,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 6,
+                    horizontal: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.error_outline,
+                        size: 16,
+                        color: context.viberColors.outcomeColor(
+                          RequestOutcomeTone.failed,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      usageIntegerLabel(failure.value),
-                      style: const TextStyle(
-                        fontFeatures: [FontFeature.tabularFigures()],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Tooltip(
+                          message: failure.key,
+                          child: Text(
+                            failure.key.isEmpty
+                                ? copy('usage.unknown')
+                                : ledgerReasonText(copy, failure.key),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 12),
+                      Text(
+                        usageIntegerLabel(failure.value),
+                        style: const TextStyle(
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             if (summary.otherFailures > 0)
@@ -349,6 +391,10 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
               ),
             ],
           ],
+          if (hasNativeActivity) ...[
+            const SizedBox(height: 24),
+            NativeToolReader(controller: widget.controller, copy: copy),
+          ],
         ],
       ),
     );
@@ -359,26 +405,72 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
 String _time(AppCopy copy, DateTime value) => TimeFormat(copy).compact(value);
 
 final class _RequestStatus extends StatelessWidget {
-  const _RequestStatus({required this.summary, required this.copy});
+  const _RequestStatus({
+    required this.summary,
+    required this.usage,
+    required this.copy,
+    required this.onOpenFailed,
+    required this.onOpenBlocked,
+  });
   final ExchangeSummary summary;
+  final RuntimeUsageReport? usage;
   final AppCopy copy;
+  final VoidCallback onOpenFailed;
+  final VoidCallback onOpenBlocked;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.viberColors;
+    final blockedCount = summary.blockedCount;
+    final failedCount = summary.failedExcludingBlocked;
     final completed = summary.requests - summary.pending;
     final states = [
-      ('succeeded', summary.succeeded, colors.verified),
-      ('failed', summary.failed, colors.danger),
-      ('canceled', summary.canceled, colors.textMuted),
-      ('pending', summary.pending, colors.warning),
+      (
+        'succeeded',
+        copy('activity.status.succeeded'),
+        summary.succeeded,
+        colors.outcomeColor(RequestOutcomeTone.succeeded, forChart: true),
+        null as VoidCallback?,
+      ),
+      if (blockedCount > 0)
+        (
+          'blocked',
+          copy('capture.summary.blocked'),
+          blockedCount,
+          colors.outcomeColor(RequestOutcomeTone.blocked),
+          onOpenBlocked,
+        ),
+      (
+        'failed',
+        copy('activity.status.failed'),
+        failedCount,
+        colors.outcomeColor(RequestOutcomeTone.failed),
+        failedCount > 0 ? onOpenFailed : null,
+      ),
+      (
+        'canceled',
+        copy('activity.status.canceled'),
+        summary.canceled,
+        colors.textMuted,
+        null as VoidCallback?,
+      ),
+      (
+        'pending',
+        copy('activity.status.pending'),
+        summary.pending,
+        colors.outcomeColor(RequestOutcomeTone.inProgress),
+        null as VoidCallback?,
+      ),
     ];
+    final costLabel = usage?.total == null
+        ? null
+        : usageCostLabel(usage!.total!.cost);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Wrap(
-          spacing: 24,
-          runSpacing: 8,
+          spacing: 16,
+          runSpacing: 6,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text(
@@ -398,9 +490,16 @@ final class _RequestStatus extends StatelessWidget {
               }),
               style: TextStyle(color: colors.textMuted),
             ),
+            if (costLabel != null)
+              Text(
+                costLabel,
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (summary.captureObservation case final observation?)
           Text(
             copy.format('capture.summary.authorization_observed', {
@@ -421,10 +520,6 @@ final class _RequestStatus extends StatelessWidget {
             }),
             style: TextStyle(color: colors.textFaint, fontSize: 12),
           ),
-        Text(
-          copy('capture.summary.request_basis'),
-          style: TextStyle(color: colors.textFaint),
-        ),
         const SizedBox(height: 12),
         if (summary.requests > 0)
           ExcludeSemantics(
@@ -432,7 +527,7 @@ final class _RequestStatus extends StatelessWidget {
               height: 6,
               child: Row(
                 children: [
-                  for (final (_, count, color) in states)
+                  for (final (_, _, count, color, _) in states)
                     if (count > 0)
                       Expanded(
                         flex: count,
@@ -448,29 +543,48 @@ final class _RequestStatus extends StatelessWidget {
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
-            final columns = constraints.maxWidth >= 680 ? 4 : 2;
+            final columns = constraints.maxWidth >= 680
+                ? states.length.clamp(2, 5)
+                : 2;
             final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
             return Wrap(
               spacing: 12,
               runSpacing: 8,
               children: [
-                for (final (status, count, color) in states)
+                for (final (key, label, count, color, onTap) in states)
                   SizedBox(
                     width: width,
-                    child: Row(
-                      children: [
-                        Icon(Icons.circle, size: 7, color: color),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(copy('activity.status.$status'))),
-                        Text(
-                          usageIntegerLabel(count),
-                          key: Key('capture-summary-$status'),
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
+                    child: InkWell(
+                      onTap: onTap,
+                      borderRadius: ViberMetrics.controlRadius,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Row(
+                          children: [
+                            Icon(Icons.circle, size: 7, color: color),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                label,
+                                style: onTap == null
+                                    ? null
+                                    : TextStyle(
+                                        color: color,
+                                        decoration: TextDecoration.underline,
+                                      ),
+                              ),
+                            ),
+                            Text(
+                              usageIntegerLabel(count),
+                              key: Key('capture-summary-$key'),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
                   ),
               ],
@@ -498,35 +612,37 @@ final class _CollectedUsage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final columns = constraints.maxWidth >= 820 ? 4 : 2;
-      final width = (constraints.maxWidth - 12 * (columns - 1)) / columns;
+      final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
       final total = report.total!;
       return Wrap(
-        spacing: 12,
+        spacing: 16,
         runSpacing: 12,
         children: [
-          for (final (key, tokens, icon) in [
-            ('usage.metric.input', total.tokens.inputUncached, Icons.input),
-            ('usage.cache_read', total.tokens.cacheRead, Icons.cached),
-            ('usage.metric.output', total.tokens.output, Icons.output),
+          for (final (key, tokens) in [
+            ('usage.metric.input', total.tokens.inputUncached),
+            ('usage.cache_read', total.tokens.cacheRead),
+            ('usage.metric.output', total.tokens.output),
           ])
-            UsageOverviewCard(
+            SizedBox(
               width: width,
-              icon: icon,
-              label: copy(key),
-              value: tokens.observed
-                  ? '${tokens.complete ? '' : '≥ '}${usageIntegerLabel(tokens.tokens)}'
-                  : '—',
-              detail: copy('usage.metric.protocol_declared'),
+              child: UsageStat(
+                label: copy(key),
+                value: tokens.observed
+                    ? '${tokens.complete ? '' : '≥ '}${usageIntegerLabel(tokens.tokens)}'
+                    : '—',
+                detail: copy('usage.metric.protocol_declared'),
+              ),
             ),
-          UsageOverviewCard(
+          SizedBox(
             width: width,
-            icon: Icons.payments_outlined,
-            label: copy('usage.cost.title'),
-            value: usageCostLabel(total.cost),
-            detail: copy.format('usage.cost.coverage', {
-              'known': '${total.cost.completeCalls}',
-              'total': '${total.agentApiCalls}',
-            }),
+            child: UsageStat(
+              label: copy('usage.cost.title'),
+              value: usageCostLabel(total.cost),
+              detail: copy.format('usage.cost.coverage', {
+                'known': '${total.cost.completeCalls}',
+                'total': '${total.agentApiCalls}',
+              }),
+            ),
           ),
         ],
       );
