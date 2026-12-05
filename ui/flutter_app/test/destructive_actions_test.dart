@@ -353,13 +353,34 @@ void main() {
     await tester.pumpAndSettle();
 
     final dialog = find.byKey(const Key('deletion-confirm-dialog'));
+    final subjectPattern = RegExp(
+      r'^Codex · agent-lab-4 · \d+\+? requests · ended ',
+    );
     expect(
       find.descendant(
         of: dialog,
-        matching: find.textContaining(
-          RegExp(r'^Codex · agent-lab-4 · \d+\+? requests · ended '),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              subjectPattern.hasMatch(widget.properties.label ?? ''),
         ),
       ),
+      findsOneWidget,
+    );
+    final subject = find.byKey(const Key('deletion-subject'));
+    expect(
+      find.descendant(of: subject, matching: find.textContaining('Codex')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: subject,
+        matching: find.textContaining('agent-lab-4'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: subject, matching: find.textContaining('ended ')),
       findsOneWidget,
     );
     expect(

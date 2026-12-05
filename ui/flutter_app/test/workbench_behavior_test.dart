@@ -3997,7 +3997,17 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('network-tab-connections')),
-        matching: find.text('18'),
+        matching: find.text('20'),
+      ),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(find.byKey(const Key('connections-load-more')));
+    await tester.tap(find.byKey(const Key('connections-load-more')));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('network-tab-connections')),
+        matching: find.text('27'),
       ),
       findsOneWidget,
     );
@@ -5441,9 +5451,10 @@ void main() {
     );
     expect(clientFlowComposer, findsOneWidget);
     expect(captureOnlyState, findsOneWidget);
+    // Outside labels (ViberFormField.labelLineHeight = 24) add 8 px to the row.
     expect(
       tester.getSize(clientFlowComposer).height,
-      lessThanOrEqualTo(108),
+      lessThanOrEqualTo(118),
       reason: 'the empty client-flow composer should remain one compact unit',
     );
     final captureOnlySize = tester.getSize(captureOnlyState);
