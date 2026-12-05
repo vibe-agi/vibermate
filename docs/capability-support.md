@@ -39,7 +39,8 @@ the historical boundary does not establish candidate downgrade compatibility.
 
 | Capability ID | Status | Current boundary |
 | --- | --- | --- |
-| `managed-claude-codex` | Released | `vibermate run` starts recognized Claude Code or Codex CLI processes through a local App or an explicitly selected Server. Release evidence is version- and path-specific; it is not a claim that every future client build is compatible. |
+| `managed-claude-codex` | Released | `vibermate run` starts recognized Claude Code or Codex CLI processes through a local App or an explicitly selected Server. Release evidence is version- and path-specific; builds recognized only by their publisher's signature (macOS on Apple silicon) receive the protections in `recognized-client-protections`. Neither is a claim that every future client build is compatible. |
+| `recognized-client-protections` | Available | A Claude Code or Codex build that matches no catalogued release but carries its publisher's signature (macOS on Apple silicon) receives ViberMate's client protections, each decided where it is used ([ADR 0026](adr/0026-grant-proven-protections-to-recognized-clients.md)). In an Environment whose Claude endpoint routes only Upstream, `vibermate run` leaves stream recovery to ViberMate, so a broken stream is not sent again as a second billed request. In Review and Strict, Claude Code's built-in Read, Edit, Write and NotebookEdit inside the local workspace run without a question when the request's own definitions match the captured shapes and every argument is known; writes to Git, editor, direnv, dev-container and Claude Code hook or MCP files still ask. Codex receives the data keepalive it counts as progress on `/v1/responses`. A default `vibermate run` without `--env` uses System Transparent, whose Original Destination routes give none of these anything to act on. No client version or request header is trusted. A daily canary re-proves each protection against the newest Claude Code and Codex releases on Linux and Apple silicon; a failure opens an issue, and `VIBERMATE_RECOGNIZED_CLIENT_PROTECTIONS=off` withdraws the protections until a release does. Builds on Linux or Intel Macs that match no catalogued release are not recognized and receive none. |
 | `transparent-agent-capture` | Experimental | macOS 14+ signed System Extension and native settings integration for opt-in `vibermate run --transparent`, including a remote `--server` through the local App. Captures TCP, preserves localhost and system DNS, and keeps per-run credentials inside the launcher. Requires system-extension and network-configuration approval. Cold/orphan process attribution and broker-outage behavior remain release acceptance blockers; signed on-device acceptance is not yet established. On Linux, `--transparent` runs the Agent in a per-run user and network namespace and needs unprivileged user namespaces. An Environment's capture scope ([ADR 0025](adr/0025-decide-on-the-client-what-never-enters-vibermate.md)) keeps listed destinations direct; ViberMate neither records nor controls them. See [transparent capture](transparent-capture.md). |
 | `managed-client-authentication` | Released | Explicit `vibermate run --env work --managed-auth -- codex` starts a supported recognized client using an existing managed destination without requiring a local OpenAI login; Claude uses the existing managed gateway-token path. Native Codex 0.163.0 synthetic acceptance covers fresh interactive startup and UUID resume. Codex releases from 0.166 keep a conversation on the model provider it was saved with: one started outside ViberMate continues under managed authentication with `codex fork <id>` (when a managed-auth resume exits with an error, ViberMate suggests this), and one started under managed authentication resumes through `vibermate run --managed-auth`. Local auth/config/history stay client-owned; catalogs, quota and Cloud/connector features retain their own supported boundaries. |
 | `local-run-recovery` | Released | Runs started with the updated CLI and Desktop App keep a stable local proxy entrance across App restarts. Recovery attaches the same process to a fresh Capture after checking the original launch policy, client artifact and Root. Old grants remain terminal; model requests are not replayed by the proxy, and native tool approvals must be granted again. Older running CLI processes need one restart; remote Server and ACP supervision retain their existing behavior. |
@@ -96,14 +97,28 @@ HTTP in current Codex. See the official [request types](https://github.com/opena
 [history types](https://github.com/openai/codex/blob/rust-v0.159.2/codex-rs/protocol/src/models.rs)
 and [stream terminal handling](https://github.com/openai/codex/blob/rust-v0.159.2/codex-rs/codex-api/src/sse/responses.rs).
 
-The codex-current-compatibility CI job exercises Codex 0.159.2 on macOS and Linux against
-a synthetic proxy and the production Responses codec, including 426 fallback,
-HTTP retries, SSE completion and usage. This is separate from digest-catalog
-recognition and does not label other builds as verified. Go and Flutter also
-validate the same generated `api/samples/content-contract.json` fixture, covering
-preview normalization, all response stop reasons and empty terminals. Local
-macOS Codex capture and `vibermate doctor` check the current Root's trust status
-before recommending or starting a native-trust capture.
+The codex-current-compatibility CI job exercises Codex 0.159.2 on macOS and
+Linux against a synthetic proxy and the production Responses codec, including
+HTTP retries, SSE completion, usage, ViberMate's own data keepalive with a
+comment-only control, and HTTP after the proxy's production 426 whenever the
+release attempts a WebSocket. This is separate from digest-catalog recognition
+and does not label other builds as verified. The daily client canary runs the
+same installed-client tests against the newest published releases on Linux and
+on Apple silicon, where it also checks that those releases are still recognized
+by their publisher's signature. For a publisher-recognized build these tests are
+the proof behind each protection in `recognized-client-protections`, and a
+skipped or missing proof fails the canary. Go and Flutter also validate the same
+generated `api/samples/content-contract.json` fixture, covering preview
+normalization, all response stop reasons and empty terminals. Local macOS Codex
+capture and `vibermate doctor` check the current Root's trust status before
+recommending or starting a native-trust capture.
+
+A publisher-recognized client's protections are decided where they are used: in
+the Runtime from the run's stored recognition tier, executable label and catalog
+revision; in `vibermate run` from the launch grant's signer and managed
+authorities; and in the tool gate from each request's own definitions and call
+arguments. No client version is checked; reported versions, headers,
+`User-Agent` and help output never select a protection.
 
 Without `--managed-auth`, Codex keeps its native provider and persisted login
 selection. The launcher preserves authentication inputs and translates only explicit `CODEX_BASE_URL`

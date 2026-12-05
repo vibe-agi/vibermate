@@ -29,12 +29,11 @@ import (
 	"github.com/vibe-agi/vibermate/internal/runlauncher"
 )
 
-// These tests run an installed Claude Code through the real launcher, with
-// the launch grant a recognised build receives. They answer what a new Claude
-// release needs to keep working: that it trusts the Root the recipe delivers,
-// that the credential boundary holds at the wire, and that ViberMate's own
-// Anthropic codec reads every request it sends, natively and for translation.
-// Which builds are recognised is the issuer's decision and is not tested here.
+// These tests run an installed Claude Code through the real launcher with the
+// signer grant a publisher-recognised build receives and, in one arm, an exact
+// release's grant. They prove what ADR 0026 grants a recognised build and what
+// any new release needs to keep working: Root trust from the recipe, the
+// credential boundary at the wire, and ViberMate's codec on every request.
 
 const claudeNativeUserKey = "sk-ant-api03-synthetic-user-key-not-real"
 

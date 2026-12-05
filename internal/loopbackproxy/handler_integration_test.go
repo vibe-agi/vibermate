@@ -555,9 +555,8 @@ func TestLoopbackProxyReturnsBounded426ForResponsesWebSocketUpgrade(
 		t.Run(path, func(t *testing.T) {
 			t.Parallel()
 
-			// The operation catalog owns this response. It must not depend on
-			// exact release evidence because current publisher-signed Codex
-			// builds are intentionally admitted without frozen build features.
+			// The operation catalog owns this response for every client; it
+			// needs no client evidence.
 			fixture := newGenericResponsesProxyFixture(t)
 			defer fixture.Close(t)
 			secured := fixture.ConnectTLS(

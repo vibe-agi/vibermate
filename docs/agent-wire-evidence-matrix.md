@@ -89,6 +89,12 @@ Codex applies its idle timeout while waiting for the next SSE data event.
 `TestInstalledCodexProgressSurvivesNativeStream` runs an isolated local fixture
 past the client's shortened idle interval, without retries or real credentials;
 the codec tests separately prove tool rejection and wire-size limits still hold.
+`TestInstalledCodexAcceptsTheDataKeepalive` sends ViberMate's own keepalive
+frame through the production downstream, with an SSE-comment control that must
+idle out; it is the daily proof behind the keepalive a publisher-recognized
+Codex receives on `/v1/responses` (ADR 0026).
+`TestInstalledCodexFallsBackToHTTPAfterProxy426` answers a WebSocket upgrade
+with the proxy's production 426 and requires the HTTP turn to follow.
 
 | Wire evidence | Retained normalized evidence | Thread signal | UI label and rule |
 | --- | --- | --- | --- |

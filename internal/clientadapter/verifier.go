@@ -1,6 +1,9 @@
-// Package clientadapter verifies narrowly scoped launch adaptations. Generic
-// proxy variables need no client identity; adapter-specific trust and
-// compatibility behavior require a complete, fixed release match.
+// Package clientadapter decides what a launched client is and which
+// client-specific behaviour it receives. Generic proxy variables need no
+// client identity. A Root and a launch recipe need an exact release match or a
+// catalogued publisher signature. A Feature reaches a run from its exact
+// release or, for a publisher-recognized client, from the recognized-client
+// policy (ADR 0026); never from anything the client reports about itself.
 package clientadapter
 
 import (
@@ -102,8 +105,11 @@ func (role ArtifactRole) Valid() bool {
 	}
 }
 
-// Feature is a closed bit set of compatibility behavior proven for an exact
-// release. Generic clients never receive these features.
+// Feature is a closed bit set of client-compatibility protections. A verified
+// run carries the bits proven for its exact release. A publisher-recognized
+// run may use only the bits the recognized-client policy grants its client,
+// each with the proof its reader applies (ADR 0026). Generic clients never
+// receive a Feature.
 type Feature uint64
 
 const (
@@ -113,10 +119,12 @@ const (
 	// ViberMate Exchange runtime. Without it, a failure after the Hold envelope
 	// is committed can become a second, independently billable client request.
 	FeatureCoreOwnedStreamingFallback
-	// FeatureStructuredWorkspaceTools proves that this exact client release's
-	// built-in Read/Glob/Grep/Write/Edit/NotebookEdit names and argument
-	// semantics match the Core workspace classifier. It does not cover shell,
-	// MCP, plugin, or arbitrary custom tools.
+	// FeatureStructuredWorkspaceTools says the client's built-in
+	// Read/Glob/Grep/Write/Edit/NotebookEdit names and argument semantics match
+	// the Core workspace classifier: for an exact release by its digest; for a
+	// publisher-recognized Claude Code by each request's closed definitions and
+	// call arguments, for Read, Edit, Write and NotebookEdit only. It does not
+	// cover shell, MCP, plugin, or arbitrary custom tools.
 	FeatureStructuredWorkspaceTools
 	// FeatureResponsesDataKeepalive attests only acceptance of the fixed,
 	// non-executable Responses SSE keepalive frame. It grants no authority.
@@ -355,8 +363,11 @@ func (evidence Evidence) Supports(feature Feature) bool {
 		evidence.Features&feature == feature
 }
 
-// StreamingFallbackPolicy is the narrow launcher-facing projection of exact
-// adapter evidence. Raw feature bits remain inside the verifier and data plane.
+// StreamingFallbackPolicy is the narrow launcher-facing projection of
+// FeatureCoreOwnedStreamingFallback. A verified grant carries it on the
+// adapter view; for a recognized grant the launcher derives it from the signer
+// view through RecognizedStreamingFallbackPolicy. Raw feature bits never cross
+// the launcher wire.
 type StreamingFallbackPolicy string
 
 const (
@@ -373,7 +384,9 @@ func (policy StreamingFallbackPolicy) Valid() bool {
 	}
 }
 
-// StreamingFallbackPolicyOf never upgrades absent or unverified evidence.
+// StreamingFallbackPolicyOf never upgrades absent or unverified evidence. A
+// recognized client's policy comes from RecognizedStreamingFallbackPolicy,
+// which the launcher applies only on an Upstream-only target.
 func StreamingFallbackPolicyOf(
 	evidence *Evidence,
 ) StreamingFallbackPolicy {
@@ -1265,8 +1278,10 @@ func codexCLI01450Release(
 	}
 }
 
-// BuiltInCatalog returns the explicit release evidence set. Other executable
-// versions remain valid generic clients rather than inheriting these recipes.
+// BuiltInCatalog returns the explicit release evidence and the publisher
+// signers. A build matching no release is generic unless a signer recognizes
+// it; a recognized build gets the signer's recipe and what the
+// recognized-client policy grants, never a release's Features.
 //
 // NewReleaseVerifier performs the full validation at Host construction, so a
 // programming error in these constants is reported instead of becoming an

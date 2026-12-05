@@ -20,10 +20,14 @@ import (
 // build. See `docs/adr/0016-signed-identity-client-recognition.md` in the
 // design repository.
 //
-// It deliberately carries no Feature set. A feature was proven for one exact
-// release and a different build has not proven it, so a recognized client
-// inherits no version-specific behaviour — only the environment variable its
-// runtime family needs in order to read a CA file at all.
+// It deliberately carries no Feature set: a signature says who made a build,
+// not what it can do. What a recognized client receives beyond its recipe is
+// decided by the recognized-client policy (recognized_protections.go, ADR
+// 0026), which grants only protections a capability proves for every build,
+// checked where each is used and re-proven daily against the newest release.
+// ADR 0026 replaces the part of the design repository's ADR-0016 that withheld
+// every Feature from a recognized client; the identity rules above are
+// unchanged.
 type Signer struct {
 	ID              string
 	Revision        AdapterRevision
@@ -59,7 +63,9 @@ func (signer Signer) requirement() (codesignature.Requirement, error) {
 //
 // It names who signed the launched artifact and nothing about which build it
 // is, because that is genuinely all that was established. A caller that wants
-// a version has to look at a verified detection.
+// a version has to look at a verified detection. It grants nothing by itself:
+// the launcher asks the recognized-client policy by ID, recipe and shape, and
+// the data plane asks by the run's stored label and catalog revision.
 type SignerEvidence struct {
 	ID              string          `json:"id"`
 	Revision        AdapterRevision `json:"revision"`
