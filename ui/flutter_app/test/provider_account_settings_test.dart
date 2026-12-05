@@ -190,10 +190,12 @@ final class _DelayedFactsApi extends Fake implements ControlApi {
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) => preview.setProviderAccountSettings(
     account,
     egressProfile: egressProfile,
     automaticRefresh: automaticRefresh,
     cyberAccessProgram: cyberAccessProgram,
+    allowTranslatedClients: allowTranslatedClients,
   );
 }

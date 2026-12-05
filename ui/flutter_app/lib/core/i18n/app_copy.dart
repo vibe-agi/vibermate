@@ -1750,6 +1750,61 @@ final class AppCopy {
     'environment.endpoint.routes': '{count} routes',
     'environment.endpoint.account_required':
         'Link a ready account in Upstream services before routing to this service.',
+    'environment.endpoint.send_as': 'Send as',
+    'environment.endpoint.send_as.responses':
+        'OpenAI Responses · supports the newest OpenAI models',
+    'environment.endpoint.send_as.chat': 'OpenAI Chat · Chat Completions',
+    'environment.endpoint.chatgpt_native_only':
+        'ViberMate uses ChatGPT plans only for Codex',
+    'preset.quick_setup': 'Quick setup',
+    'preset.claude_openai.title': 'Use Claude Code with OpenAI models',
+    'preset.claude_openai.subtitle':
+        'Claude Code keeps working as usual. ViberMate translates each request to the OpenAI Responses API and sends it with your OpenAI API key.',
+    'preset.claude_openai.account': 'OpenAI account',
+    'preset.claude_openai.account.empty':
+        'No ready OpenAI Responses account yet. Paste an API key or add another service below.',
+    'preset.claude_openai.account.paste': 'Paste an API key',
+    'preset.claude_openai.account.other': 'Use another service',
+    'preset.claude_openai.account.billing':
+        'Requests are billed to this key\'s OpenAI organization.',
+    'preset.claude_openai.account.chatgpt':
+        'ViberMate doesn\'t use ChatGPT plans for other apps unless opted in: OpenAI\'s terms ask that a plan be used only in the app it was connected to, such as Codex.',
+    'preset.claude_openai.models': 'Which model answers',
+    'preset.claude_openai.model.opus': 'Opus requests',
+    'preset.claude_openai.model.sonnet': 'Sonnet requests',
+    'preset.claude_openai.model.haiku': 'Haiku requests (titles, summaries)',
+    'preset.claude_openai.model.other': 'Any other Claude model',
+    'preset.claude_openai.model.choose': 'Choose a model',
+    'preset.claude_openai.models.hint':
+        'Claude Code keeps showing Claude model names. You can change these later in the route\'s model mappings.',
+    'preset.claude_openai.model.missing':
+        'None of the suggested models is available to this account. Choose one from the list.',
+    'preset.claude_openai.model.unchecked':
+        'Couldn\'t load this account\'s models. Not checked against your account.',
+    'preset.claude_openai.name': 'Routing set name',
+    'preset.claude_openai.differences':
+        'What works differently: thinking shows OpenAI\'s reasoning summary, prompt caching is automatic, token counts are estimates, and Claude\'s web search isn\'t available yet.',
+    'preset.claude_openai.create': 'Create and publish',
+    'preset.claude_openai.ready': 'Ready. Start Claude Code with:',
+    'preset.claude_openai.copy': 'Copy command',
+    'preset.claude_openai.unrecognized_note':
+        'On this computer ViberMate can decrypt only Claude Code builds it recognises. If vibermate run warns that your build isn\'t recognised, its requests will fail to connect.',
+    'preset.claude_openai.needs_runtime':
+        'Needs ViberMate {version} or later on {server}.',
+    'preset.claude_openai.this_computer': 'this computer',
+    'preset.claude_chatgpt.title':
+        'Use Claude Code with your ChatGPT plan (experimental)',
+    'preset.claude_chatgpt.subtitle':
+        'Claude Code keeps working as usual. ViberMate translates each request to ChatGPT Responses using this opted-in account while keeping Claude Code\'s honest identity.',
+    'preset.claude_chatgpt.badge': 'Experimental',
+    'preset.claude_chatgpt.terms':
+        'OpenAI\'s Sign in with ChatGPT terms say a plan may be used only for the app it was connected to. Using it from Claude Code through ViberMate may break those terms, and OpenAI may limit your account. ViberMate honestly identifies Claude Code and preserves your client\'s fingerprint — it never pretends to be Codex.',
+    'preset.claude_chatgpt.ack': 'I understand and want to continue',
+    'provider_accounts.allow_translated.label':
+        'Allow translated clients (experimental)',
+    'provider_accounts.allow_translated.detail':
+        'Opt this single ChatGPT account into serving translated clients such as Claude Code. ViberMate keeps Claude Code\'s honest identity and client fingerprint, never pretends to be Codex, and forbids account rotation or pooling.',
+    'provider_accounts.use_with_claude_code': 'Use with Claude Code',
     'environment.edit.title': 'Edit {name}',
     'environment.edit.identity': 'Identity',
     'environment.tab.traffic': 'Traffic routing',
@@ -5165,6 +5220,56 @@ final class AppCopy {
     'environment.endpoint.remove': '从草稿移除上游服务',
     'environment.endpoint.routes': '{count} 条路由',
     'environment.endpoint.account_required': '请先在「上游服务」中关联可用账号，再配置此路由。',
+    'environment.endpoint.send_as': '发送协议',
+    'environment.endpoint.send_as.responses':
+        'OpenAI Responses · 支持最新的 OpenAI 模型',
+    'environment.endpoint.send_as.chat': 'OpenAI Chat · Chat Completions 接口',
+    'environment.endpoint.chatgpt_native_only':
+        'ViberMate 只为 Codex 使用 ChatGPT 套餐',
+    'preset.quick_setup': '快速设置',
+    'preset.claude_openai.title': '让 Claude Code 使用 OpenAI 模型',
+    'preset.claude_openai.subtitle':
+        'Claude Code 的用法不变。ViberMate 会把每个请求转换为 OpenAI Responses 接口，并使用你的 OpenAI API Key 发送。',
+    'preset.claude_openai.account': 'OpenAI 账号',
+    'preset.claude_openai.account.empty':
+        '目前还没有可用的 OpenAI Responses 账号。可以在下方粘贴 API Key 或添加其他服务。',
+    'preset.claude_openai.account.paste': '粘贴 API Key',
+    'preset.claude_openai.account.other': '使用其他服务',
+    'preset.claude_openai.account.billing': '请求费用计入该 Key 所属的 OpenAI 组织。',
+    'preset.claude_openai.account.chatgpt':
+        '除非明确开启选项，否则 ViberMate 不会把 ChatGPT 套餐用于其他应用：OpenAI 的条款要求套餐只用于它所连接的应用，例如 Codex。',
+    'preset.claude_openai.models': '由哪个模型回答',
+    'preset.claude_openai.model.opus': 'Opus 请求',
+    'preset.claude_openai.model.sonnet': 'Sonnet 请求',
+    'preset.claude_openai.model.haiku': 'Haiku 请求（标题、摘要）',
+    'preset.claude_openai.model.other': '其他 Claude 模型',
+    'preset.claude_openai.model.choose': '选择模型',
+    'preset.claude_openai.models.hint':
+        'Claude Code 仍显示 Claude 的模型名称。之后可以在该路由的模型映射中修改。',
+    'preset.claude_openai.model.missing': '此账号没有可用的推荐模型，请从列表中选择。',
+    'preset.claude_openai.model.unchecked': '无法读取此账号的模型列表，尚未按你的账号核对。',
+    'preset.claude_openai.name': '流量策略名称',
+    'preset.claude_openai.differences':
+        '与直连 Anthropic 的区别：思考过程显示为 OpenAI 的推理摘要；提示缓存自动进行；token 计数为估算值；暂不支持 Claude 的网页搜索。',
+    'preset.claude_openai.create': '创建并发布',
+    'preset.claude_openai.ready': '已就绪。用以下命令启动 Claude Code：',
+    'preset.claude_openai.copy': '复制命令',
+    'preset.claude_openai.unrecognized_note':
+        '在这台电脑上，ViberMate 只能解密它识别的 Claude Code 版本。如果 vibermate run 提示你的版本未被识别，它的请求将无法连接。',
+    'preset.claude_openai.needs_runtime':
+        '需要 {server} 上的 ViberMate {version} 或更高版本。',
+    'preset.claude_openai.this_computer': '这台电脑',
+    'preset.claude_chatgpt.title': '让 Claude Code 使用你的 ChatGPT 套餐（实验性）',
+    'preset.claude_chatgpt.subtitle':
+        'Claude Code 的用法不变。ViberMate 会把每个请求转换为 ChatGPT Responses 接口，使用此已开启选项的账号，并诚实保持 Claude Code 的客户端身份。',
+    'preset.claude_chatgpt.badge': '实验性',
+    'preset.claude_chatgpt.terms':
+        'OpenAI 的“使用 ChatGPT 登录”条款规定，套餐只能用于所连接的应用。通过 ViberMate 在 Claude Code 中使用它可能违反这些条款，OpenAI 可能会限制你的账号。ViberMate 会诚实表明 Claude Code 身份并保持客户端原始指纹，绝不冒充 Codex。',
+    'preset.claude_chatgpt.ack': '我已了解，继续',
+    'provider_accounts.allow_translated.label': '允许转换协议的客户端（实验性）',
+    'provider_accounts.allow_translated.detail':
+        '允许这一个 ChatGPT 账号为 Claude Code 等转换协议的客户端提供服务。ViberMate 会诚实保持客户端身份与指纹，绝不冒充 Codex，并禁止多账号轮换或拼池。',
+    'provider_accounts.use_with_claude_code': '用于 Claude Code',
     'environment.edit.title': '编辑 {name}',
     'environment.edit.identity': '身份',
     'environment.tab.traffic': '流量路由',

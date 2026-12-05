@@ -10,6 +10,7 @@ import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import '../../core/i18n/time_format.dart';
 import 'provider_account_editor.dart';
+import 'claude_openai_preset.dart';
 import 'provider_account_note_editor.dart';
 import 'provider_account_token_details.dart';
 import 'provider_account_cyber_access.dart';
@@ -685,6 +686,78 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
             copy: copy,
           )
         : null;
+    final canUseWithClaudeCode = accountSupportsClaudeCodePreset(
+      account,
+      endpoints: controller.data?.endpoints ?? const [],
+      controller: controller,
+    );
+    final translatedClients = account.supportsTranslatedClients
+        ? Container(
+            key: Key('account-translated-clients-${account.id}'),
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        copy('provider_accounts.allow_translated.label'),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    CompactSwitch(
+                      switchKey: Key('account-allow-translated-${account.id}'),
+                      value: account.allowTranslatedClients,
+                      onChanged: controller.inventoryMutating
+                          ? null
+                          : (enabled) => unawaited(
+                              controller.setProviderAccountSettings(
+                                account,
+                                egressProfile: account.egressProfile,
+                                automaticRefresh: account.automaticRefresh,
+                                allowTranslatedClients: enabled,
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  copy('provider_accounts.allow_translated.detail'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : null;
+    final useWithClaudeButton = canUseWithClaudeCode
+        ? Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: Key('account-use-claude-code-${account.id}'),
+                onPressed: controller.inventoryMutating
+                    ? null
+                    : () => unawaited(
+                        showClaudeOpenAIPresetSheet(
+                          context,
+                          controller: controller,
+                          copy: copy,
+                          initialAccountId: account.id,
+                        ),
+                      ),
+                icon: const Icon(Icons.auto_fix_high_outlined, size: 15),
+                label: Text(copy('provider_accounts.use_with_claude_code')),
+              ),
+            ),
+          )
+        : null;
     return Container(
       key: Key('account-runtime-settings-${account.id}'),
       padding: const EdgeInsets.all(12),
@@ -728,6 +801,8 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
               );
             },
           ),
+          ?translatedClients,
+          ?useWithClaudeButton,
         ],
       ),
     );

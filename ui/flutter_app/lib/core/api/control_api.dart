@@ -37,6 +37,13 @@ abstract interface class CaptureProtectionReader {
   Future<CaptureClientProtections?> captureClientProtections(String captureKey);
 }
 
+/// The protocol pairs the connected Runtime offers (`GET /api/v1/protocol-paths`).
+/// Optional: an older Runtime answers 404, which returns null so callers fall
+/// back to [builtInLegacyProtocolPaths] and disable newer translation presets.
+abstract interface class ProtocolPathReader {
+  Future<List<ProtocolPathCapability>?> protocolPaths();
+}
+
 /// The agent releases this build can connect through ViberMate on this
 /// machine, by client adapter id ('claude-code', 'codex-cli'). Optional and
 /// not part of the Runtime API yet: only the preview answers, and a Runtime
@@ -397,6 +404,7 @@ abstract interface class ControlApi {
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   });
 
   Future<ProviderAccount> replaceProviderAccountCredential({
@@ -576,6 +584,7 @@ final class HttpControlApi
         ControlApi,
         ACPObservationApi,
         CaptureProtectionReader,
+        ProtocolPathReader,
         RuntimeStatusReader,
         ScriptActivityReader {
   @override
@@ -1582,6 +1591,24 @@ final class HttpControlApi
     }
     final protections = CaptureClientProtections.tryParse(payload);
     return protections?.captureKey == captureKey ? protections : null;
+  }
+
+  @override
+  Future<List<ProtocolPathCapability>?> protocolPaths() async {
+    final Object? payload;
+    try {
+      payload = await _read('/api/v1/protocol-paths');
+    } on ControlProblem catch (error) {
+      if (error.status == 404) return null;
+      rethrow;
+    } on ControlContractException {
+      return null;
+    }
+    try {
+      return ProtocolPathCapability.listFromJson(payload, 'protocolPaths');
+    } on ControlContractException {
+      return null;
+    }
   }
 
   @override
@@ -2634,32 +2661,40 @@ final class HttpControlApi
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) async {
     final selectedProgram = cyberAccessProgram ?? account.cyberAccessProgram;
+    final selectedTranslated =
+        allowTranslatedClients ?? account.allowTranslatedClients;
     if (!_validResourceId(account.id) ||
         !providerAccountCyberAccessPrograms.contains(selectedProgram) ||
-        automaticRefresh && !account.supportsAutomaticRefresh) {
+        automaticRefresh && !account.supportsAutomaticRefresh ||
+        selectedTranslated && !account.supportsTranslatedClients) {
       throw const ControlContractException(
         'Provider Account settings are invalid',
       );
     }
+    final requestBody = <String, Object?>{
+      'automaticRefresh': automaticRefresh,
+      'cyberAccessProgram': selectedProgram,
+      'egressProfile': egressProfile == null
+          ? null
+          : {'id': egressProfile.id, 'revision': egressProfile.revision},
+      if (account.supportsTranslatedClients || allowTranslatedClients != null)
+        'allowTranslatedClients': selectedTranslated,
+    };
     final payload = await _mutation(
       'PUT',
       '/api/v1/provider-accounts/${Uri.encodeComponent(account.id)}/settings',
       expectedRevision: account.settingsRevision,
-      body: {
-        'automaticRefresh': automaticRefresh,
-        'cyberAccessProgram': selectedProgram,
-        'egressProfile': egressProfile == null
-            ? null
-            : {'id': egressProfile.id, 'revision': egressProfile.revision},
-      },
+      body: requestBody,
     );
     final updated = ProviderAccount.fromJson(payload, 'providerAccount');
     final changed =
         account.egressProfile != egressProfile ||
         account.automaticRefresh != automaticRefresh ||
-        account.cyberAccessProgram != selectedProgram;
+        account.cyberAccessProgram != selectedProgram ||
+        account.allowTranslatedClients != selectedTranslated;
     if (updated.id != account.id ||
         updated.revision != account.revision ||
         updated.kind != account.kind ||
@@ -2669,6 +2704,7 @@ final class HttpControlApi
             account.settingsRevision + (changed ? 1 : 0) ||
         updated.automaticRefresh != automaticRefresh ||
         updated.cyberAccessProgram != selectedProgram ||
+        updated.allowTranslatedClients != selectedTranslated ||
         updated.egressProfile != egressProfile) {
       throw const ControlContractException(
         'Provider Account settings response is inconsistent',

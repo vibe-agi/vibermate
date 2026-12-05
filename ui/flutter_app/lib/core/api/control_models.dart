@@ -2950,6 +2950,104 @@ const providerAccountCyberAccessPrograms = <String>[
   'daybreak_red',
 ];
 
+final class ProtocolPathCapability {
+  const ProtocolPathCapability({
+    required this.clientProtocol,
+    required this.backendProtocol,
+    required this.translated,
+    required this.chatgptTarget,
+  });
+
+  factory ProtocolPathCapability.fromJson(Object? json, String path) {
+    final value = requireObject(json, path);
+    requireFields(
+      value,
+      path,
+      required: const {
+        'clientProtocol',
+        'backendProtocol',
+        'translated',
+        'chatgptTarget',
+      },
+    );
+    final clientProtocol = requireString(value, 'clientProtocol', path);
+    final backendProtocol = requireString(value, 'backendProtocol', path);
+    final translated = requireBoolean(value, 'translated', path);
+    final chatgptTarget = requireString(value, 'chatgptTarget', path);
+    if (!upstreamBackendProtocols.contains(clientProtocol) ||
+        !upstreamBackendProtocols.contains(backendProtocol) ||
+        translated != (clientProtocol != backendProtocol) ||
+        !const {'native', 'refused', 'opt_in'}.contains(chatgptTarget)) {
+      throw ControlContractException('$path protocol path is invalid');
+    }
+    return ProtocolPathCapability(
+      clientProtocol: clientProtocol,
+      backendProtocol: backendProtocol,
+      translated: translated,
+      chatgptTarget: chatgptTarget,
+    );
+  }
+
+  static List<ProtocolPathCapability> listFromJson(Object? json, String path) {
+    final value = requireObject(json, path);
+    requireFields(value, path, required: const {'items'});
+    final items = requireList(value['items'], '$path.items');
+    if (items.isEmpty || items.length > 64) {
+      throw ControlContractException('$path.items length is invalid');
+    }
+    return List.unmodifiable([
+      for (final (index, item) in items.indexed)
+        ProtocolPathCapability.fromJson(item, '$path.items[$index]'),
+    ]);
+  }
+
+  final String clientProtocol;
+  final String backendProtocol;
+  final bool translated;
+  final String chatgptTarget;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ProtocolPathCapability &&
+      other.clientProtocol == clientProtocol &&
+      other.backendProtocol == backendProtocol &&
+      other.translated == translated &&
+      other.chatgptTarget == chatgptTarget;
+
+  @override
+  int get hashCode =>
+      Object.hash(clientProtocol, backendProtocol, translated, chatgptTarget);
+}
+
+/// Fallback pairs used when an older Runtime answers 404 to
+/// `/api/v1/protocol-paths`: it predates Claude Code on OpenAI Responses.
+const builtInLegacyProtocolPaths = <ProtocolPathCapability>[
+  ProtocolPathCapability(
+    clientProtocol: 'anthropic_messages',
+    backendProtocol: 'anthropic_messages',
+    translated: false,
+    chatgptTarget: 'native',
+  ),
+  ProtocolPathCapability(
+    clientProtocol: 'anthropic_messages',
+    backendProtocol: 'openai_chat',
+    translated: true,
+    chatgptTarget: 'refused',
+  ),
+  ProtocolPathCapability(
+    clientProtocol: 'openai_responses',
+    backendProtocol: 'openai_responses',
+    translated: false,
+    chatgptTarget: 'native',
+  ),
+  ProtocolPathCapability(
+    clientProtocol: 'openai_responses',
+    backendProtocol: 'openai_chat',
+    translated: true,
+    chatgptTarget: 'refused',
+  ),
+];
+
 final class ProviderAccount {
   const ProviderAccount({
     required this.id,
@@ -2972,9 +3070,9 @@ final class ProviderAccount {
     this.settingsRevision = 1,
     this.automaticRefresh = false,
     this.cyberAccessProgram = 'standard',
+    this.supportsAutomaticRefresh = false,
     this.allowTranslatedClients = false,
     this.supportsTranslatedClients = false,
-    this.supportsAutomaticRefresh = false,
     this.egressProfile,
   });
 
@@ -3057,21 +3155,21 @@ final class ProviderAccount {
       path,
     );
     final automaticRefresh = requireBoolean(value, 'automaticRefresh', path);
+    final supportsTranslatedClients =
+        value.containsKey('supportsTranslatedClients')
+        ? requireBoolean(value, 'supportsTranslatedClients', path)
+        : false;
+    final allowTranslatedClients = value.containsKey('allowTranslatedClients')
+        ? requireBoolean(value, 'allowTranslatedClients', path)
+        : false;
+    if (allowTranslatedClients && !supportsTranslatedClients) {
+      throw ControlContractException('$path unsupported translated clients');
+    }
     final cyberAccessProgram = value.containsKey('cyberAccessProgram')
         ? requireString(value, 'cyberAccessProgram', path)
         : 'standard';
     if (!providerAccountCyberAccessPrograms.contains(cyberAccessProgram)) {
       throw ControlContractException('$path cyber access program is invalid');
-    }
-    final allowTranslatedClients = value.containsKey('allowTranslatedClients')
-        ? requireBoolean(value, 'allowTranslatedClients', path)
-        : false;
-    final supportsTranslatedClients =
-        value.containsKey('supportsTranslatedClients')
-        ? requireBoolean(value, 'supportsTranslatedClients', path)
-        : false;
-    if (allowTranslatedClients && !supportsTranslatedClients) {
-      throw ControlContractException('$path unsupported translated clients');
     }
     if (automaticRefresh && !supportsAutomaticRefresh) {
       throw ControlContractException('$path unsupported automatic refresh');
@@ -3132,9 +3230,9 @@ final class ProviderAccount {
       ),
       automaticRefresh: automaticRefresh,
       cyberAccessProgram: cyberAccessProgram,
+      supportsAutomaticRefresh: supportsAutomaticRefresh,
       allowTranslatedClients: allowTranslatedClients,
       supportsTranslatedClients: supportsTranslatedClients,
-      supportsAutomaticRefresh: supportsAutomaticRefresh,
       egressProfile: value['egressProfile'] == null
           ? null
           : EgressProfileRevision.fromJson(
@@ -3164,9 +3262,9 @@ final class ProviderAccount {
   final int settingsRevision;
   final bool automaticRefresh;
   final String cyberAccessProgram;
+  final bool supportsAutomaticRefresh;
   final bool allowTranslatedClients;
   final bool supportsTranslatedClients;
-  final bool supportsAutomaticRefresh;
   final EgressProfileRevision? egressProfile;
 
   bool isLinkedTo(String endpointId) => linkedEndpointIds.contains(endpointId);
@@ -3198,9 +3296,9 @@ final class ProviderAccount {
         settingsRevision: settingsRevision,
         automaticRefresh: automaticRefresh,
         cyberAccessProgram: cyberAccessProgram,
+        supportsAutomaticRefresh: supportsAutomaticRefresh,
         allowTranslatedClients: allowTranslatedClients,
         supportsTranslatedClients: supportsTranslatedClients,
-        supportsAutomaticRefresh: supportsAutomaticRefresh,
         egressProfile: egressProfile,
       );
 
@@ -3225,9 +3323,9 @@ final class ProviderAccount {
     settingsRevision: settingsRevision,
     automaticRefresh: automaticRefresh,
     cyberAccessProgram: cyberAccessProgram,
+    supportsAutomaticRefresh: supportsAutomaticRefresh,
     allowTranslatedClients: allowTranslatedClients,
     supportsTranslatedClients: supportsTranslatedClients,
-    supportsAutomaticRefresh: supportsAutomaticRefresh,
     egressProfile: egressProfile,
   );
 
@@ -3258,10 +3356,10 @@ final class ProviderAccount {
     settingsRevision: settingsRevision,
     automaticRefresh: automaticRefresh,
     cyberAccessProgram: cyberAccessProgram ?? this.cyberAccessProgram,
+    supportsAutomaticRefresh: supportsAutomaticRefresh,
     allowTranslatedClients:
         allowTranslatedClients ?? this.allowTranslatedClients,
     supportsTranslatedClients: supportsTranslatedClients,
-    supportsAutomaticRefresh: supportsAutomaticRefresh,
     egressProfile: egressProfile,
   );
 

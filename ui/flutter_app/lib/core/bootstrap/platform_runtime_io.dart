@@ -13,6 +13,12 @@ String platformRuntimeTargetLabel() => 'This Mac';
 
 bool platformRuntimeUsesPlaintext() => false;
 
+/// Reports whether this desktop host is Linux or an Intel Mac, where ViberMate
+/// can only decrypt recognised Claude Code builds.
+bool platformLocalUnrecognizedClaudePlatform() =>
+    Platform.isLinux ||
+    (Platform.isMacOS && Platform.version.contains('macos_x64'));
+
 Future<RuntimeConnection> connectPlatformRuntime({
   RuntimeLoginAttempt? login,
   String? daemonPath,

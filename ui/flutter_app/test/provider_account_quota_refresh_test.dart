@@ -483,6 +483,7 @@ final class _QuotaApi extends Fake implements ControlApi {
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) {
     mutations++;
     throw StateError('unexpected settings mutation');
