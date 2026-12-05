@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -15,6 +17,7 @@ import (
 	"github.com/vibe-agi/vibermate/internal/environment"
 	"github.com/vibe-agi/vibermate/internal/messagetransform"
 	"github.com/vibe-agi/vibermate/internal/openairesponses"
+	"github.com/vibe-agi/vibermate/internal/protocolcore"
 	"github.com/vibe-agi/vibermate/internal/protocolpath"
 	"github.com/vibe-agi/vibermate/internal/protocolspec"
 	"github.com/vibe-agi/vibermate/internal/responseschat"
@@ -345,5 +348,86 @@ func TestDryRunChangedFieldNamesNeverEchoValues(t *testing.T) {
 		[]byte(`{"count":9007199254740993}`),
 	); !slices.Equal(got, []string{"count"}) {
 		t.Fatalf("large numeric field change = %v", got)
+	}
+}
+
+func TestDryRunReportsTranslationNoticesForClaudeToolsGolden(t *testing.T) {
+	body, err := os.ReadFile(filepath.Join(
+		"..", "productruntime", "testdata", "protocolgolden", "requests", "claude-tools.008.json",
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := mustEnvironmentRequestPlan(t, testPlanOptions{
+		destination:    environment.DestinationKindUpstream,
+		providerOrigin: "https://api.openai.com",
+		backend:        protocolspec.DialectOpenAIResponses,
+		modelMode:      environment.ModelModeMap,
+		modelMappings: []environment.ModelMapping{{
+			RequestedModel: "claude-*",
+			UpstreamModel:  "gpt-6.2-astra",
+			Match:          environment.ModelMatchGlob,
+		}},
+		accounts:  []testAccount{{id: "account.openai", revision: 3, epoch: 7}},
+		preferred: "account.openai",
+	})
+	authority := newAccountAuthority(t, testAccount{id: "account.openai", revision: 3, epoch: 7})
+	provider := &providerDouble{}
+	pipeline := newTestPipeline(t, authority, provider, approvedDecisions(), &attemptObserverDouble{})
+	defer shutdownPipeline(t, pipeline)
+
+	preview, err := pipeline.DryRun(
+		context.Background(),
+		mustClientRequestWithOptions(
+			t, "exchange-claude-tools-notices", plan, body,
+			WithClientProtocolEvidence([]protocolcore.ProtocolEvidenceValue{
+				{Name: "claude.session_id", Value: "session-1"},
+			}),
+		),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"client_attribution_not_forwarded",
+		"cache_control_not_forwarded",
+		"unknown_request_field_not_forwarded",
+		"metadata_not_forwarded",
+		"max_output_tokens_not_forwarded",
+		"diagnostics_not_forwarded",
+		"prompt_cache_key_derived",
+		"deferred_tool_not_forwarded",
+		"tool_schema_normalized",
+		"system_role_normalized",
+		"reasoning_not_replayed",
+		"message_phase_inferred",
+		"tool_reference_encoded",
+	}
+	if !slices.Equal(preview.TranslationNotices, want) {
+		t.Fatalf("TranslationNotices = %v, want %v", preview.TranslationNotices, want)
+	}
+	if provider.callCount() != 0 || len(authority.snapshot()) != 0 {
+		t.Fatal("dry run contacted provider or leased an account")
+	}
+
+	// An original-destination preview never translates and emits no notices.
+	originalPlan := mustEnvironmentRequestPlan(t, testPlanOptions{
+		destination:    environment.DestinationKindOriginal,
+		providerOrigin: "https://api.anthropic.com",
+		backend:        protocolspec.DialectAnthropicMessages,
+		modelMode:      environment.ModelModePassthrough,
+	})
+	originalPreview, err := pipeline.DryRun(
+		context.Background(),
+		mustClientRequestWithOptions(
+			t, "exchange-original-no-notices", originalPlan, completeClientRequest(),
+			WithOriginalHeaders(http.Header{"Authorization": {"Bearer synthetic"}}),
+		),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(originalPreview.TranslationNotices) != 0 {
+		t.Fatalf("original dry run emitted notices: %v", originalPreview.TranslationNotices)
 	}
 }

@@ -6560,6 +6560,7 @@ final class EnvironmentDryRunDecision {
     required this.networkExitId,
     required this.bodyChanged,
     required this.protocolChangedTopLevelFields,
+    this.translationNotices = const [],
     required this.changedHeaderNames,
     required this.changedTopLevelFields,
     required this.unverified,
@@ -6595,6 +6596,7 @@ final class EnvironmentDryRunDecision {
         'changedTopLevelFields',
         'unverified',
       },
+      optional: const {'translationNotices'},
     );
     requireTimestamp(value, 'evaluatedAt', path);
     _requireDigest(value, 'environmentDigest', path);
@@ -6646,6 +6648,11 @@ final class EnvironmentDryRunDecision {
           : List.unmodifiable(
               requireStringList(value, 'protocolChangedTopLevelFields', path),
             ),
+      translationNotices: value['translationNotices'] == null
+          ? const []
+          : List.unmodifiable(
+              requireStringList(value, 'translationNotices', path),
+            ),
       changedHeaderNames: List.unmodifiable(
         requireStringList(value, 'changedHeaderNames', path),
       ),
@@ -6672,6 +6679,7 @@ final class EnvironmentDryRunDecision {
   final String networkExitId;
   final bool bodyChanged;
   final List<String>? protocolChangedTopLevelFields;
+  final List<String> translationNotices;
   final List<String> changedHeaderNames;
   final List<String>? changedTopLevelFields;
   final List<String> unverified;

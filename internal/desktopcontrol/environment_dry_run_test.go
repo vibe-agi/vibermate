@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -570,5 +572,97 @@ func TestOriginalDestinationDryRunDoesNotInventRouteOrAccount(t *testing.T) {
 		view.Result.EffectiveModel != "claude-sonnet-4-5" ||
 		!slices.Contains(view.Result.Unverified, "client_authentication") {
 		t.Fatalf("original dry run invented authority: %+v", view)
+	}
+}
+
+func TestTranslatedDryRunResponseReportsTranslationNotices(t *testing.T) {
+	t.Parallel()
+	runtime := startRuntime(t)
+	defer shutdownRuntime(t, runtime)
+	application, err := desktopcontrol.New(desktopcontrol.Options{
+		Readiness: readyState(true), Status: runtime,
+		Environments: runtime.Environments(), Assignments: runtime.CaptureAssignments(),
+		DryRun:     runtime.DryRun,
+		Activities: runtime.Activities(), Contents: runtime.ExchangeContents(),
+		Connections: runtime.ConnectionEvents(), Egress: runtime.EgressAttempts(),
+		Approvals: runtime.ToolApprovals(), Endpoints: runtime.UpstreamEndpoints(),
+		Accounts: runtime.ProviderAccounts(), Offline: runtime,
+		Clock: desktopcontrol.SystemClock{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account := environmentRequest(t, application, http.MethodPost,
+		"/api/v1/provider-accounts", 0, "dry-run-notices-account-0001",
+		[]byte(`{"id":"account.openai-notices","displayName":"OpenAI Notices","upstreamEndpointId":"target.openai.official","kind":"bearer_token","secret":"sk-synthetic-notices-test-key"}`))
+	if account.Code != http.StatusCreated {
+		t.Fatalf("account status=%d body=%s", account.Code, account.Body.Bytes())
+	}
+	draft := environmentRequest(t, application, http.MethodPut,
+		"/api/v1/environments/claude-responses-notices/draft", 0, "dry-run-notices-draft-0001", []byte(`{
+  "expectedDraftRevision":0,"name":"Claude Responses Notices","state":"active",
+  "clientEndpoints":[{"id":"endpoint.claude","revision":1,"clientOrigin":"https://api.anthropic.com",
+    "protocolPlans":[{"id":"plan.claude","revision":1,"clientProtocol":"anthropic_messages",
+      "clientAdapterPolicy":{"id":"adapter.claude","revision":1},
+      "destination":{"kind":"upstream","upstream":{
+        "routes":[{"id":"route.openai","revision":1,
+          "providerTarget":{"id":"target.openai.official","revision":1,"origin":"https://api.openai.com","realmId":"openai.platform","capabilities":["messages","streaming","tool_calls"]},
+          "backendProtocol":"openai_responses",
+          "accountPolicy":{"revision":1,"mode":"fixed","fixedAccountId":"account.openai-notices","accounts":[{"id":"account.openai-notices","revision":1,"displayName":"OpenAI Notices"}]},
+          "modelPolicy":{"revision":1,"mode":"map","mappings":[{"requestedModel":"claude-*","upstreamModel":"gpt-6.2-astra","match":"glob"}]},
+          "wireProfileRef":"vibermate","pluginBindings":[]}],
+        "defaultRouteId":"route.openai","routeSet":{"id":"routes.claude","revision":1,"candidateRouteIds":["route.openai"]}}},
+      "egressProfile":{"id":"profile.direct","revision":1,"displayName":"Direct · System DNS","policy":{"proxy":{"kind":"direct"},"resolver":{"kind":"system","transport":"direct"}},"publishedAt":"1970-01-01T00:00:00Z"},
+      "transforms":[],"pluginBindings":[]}] }],
+  "pluginBindings":[],"budgetPolicy":{"id":"","revision":0},
+  "contentRecording":{"mode":"full","retentionDays":30}
+}`))
+	if draft.Code != http.StatusOK {
+		t.Fatalf("draft status=%d body=%s", draft.Code, draft.Body.Bytes())
+	}
+	goldenBody, err := os.ReadFile(filepath.Join(
+		"..", "productruntime", "testdata", "protocolgolden", "requests", "claude-tools.008.json",
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dryRunInput, err := json.Marshal(map[string]any{
+		"source": "draft", "revision": 1,
+		"clientOrigin": "https://api.anthropic.com", "method": "POST", "path": "/v1/messages",
+		"clientProtocol": "http/1.1",
+		"body":           string(goldenBody),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := environmentRequest(t, application, http.MethodPost,
+		"/api/v1/environments/claude-responses-notices/actions/dry-run", 0, "", dryRunInput)
+	if response.Code != http.StatusOK {
+		t.Fatalf("translated dry run status=%d body=%s", response.Code, response.Body.Bytes())
+	}
+	var view struct {
+		Result struct {
+			EffectiveModel     string   `json:"effectiveModel"`
+			TranslationNotices []string `json:"translationNotices"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.Result.EffectiveModel != "gpt-6.2-astra" {
+		t.Fatalf("effectiveModel = %q, want gpt-6.2-astra", view.Result.EffectiveModel)
+	}
+	for _, code := range []string{
+		"client_attribution_not_forwarded",
+		"cache_control_not_forwarded",
+		"metadata_not_forwarded",
+		"max_output_tokens_not_forwarded",
+		"diagnostics_not_forwarded",
+		"deferred_tool_not_forwarded",
+		"reasoning_not_replayed",
+	} {
+		if !slices.Contains(view.Result.TranslationNotices, code) {
+			t.Fatalf("translationNotices = %v, missing %q", view.Result.TranslationNotices, code)
+		}
 	}
 }

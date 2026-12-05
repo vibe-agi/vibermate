@@ -551,16 +551,29 @@ final class _DryRunDecisionView extends StatelessWidget {
           ),
           const Divider(height: 16),
           if (decision.protocolChangedTopLevelFields case final fields?) ...[
-            if (fields.isNotEmpty) ...[
+            if (fields.isNotEmpty ||
+                decision.translationNotices.isNotEmpty) ...[
               Text(
                 copy('environment.dry_run.protocol_changes'),
                 style: Theme.of(context).textTheme.labelMedium,
               ),
               const SizedBox(height: 4),
-              Text(
-                fields.map((field) => 'JSON · $field').join(' · '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              if (fields.isNotEmpty)
+                Text(
+                  fields.map((field) => 'JSON · $field').join(' · '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              for (final code in decision.translationNotices)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    formatDryRunTranslationNotice(copy, code),
+                    key: Key('environment-dry-run-notice-$code'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.viberColors.textMuted,
+                    ),
+                  ),
+                ),
               const SizedBox(height: 9),
             ],
           ] else ...[
@@ -568,6 +581,17 @@ final class _DryRunDecisionView extends StatelessWidget {
               copy('environment.dry_run.protocol_unavailable'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
+            for (final code in decision.translationNotices)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Text(
+                  formatDryRunTranslationNotice(copy, code),
+                  key: Key('environment-dry-run-notice-$code'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+              ),
             const SizedBox(height: 9),
           ],
           Text(
@@ -600,6 +624,26 @@ final class _DryRunDecisionView extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Formats one protocol-translation notice code from a dry-run preview in
+/// plain wording, falling back cleanly if a newer Runtime reports a code this
+/// build does not yet name.
+String formatDryRunTranslationNotice(AppCopy copy, String code) {
+  final item =
+      copy.maybe('environment.dry_run.notice.$code') ??
+      code.replaceAll('_', ' ');
+  final omitted =
+      code.endsWith('_not_forwarded') ||
+      code.endsWith('_not_served') ||
+      code.endsWith('_not_replayed') ||
+      code.endsWith('_not_projected');
+  return copy.format(
+    omitted
+        ? 'environment.dry_run.translation_notice'
+        : 'environment.dry_run.translation_adapted',
+    {'item': item},
+  );
 }
 
 final class _DryRunFact extends StatelessWidget {

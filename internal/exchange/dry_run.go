@@ -43,6 +43,7 @@ type DryRunResult struct {
 	ProviderPath                  string    `json:"providerPath"`
 	BodyChanged                   bool      `json:"bodyChanged"`
 	ProtocolChangedTopLevelFields []string  `json:"protocolChangedTopLevelFields"`
+	TranslationNotices            []string  `json:"translationNotices,omitempty"`
 	ChangedHeaderNames            []string  `json:"changedHeaderNames"`
 	ChangedTopLevelFields         []string  `json:"changedTopLevelFields"`
 	Unverified                    []string  `json:"unverified"`
@@ -109,7 +110,7 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 	if err := checkTranslatedTarget(selection, path); err != nil {
 		return DryRunResult{}, newFailure(ReasonEnvironmentPlanInvalid, request.exchangeID, 0, err)
 	}
-	decoded, _, err := pipeline.decodeAdmitted(request, path, logicalBody)
+	decoded, decodeReport, err := pipeline.decodeAdmitted(request, path, logicalBody)
 	if err != nil {
 		reason := ReasonInvalidExchangeRequest
 		if protocolcore.ReasonOf(err) == protocolcore.ReasonUnsupportedClientInput {
@@ -137,7 +138,7 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 	}
 	// The same frozen target facts a run would encode for, with the account
 	// this dry run would select.
-	providerRequest, _, err := path.EncodeProviderRequestFor(
+	providerRequest, encodeReport, err := path.EncodeProviderRequestFor(
 		pipeline.providerContext(path, selection.targetRef, selection.target.Origin(), candidate.mode, candidate.account.ID),
 		decoded, logicalBody, request.protocolHeaders(),
 	)
@@ -211,6 +212,7 @@ func (pipeline *Pipeline) DryRun(ctx context.Context, request ClientRequest) (Dr
 		ProviderMethod: providerRequest.Method(), ProviderPath: "/" + strings.TrimPrefix(providerPath, "/"),
 		BodyChanged:                   !bytes.Equal(providerRequest.Body(), transformedBody),
 		ProtocolChangedTopLevelFields: changedTopLevelFields(logicalBody, providerRequest.Body()),
+		TranslationNotices:            dryRunTranslationNotices(decodeReport, encodeReport),
 		ChangedHeaderNames:            changedHeaderNames(headers, transformedHeaders),
 		ChangedTopLevelFields:         changedTopLevelFields(providerRequest.Body(), transformedBody),
 		Unverified:                    unverified,
@@ -306,6 +308,24 @@ func previewEgress(plan environment.RequestPlan) (egressprofile.ProfileRevision,
 		return profile, false, nil
 	}
 	return egressprofile.ProfileRevision{}, true, nil
+}
+
+func dryRunTranslationNotices(reports ...protocolcore.TranslationReport) []string {
+	seen := make(map[protocolcore.NoticeCode]struct{})
+	var codes []string
+	for _, report := range reports {
+		for _, notice := range report.Notices() {
+			if notice.Code == "" {
+				continue
+			}
+			if _, duplicate := seen[notice.Code]; duplicate {
+				continue
+			}
+			seen[notice.Code] = struct{}{}
+			codes = append(codes, string(notice.Code))
+		}
+	}
+	return codes
 }
 
 func changedHeaderNames(before, after http.Header) []string {
