@@ -2972,6 +2972,8 @@ final class ProviderAccount {
     this.settingsRevision = 1,
     this.automaticRefresh = false,
     this.cyberAccessProgram = 'standard',
+    this.allowTranslatedClients = false,
+    this.supportsTranslatedClients = false,
     this.supportsAutomaticRefresh = false,
     this.egressProfile,
   });
@@ -3002,7 +3004,13 @@ final class ProviderAccount {
         'supportsAutomaticRefresh',
         'egressProfile',
       },
-      optional: const {'codexOAuth', 'tokenInfo', 'cyberAccessProgram'},
+      optional: const {
+        'codexOAuth',
+        'tokenInfo',
+        'cyberAccessProgram',
+        'allowTranslatedClients',
+        'supportsTranslatedClients',
+      },
     );
     final note = requireStringValue(value, 'note', path);
     final noteRevision = requireInteger(value, 'noteRevision', path);
@@ -3054,6 +3062,16 @@ final class ProviderAccount {
         : 'standard';
     if (!providerAccountCyberAccessPrograms.contains(cyberAccessProgram)) {
       throw ControlContractException('$path cyber access program is invalid');
+    }
+    final allowTranslatedClients = value.containsKey('allowTranslatedClients')
+        ? requireBoolean(value, 'allowTranslatedClients', path)
+        : false;
+    final supportsTranslatedClients =
+        value.containsKey('supportsTranslatedClients')
+        ? requireBoolean(value, 'supportsTranslatedClients', path)
+        : false;
+    if (allowTranslatedClients && !supportsTranslatedClients) {
+      throw ControlContractException('$path unsupported translated clients');
     }
     if (automaticRefresh && !supportsAutomaticRefresh) {
       throw ControlContractException('$path unsupported automatic refresh');
@@ -3114,6 +3132,8 @@ final class ProviderAccount {
       ),
       automaticRefresh: automaticRefresh,
       cyberAccessProgram: cyberAccessProgram,
+      allowTranslatedClients: allowTranslatedClients,
+      supportsTranslatedClients: supportsTranslatedClients,
       supportsAutomaticRefresh: supportsAutomaticRefresh,
       egressProfile: value['egressProfile'] == null
           ? null
@@ -3144,6 +3164,8 @@ final class ProviderAccount {
   final int settingsRevision;
   final bool automaticRefresh;
   final String cyberAccessProgram;
+  final bool allowTranslatedClients;
+  final bool supportsTranslatedClients;
   final bool supportsAutomaticRefresh;
   final EgressProfileRevision? egressProfile;
 
@@ -3176,6 +3198,8 @@ final class ProviderAccount {
         settingsRevision: settingsRevision,
         automaticRefresh: automaticRefresh,
         cyberAccessProgram: cyberAccessProgram,
+        allowTranslatedClients: allowTranslatedClients,
+        supportsTranslatedClients: supportsTranslatedClients,
         supportsAutomaticRefresh: supportsAutomaticRefresh,
         egressProfile: egressProfile,
       );
@@ -3201,6 +3225,8 @@ final class ProviderAccount {
     settingsRevision: settingsRevision,
     automaticRefresh: automaticRefresh,
     cyberAccessProgram: cyberAccessProgram,
+    allowTranslatedClients: allowTranslatedClients,
+    supportsTranslatedClients: supportsTranslatedClients,
     supportsAutomaticRefresh: supportsAutomaticRefresh,
     egressProfile: egressProfile,
   );
@@ -3210,6 +3236,7 @@ final class ProviderAccount {
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) => ProviderAccount(
     id: id,
     displayName: displayName,
@@ -3231,6 +3258,9 @@ final class ProviderAccount {
     settingsRevision: settingsRevision,
     automaticRefresh: automaticRefresh,
     cyberAccessProgram: cyberAccessProgram ?? this.cyberAccessProgram,
+    allowTranslatedClients:
+        allowTranslatedClients ?? this.allowTranslatedClients,
+    supportsTranslatedClients: supportsTranslatedClients,
     supportsAutomaticRefresh: supportsAutomaticRefresh,
     egressProfile: egressProfile,
   );
