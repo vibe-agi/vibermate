@@ -65,6 +65,9 @@ type ClientLaunchAdapterView struct {
 
 // ClientSignerView freezes the signer wire independently of the internal
 // evidence type so future verifier fields cannot silently expand the grant.
+// The launcher derives a recognized Claude Code's fallback instruction from
+// ID, LaunchRecipe and InstallShape and the grant's managed authorities (ADR
+// 0026); no field carries it.
 type ClientSignerView struct {
 	ID              string                        `json:"id"`
 	Revision        clientadapter.AdapterRevision `json:"revision"`

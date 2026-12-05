@@ -297,15 +297,12 @@ func TestNeitherAnotherTeamNorAnotherProgramIsAccepted(t *testing.T) {
 	}
 }
 
-// A recognized client gets the variable its runtime needs and nothing that was
-// proven for one exact build.
-func TestASignerCarriesNoVersionSpecificFeature(t *testing.T) {
+// A signature says who made a build; protections come from the
+// recognized-client policy (ADR 0026), never from evidence a companion can
+// send.
+func TestSignerEvidenceCarriesIdentityNotProtections(t *testing.T) {
 	t.Parallel()
 
-	release := clientadapter.CodexCLI01450DarwinARM64()
-	if release.Features == 0 {
-		t.Skip("the catalogued Codex release proves no feature, so there is nothing to withhold")
-	}
 	evidence := clientadapter.SignerEvidence{
 		ID:              "codex-cli",
 		Revision:        1,
@@ -317,8 +314,8 @@ func TestASignerCarriesNoVersionSpecificFeature(t *testing.T) {
 	if err := evidence.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	// SignerEvidence has no Feature field at all, so a recognized client
-	// cannot inherit one. This asserts the shape rather than a value.
+	// SignerEvidence has no Feature field at all, so a companion cannot claim
+	// a protection through it. This asserts the shape rather than a value.
 	if _, ok := any(evidence).(interface {
 		Supports(clientadapter.Feature) bool
 	}); ok {
