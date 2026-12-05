@@ -56,7 +56,7 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
         PageHeading(
           title: copy('environment.title'),
           help: copy('environment.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: FilledButton.icon(
             key: const Key('environment-create'),
             onPressed: controller.environmentMutating
@@ -79,6 +79,13 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
             onDismiss: controller.clearEnvironmentNotice,
             dismissLabel: copy('common.dismiss'),
           ),
+        if (controller.inventoryNotice case final notice?)
+          if (copy.maybe('notice.inventory.$notice') case final text?)
+            InlineNotice(
+              message: text,
+              onDismiss: controller.clearInventoryNotice,
+              dismissLabel: copy('common.dismiss'),
+            ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -376,25 +383,6 @@ final class _EnvironmentDetail extends StatelessWidget {
                     runSpacing: 5,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      IconButton(
-                        key: const Key('environment-delete'),
-                        onPressed: controller.inventoryMutating
-                            ? null
-                            : () => _confirmDeleteEnvironment(
-                                context,
-                                controller,
-                                copy,
-                                value,
-                              ),
-                        tooltip: copy('deletion.environment.title'),
-                        icon: const Icon(Icons.delete_outline, size: 15),
-                        color: context.viberColors.danger,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 26,
-                          height: 26,
-                        ),
-                        padding: EdgeInsets.zero,
-                      ),
                       Text(
                         environmentDisplayName(value, copy),
                         key: const Key('environment-title'),
@@ -527,6 +515,28 @@ final class _EnvironmentDetail extends StatelessWidget {
                           : () => onEdit(value),
                       icon: const Icon(Icons.edit_outlined, size: 13),
                       label: Text(copy('common.edit')),
+                    ),
+                  // Last in the cluster, and never on a built-in set: every
+                  // agent started without --env runs on one.
+                  if (!value.systemOwned)
+                    IconButton(
+                      key: const Key('environment-delete'),
+                      onPressed: controller.inventoryMutating
+                          ? null
+                          : () => _confirmDeleteEnvironment(
+                              context,
+                              controller,
+                              copy,
+                              value,
+                            ),
+                      tooltip: copy('deletion.environment.confirm'),
+                      icon: const Icon(Icons.delete_outline, size: 15),
+                      style: quietDeleteIconButtonStyle(context),
+                      constraints: const BoxConstraints.tightFor(
+                        width: ViberMetrics.controlHeight,
+                        height: ViberMetrics.controlHeight,
+                      ),
+                      padding: EdgeInsets.zero,
                     ),
                 ],
               );
@@ -807,6 +817,11 @@ void _confirmDeleteEnvironment(
   AppCopy copy,
   EnvironmentRecord environment,
 ) {
+  // The runtime refuses while sessions run on the set; the page already
+  // counts them, so the dialog says so before the attempt.
+  final running = controller.runningCaptures
+      .where((capture) => capture.environment?.id == environment.id)
+      .length;
   unawaited(
     showDialog<DeletionOutcome>(
       context: context,
@@ -815,6 +830,14 @@ void _confirmDeleteEnvironment(
         title: copy('deletion.environment.title'),
         subject: environmentDisplayName(environment, copy),
         consequence: copy('deletion.environment.consequence'),
+        confirmLabel: copy('deletion.environment.confirm'),
+        blocker: switch (running) {
+          0 => null,
+          1 => copy('deletion.environment.running_one'),
+          _ => copy.format('deletion.environment.running_many', {
+            'count': running,
+          }),
+        },
         onConfirm: () async {
           final result = await controller.deleteEnvironment(environment.id);
           if (result == null) {

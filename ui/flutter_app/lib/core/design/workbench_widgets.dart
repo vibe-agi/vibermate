@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../i18n/app_copy.dart';
 import 'viber_theme.dart';
 
 /// A restrained desktop loading mark for bounded workbench regions.
@@ -322,41 +323,54 @@ final class CompactLabeledControl extends StatelessWidget {
     required this.child,
     this.detail,
     this.help,
-    this.dismissHelpLabel,
+    this.copy,
     super.key,
-  }) : assert((help == null) == (dismissHelpLabel == null));
+  }) : assert(help == null || copy != null);
 
   final String label;
   final Widget child;
   final String? detail;
   final String? help;
-  final String? dismissHelpLabel;
+
+  /// Words the help button and its dialog; needed with [help].
+  final AppCopy? copy;
+
+  /// Every label sits on a line of this height, with or without an ⓘ, so
+  /// each is the same distance from its field and the compact ⓘ keeps at least
+  /// a 24x24 hit target.
+  static const double labelLineHeight = 24;
 
   @override
   Widget build(BuildContext context) {
+    final text = Text(
+      label,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: context.viberColors.textMuted,
+        letterSpacing: 0.1,
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (help case final explanation?)
-          ContextHelpHeading(
-            title: label,
-            message: explanation,
-            dismissLabel: dismissHelpLabel!,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: context.viberColors.textMuted,
-              letterSpacing: 0.1,
-            ),
-          )
-        else
-          ExcludeSemantics(
-            child: Text(
-              label,
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: context.viberColors.textMuted,
-                letterSpacing: 0.1,
-              ),
-            ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: labelLineHeight),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (help case final explanation?) ...[
+                Flexible(child: text),
+                const SizedBox(width: ViberSpacing.xxs),
+                ContextHelpButton(
+                  title: label,
+                  message: explanation,
+                  copy: copy!,
+                  compact: true,
+                ),
+              ] else
+                Flexible(child: ExcludeSemantics(child: text)),
+            ],
           ),
+        ),
         const SizedBox(height: ViberSpacing.xs),
         Semantics(label: label, child: child),
         if (detail case final value?) ...[
@@ -695,10 +709,34 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
   T? _value;
   bool _focused = false;
 
+  // Held here, above the FormField that is re-keyed on every choice, so focus
+  // stays on the field after one is made.
+  final _focusNode = FocusNode(debugLabel: 'CompactSelectField');
+
   @override
   void initState() {
     super.initState();
     _value = widget.initialValue;
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  /// Back to the field once the menu has gone, unless something else took
+  /// focus meanwhile (a click on another field closes the menu too).
+  void _returnFocus() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_focusNode.canRequestFocus) return;
+      final current = FocusManager.instance.primaryFocus;
+      if (current == null ||
+          current is FocusScopeNode ||
+          current == _focusNode) {
+        _focusNode.requestFocus();
+      }
+    });
   }
 
   @override
@@ -722,6 +760,11 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
         final selected = widget.items
             .where((item) => item.value == field.value)
             .firstOrNull;
+        // The menu opens on the current choice, or on the first one there is,
+        // so the arrow keys start from there.
+        final focusTarget = selected != null && selected.enabled
+            ? selected
+            : widget.items.where((item) => item.enabled).firstOrNull;
         return LayoutBuilder(
           builder: (context, constraints) {
             final menuWidth = constraints.hasBoundedWidth
@@ -743,6 +786,8 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
                 .clamp(32.0, 240.0)
                 .toDouble();
             return MenuAnchor(
+              childFocusNode: _focusNode,
+              onClose: _returnFocus,
               crossAxisUnconstrained: false,
               alignmentOffset: const Offset(0, ViberSpacing.xs),
               style: MenuStyle(
@@ -761,111 +806,140 @@ final class _CompactSelectFieldState<T> extends State<CompactSelectField<T>> {
               ),
               menuChildren: [
                 for (final item in widget.items)
-                  MenuItemButton(
-                    key: item.key,
-                    style: ButtonStyle(
-                      foregroundColor: WidgetStatePropertyAll(
-                        context.viberColors.text,
+                  Builder(
+                    builder: (itemContext) => MenuItemButton(
+                      key: item.key,
+                      autofocus: identical(item, focusTarget),
+                      onFocusChange: (focused) {
+                        if (focused) {
+                          unawaited(
+                            Scrollable.ensureVisible(
+                              itemContext,
+                              alignment: 0.5,
+                            ),
+                          );
+                        }
+                      },
+                      style: ButtonStyle(
+                        foregroundColor: WidgetStatePropertyAll(
+                          context.viberColors.text,
+                        ),
+                        minimumSize: WidgetStatePropertyAll(
+                          Size(0, menuItemHeight),
+                        ),
+                        maximumSize: WidgetStatePropertyAll(
+                          Size(double.infinity, menuItemHeight),
+                        ),
                       ),
-                      minimumSize: WidgetStatePropertyAll(
-                        Size(0, menuItemHeight),
-                      ),
-                      maximumSize: WidgetStatePropertyAll(
-                        Size(double.infinity, menuItemHeight),
-                      ),
-                    ),
-                    onPressed: enabled && item.enabled
-                        ? () {
-                            item.onTap?.call();
-                            setState(() => _value = item.value);
-                            field.didChange(item.value);
-                            widget.onChanged?.call(item.value);
-                          }
-                        : null,
-                    leadingIcon: SizedBox(
-                      width: 12,
-                      child: item.value == field.value
-                          ? Icon(
-                              Icons.check,
-                              size: 13,
-                              color: context.viberColors.route,
-                            )
+                      onPressed: enabled && item.enabled
+                          ? () {
+                              item.onTap?.call();
+                              setState(() => _value = item.value);
+                              field.didChange(item.value);
+                              widget.onChanged?.call(item.value);
+                            }
                           : null,
-                    ),
-                    child: DefaultTextStyle(
-                      style: menuTextStyle,
-                      maxLines: widget.menuMaxLines,
-                      overflow: TextOverflow.ellipsis,
-                      child: item.child,
+                      leadingIcon: SizedBox(
+                        width: 12,
+                        child: item.value == field.value
+                            ? Icon(
+                                Icons.check,
+                                size: 13,
+                                color: context.viberColors.route,
+                              )
+                            : null,
+                      ),
+                      child: DefaultTextStyle(
+                        style: menuTextStyle,
+                        maxLines: widget.menuMaxLines,
+                        overflow: TextOverflow.ellipsis,
+                        child: item.child,
+                      ),
                     ),
                   ),
               ],
               builder: (context, controller, _) {
                 final active = _focused || controller.isOpen;
+                void open() {
+                  if (!controller.isOpen) controller.open();
+                }
+
                 return Semantics(
                   button: true,
                   enabled: enabled,
                   expanded: controller.isOpen,
-                  child: InkWell(
-                    onTap: enabled
-                        ? () => controller.isOpen
-                              ? controller.close()
-                              : controller.open()
-                        : null,
-                    onFocusChange: (value) {
-                      if (_focused != value) setState(() => _focused = value);
+                  // Enter and Space reach onTap; ArrowDown opens it too, as a
+                  // native pop-up button does.
+                  child: CallbackShortcuts(
+                    bindings: {
+                      if (enabled) ...{
+                        const SingleActivator(LogicalKeyboardKey.arrowDown):
+                            open,
+                        const SingleActivator(LogicalKeyboardKey.arrowUp): open,
+                      },
                     },
-                    canRequestFocus: enabled,
-                    focusColor: Colors.transparent,
-                    hoverColor: Colors.transparent,
-                    borderRadius: ViberMetrics.controlRadius,
-                    child: InputDecorator(
-                      isEmpty: selected == null && widget.placeholder == null,
-                      isFocused: active,
-                      decoration: widget.decoration.copyWith(
-                        isDense: true,
-                        constraints: const BoxConstraints(
-                          minHeight: ViberMetrics.controlHeight,
+                    child: InkWell(
+                      focusNode: _focusNode,
+                      onTap: enabled
+                          ? () => controller.isOpen
+                                ? controller.close()
+                                : controller.open()
+                          : null,
+                      onFocusChange: (value) {
+                        if (_focused != value) setState(() => _focused = value);
+                      },
+                      canRequestFocus: enabled,
+                      focusColor: Colors.transparent,
+                      hoverColor: Colors.transparent,
+                      borderRadius: ViberMetrics.controlRadius,
+                      child: InputDecorator(
+                        isEmpty: selected == null && widget.placeholder == null,
+                        isFocused: active,
+                        decoration: widget.decoration.copyWith(
+                          isDense: true,
+                          constraints: const BoxConstraints(
+                            minHeight: ViberMetrics.controlHeight,
+                          ),
+                          enabled: enabled,
+                          errorText:
+                              widget.decoration.errorText ?? field.errorText,
+                          suffixIcon: Icon(
+                            controller.isOpen
+                                ? Icons.arrow_drop_up
+                                : Icons.arrow_drop_down,
+                            size: 17,
+                          ),
+                          suffixIconConstraints: const BoxConstraints.tightFor(
+                            width: ViberMetrics.controlHeight,
+                            height: ViberMetrics.controlHeight,
+                          ),
                         ),
-                        enabled: enabled,
-                        errorText:
-                            widget.decoration.errorText ?? field.errorText,
-                        suffixIcon: Icon(
-                          controller.isOpen
-                              ? Icons.arrow_drop_up
-                              : Icons.arrow_drop_down,
-                          size: 17,
+                        child: DefaultTextStyle(
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                color: context.viberColors.text,
+                                fontWeight: FontWeight.w400,
+                                height: 1,
+                              ) ??
+                              const TextStyle(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          child: selected == null
+                              ? widget.placeholder == null &&
+                                        widget.decoration.hintText != null
+                                    ? const SizedBox.shrink()
+                                    : Text(
+                                        widget.placeholder ?? '—',
+                                        style: TextStyle(
+                                          color: context.viberColors.textMuted,
+                                        ),
+                                      )
+                              : widget.selectedItemBuilder?.call(
+                                      context,
+                                      selected,
+                                    ) ??
+                                    selected.child,
                         ),
-                        suffixIconConstraints: const BoxConstraints.tightFor(
-                          width: ViberMetrics.controlHeight,
-                          height: ViberMetrics.controlHeight,
-                        ),
-                      ),
-                      child: DefaultTextStyle(
-                        style:
-                            Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: context.viberColors.text,
-                              fontWeight: FontWeight.w400,
-                              height: 1,
-                            ) ??
-                            const TextStyle(),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        child: selected == null
-                            ? widget.placeholder == null &&
-                                      widget.decoration.hintText != null
-                                  ? const SizedBox.shrink()
-                                  : Text(
-                                      widget.placeholder ?? '—',
-                                      style: TextStyle(
-                                        color: context.viberColors.textMuted,
-                                      ),
-                                    )
-                            : widget.selectedItemBuilder?.call(
-                                    context,
-                                    selected,
-                                  ) ??
-                                  selected.child,
                       ),
                     ),
                   ),
@@ -1013,47 +1087,74 @@ final class SectionLabel extends StatelessWidget {
 
 /// On-demand explanation, never a container for errors or action consequences.
 /// A real button and dialog make help available to mouse, keyboard and touch.
+///
+/// Its tooltip and spoken name are 'About {title}', so a screen reader does
+/// not hear the heading's title twice. Its dialog closes with 'Close'.
 final class ContextHelpButton extends StatelessWidget {
   const ContextHelpButton({
     required this.title,
     required this.message,
-    required this.dismissLabel,
+    required this.copy,
     this.tooltip,
+    this.compact = false,
     super.key,
   });
 
   final String title;
   final String message;
-  final String dismissLabel;
+  final AppCopy copy;
   final String? tooltip;
 
+  /// Sized to a form label's line (24x24), so the label keeps its usual
+  /// distance from its field while remaining easy to tap or click.
+  final bool compact;
+
   @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip ?? title,
-    icon: Icon(
-      Icons.info_outline,
-      size: 15,
-      color: context.viberColors.textMuted,
-    ),
-    constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-    padding: EdgeInsets.zero,
-    onPressed: () => showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        constraints: const BoxConstraints(maxWidth: 560),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-        scrollable: true,
-        title: Text(title),
-        content: SelectionArea(child: Text(message)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(dismissLabel),
-          ),
-        ],
+  Widget build(BuildContext context) {
+    final button = IconButton(
+      tooltip: tooltip ?? copy.format('common.about', {'title': title}),
+      icon: Icon(
+        Icons.info_outline,
+        size: compact ? 14 : 15,
+        color: context.viberColors.textMuted,
       ),
-    ),
-  );
+      constraints: compact
+          ? const BoxConstraints.tightFor(
+              width: _compactWidth,
+              height: CompactLabeledControl.labelLineHeight,
+            )
+          : const BoxConstraints.tightFor(width: 30, height: 30),
+      padding: EdgeInsets.zero,
+      onPressed: () => showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          constraints: const BoxConstraints(maxWidth: 560),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          scrollable: true,
+          title: Text(title),
+          content: SelectionArea(child: Text(message)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(copy('common.dismiss')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!compact) return button;
+    // The theme's density would otherwise shrink it below the label line.
+    return SizedBox(
+      width: _compactWidth,
+      height: CompactLabeledControl.labelLineHeight,
+      child: button,
+    );
+  }
+
+  static const double _compactWidth = 24;
 }
 
 /// A title with optional background explanation. Keep operational state and
@@ -1062,14 +1163,14 @@ final class ContextHelpHeading extends StatelessWidget {
   const ContextHelpHeading({
     required this.title,
     required this.message,
-    required this.dismissLabel,
+    required this.copy,
     this.style,
     super.key,
   });
 
   final String title;
   final String message;
-  final String dismissLabel;
+  final AppCopy copy;
   final TextStyle? style;
 
   @override
@@ -1082,11 +1183,7 @@ final class ContextHelpHeading extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 4),
-      ContextHelpButton(
-        title: title,
-        message: message,
-        dismissLabel: dismissLabel,
-      ),
+      ContextHelpButton(title: title, message: message, copy: copy),
     ],
   );
 }
@@ -1095,14 +1192,14 @@ final class PageHeading extends StatelessWidget {
   const PageHeading({
     required this.title,
     required this.help,
-    required this.dismissHelpLabel,
+    required this.copy,
     this.trailing,
     super.key,
   });
 
   final String title;
   final String help;
-  final String dismissHelpLabel;
+  final AppCopy copy;
   final Widget? trailing;
 
   @override
@@ -1124,11 +1221,7 @@ final class PageHeading extends StatelessWidget {
               ),
             ),
             const SizedBox(width: ViberSpacing.xs),
-            ContextHelpButton(
-              title: title,
-              message: help,
-              dismissLabel: dismissHelpLabel,
-            ),
+            ContextHelpButton(title: title, message: help, copy: copy),
           ],
         );
         return Padding(
@@ -1168,7 +1261,7 @@ final class InlineNotice extends StatelessWidget {
     this.actionLabel,
     this.onAction,
     this.onDismiss,
-    this.dismissLabel = 'Dismiss',
+    this.dismissLabel = 'Close',
     super.key,
   }) : assert((actionLabel == null) == (onAction == null));
 
@@ -1664,19 +1757,24 @@ final class _CommandBlockState extends State<CommandBlock> {
 }
 
 /// A chevron and a muted label that show or hide [child] below them, for
-/// details most people never need. The Terminal card's "Technical details"
-/// and the certificate's "Certificate details" share it.
+/// details most people never need. Every 'Technical details' uses it (error
+/// notices, the start-up failure, approval cards, the Terminal card), and so
+/// does the certificate's 'Certificate details'.
 final class CompactDisclosure extends StatefulWidget {
   const CompactDisclosure({
     required this.label,
     required this.child,
     this.initiallyExpanded = false,
     this.toggleKey,
+    this.alignment = Alignment.centerLeft,
     super.key,
   });
 
   final String label;
   final Widget child;
+
+  /// Where the toggle sits; centred under a centred message.
+  final AlignmentGeometry alignment;
 
   /// Open when first shown. Give the disclosure a new key to open it again
   /// when what calls for it changes.
@@ -1698,7 +1796,7 @@ final class _CompactDisclosureState extends State<CompactDisclosure> {
       mainAxisSize: MainAxisSize.min,
       children: [
         Align(
-          alignment: Alignment.centerLeft,
+          alignment: widget.alignment,
           child: Semantics(
             button: true,
             expanded: _expanded,
@@ -1736,4 +1834,42 @@ final class _CompactDisclosureState extends State<CompactDisclosure> {
       ],
     );
   }
+}
+
+/// Asks before an editor throws away work that hasn't been saved: 'Discard
+/// changes to {name}?'.
+/// 'Keep editing' is the default and has focus, and Escape or a click outside
+/// keeps editing too, so only an explicit Discard returns true. Call it only
+/// when something has changed.
+///
+/// Drafts inside a page don't use it: they live in the controller and
+/// survive leaving the page instead.
+Future<bool> confirmDiscardChanges(
+  BuildContext context, {
+  required AppCopy copy,
+  required String name,
+}) async {
+  final discard = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      key: const Key('discard-changes-dialog'),
+      title: Text(copy.format('discard.title', {'name': name})),
+      content: Text(copy('discard.body')),
+      actions: [
+        TextButton(
+          key: const Key('discard-changes-keep'),
+          autofocus: true,
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text(copy('discard.keep')),
+        ),
+        FilledButton(
+          key: const Key('discard-changes-discard'),
+          style: dangerFilledButtonStyle(context),
+          onPressed: () => Navigator.of(context).pop(true),
+          child: Text(copy('discard.confirm')),
+        ),
+      ],
+    ),
+  );
+  return discard ?? false;
 }

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:vibermate_app/core/api/control_models.dart';
 import 'package:vibermate_app/core/design/viber_theme.dart';
@@ -139,5 +141,114 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('账号一'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final scale in [1.0, 2.0]) {
+    testWidgets('a label with ⓘ sits as far from its field as one without '
+        '(text x$scale)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ViberTheme.light(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Expanded(
+                    child: CompactLabeledControl(
+                      label: 'Connection',
+                      child: TextField(key: Key('plain-field')),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: CompactLabeledControl(
+                      label: 'Direct domains',
+                      help: 'These domains skip the proxy.',
+                      copy: AppCopy.forLanguage(AppLanguage.english),
+                      child: const TextField(key: Key('help-field')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      double gap(String label, String field) =>
+          tester.getRect(find.byKey(Key(field))).top -
+          tester.getRect(find.text(label)).bottom;
+      expect(
+        gap('Direct domains', 'help-field'),
+        moreOrLessEquals(gap('Connection', 'plain-field'), epsilon: 0.5),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('help-field'))).dy,
+        tester.getTopLeft(find.byKey(const Key('plain-field'))).dy,
+      );
+
+      // Compact on screen, still a 24x24 button and reachable by Tab.
+      final help = find.byType(IconButton);
+      expect(tester.getSize(help).width, greaterThanOrEqualTo(24));
+      expect(tester.getSize(help).height, greaterThanOrEqualTo(24));
+      var reachedByTab = false;
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        final focused = FocusManager.instance.primaryFocus;
+        if (focused != null &&
+            focused.context != null &&
+            find
+                .ancestor(
+                  of: find.byElementPredicate((e) => e == focused.context),
+                  matching: help,
+                )
+                .evaluate()
+                .isNotEmpty) {
+          reachedByTab = true;
+          break;
+        }
+      }
+      expect(reachedByTab, isTrue);
+      await tester.tap(help);
+      await tester.pumpAndSettle();
+      expect(find.text('These domains skip the proxy.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a field error wraps to three lines instead of being cut', (
+    tester,
+  ) async {
+    const message =
+        'Enter a DNS-over-HTTPS address such as https://dns.example/dns-query. '
+        'It must start with https:// and name a host, not an IP literal with '
+        'a port.';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ViberTheme.light(),
+        home: const Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 220,
+              child: TextField(decoration: InputDecoration(errorText: message)),
+            ),
+          ),
+        ),
+      ),
+    );
+    final error = tester.widget<Text>(find.text(message));
+    expect(error.maxLines, 3);
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.descendant(of: find.text(message), matching: find.byType(RichText)),
+    );
+    expect(paragraph.size.height, greaterThan(28));
   });
 }

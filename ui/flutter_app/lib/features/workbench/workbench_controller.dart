@@ -1096,6 +1096,37 @@ final class WorkbenchController extends ChangeNotifier
   ServerIpAllowlist? serverIpAllowlist;
   bool serverIpAllowlistSaving = false;
   int _serverIpAllowlistReadGeneration = 0;
+
+  /// The allowlist as typed but not yet saved, with the revision it started
+  /// from; null when nothing differs from the saved list. It is held here,
+  /// not in the panel, so a trip to another page or Settings section keeps
+  /// it, and saving it still fails on a list someone saved meanwhile.
+  ({String text, int revision})? get serverIpAllowlistDraft =>
+      _serverIpAllowlistDraft;
+  ({String text, int revision})? _serverIpAllowlistDraft;
+
+  /// Records the panel's [text] as the draft, or clears it with null.
+  void editServerIpAllowlistDraft(String? text, {required int revision}) {
+    final had = _serverIpAllowlistDraft != null;
+    _serverIpAllowlistDraft = text == null
+        ? null
+        : (text: text, revision: revision);
+    // Only the sidebar's dot depends on it; keystrokes need no rebuild.
+    if (had != (text != null)) notifyListeners();
+  }
+
+  /// The pages holding unsaved changes, which the sidebar marks. In-page
+  /// drafts live in this controller so that switching pages never loses
+  /// them; editors in dialogs and full pages ask before discarding instead.
+  Set<WorkbenchSection> get sectionsWithDrafts => {
+    if (_serverIpAllowlistDraft != null) WorkbenchSection.settings,
+  };
+
+  /// The Settings sections holding unsaved changes, marked beside the section
+  /// title so a Settings dot leads straight to the draft.
+  Set<SettingsDestination> get settingsDestinationsWithDrafts => {
+    if (_serverIpAllowlistDraft != null) SettingsDestination.access,
+  };
   List<RuntimeUser>? runtimeUsers;
   RuntimeUsageReport? runtimeUsage;
   RootCAStatus? rootCAStatus;
@@ -2916,7 +2947,10 @@ final class WorkbenchController extends ChangeNotifier
   /// Saves [ranges] as the Server IP allowlist. Returns null when saved, or
   /// the error that explains why not. After a conflict the latest stored list
   /// is loaded so the Owner reviews it before saving again.
-  Future<Object?> saveServerIpAllowlist(List<String> ranges) async {
+  Future<Object?> saveServerIpAllowlist(
+    List<String> ranges, {
+    int? baseRevision,
+  }) async {
     final current = serverIpAllowlist;
     if (_disposed || !serverManagement || current == null) {
       return StateError('Server IP allowlist is unavailable');
@@ -2928,13 +2962,14 @@ final class WorkbenchController extends ChangeNotifier
     notifyListeners();
     try {
       final saved = await _api.replaceServerIpAllowlist(
-        revision: current.revision,
+        revision: baseRevision ?? current.revision,
         ranges: ranges,
       );
       if (_disposed) return null;
       // Acknowledged mutations supersede every read started before them.
       _serverIpAllowlistReadGeneration++;
       serverIpAllowlist = saved;
+      _serverIpAllowlistDraft = null;
       serverIpAllowlistSaving = false;
       notifyListeners();
       return null;
@@ -2943,6 +2978,9 @@ final class WorkbenchController extends ChangeNotifier
       if (error is ControlProblem && error.status == 409) {
         await _loadServerIpAllowlist();
         if (_disposed) return error;
+        // The panel shows the latest list for review; the draft was for
+        // a list that no longer exists.
+        _serverIpAllowlistDraft = null;
       }
       serverIpAllowlistSaving = false;
       notifyListeners();

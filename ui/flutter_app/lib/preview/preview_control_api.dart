@@ -1025,7 +1025,7 @@ final class PreviewControlApi
   );
 
   static final List<ConnectionRecord> _connectionEvidence = List.generate(
-    18,
+    27,
     (index) => ConnectionRecord(
       sequence: 180 - index,
       connectionId: 'connection-${index + 1}',
@@ -1055,8 +1055,18 @@ final class PreviewControlApi
           : 'closed',
       bytesUp: 640 + index * 71,
       bytesDown: 2048 + index * 139,
-      startedAt: _now.subtract(Duration(minutes: index * 3 + 1)),
-      endedAt: index < 3 ? null : _now.subtract(Duration(minutes: index * 3)),
+      // Connections 1..18 stay within the last hour so today's egress attempts
+      // and session requests that reference them remain consistent; 19..27 are
+      // unreferenced earlier-day connections (over 24 h back in every time zone)
+      // showing how older log rows carry their date.
+      startedAt: index < 18
+          ? _now.subtract(Duration(minutes: index * 3 + 1))
+          : _now.subtract(Duration(hours: 26, minutes: (index - 18) * 7 + 1)),
+      endedAt: index < 3
+          ? null
+          : index < 18
+          ? _now.subtract(Duration(minutes: index * 3))
+          : _now.subtract(Duration(hours: 26, minutes: (index - 18) * 7)),
       outcome: index < 3 ? null : 'completed',
       errorClass: null,
     ),

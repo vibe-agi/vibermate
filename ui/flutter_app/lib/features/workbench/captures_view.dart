@@ -11,6 +11,7 @@ import '../../core/design/agent_identity.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'capture_conversation_tree.dart';
 import 'capture_overview.dart';
 import 'acp_view.dart';
@@ -113,8 +114,9 @@ final class _CapturesViewState extends State<CapturesView> {
               ? null
               : () => setState(() => _masterVisible = !_masterVisible),
         );
+        final Widget content;
         if (narrow) {
-          return AnimatedSwitcher(
+          content = AnimatedSwitcher(
             duration: const Duration(milliseconds: 140),
             child: _narrowDetail && widget.controller.selectedCapture != null
                 ? KeyedSubtree(
@@ -126,33 +128,49 @@ final class _CapturesViewState extends State<CapturesView> {
                     child: master,
                   ),
           );
-        }
-        final maxWidth = math.min(
-          ViberMetrics.masterPaneMaxWidth,
-          constraints.maxWidth * 0.45,
-        );
-        final masterWidth = _masterWidth
-            .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
-            .toDouble();
-        return Row(
-          children: [
-            if (_masterVisible) ...[
-              SizedBox(
-                key: const Key('capture-master-pane'),
-                width: masterWidth,
-                child: master,
-              ),
-              WorkbenchPaneDivider(
-                key: const Key('capture-master-divider'),
-                label: widget.copy('common.resize_directory'),
-                onDrag: (delta) => setState(() {
-                  _masterWidth = (_masterWidth + delta)
-                      .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
-                      .toDouble();
-                }),
-              ),
+        } else {
+          final maxWidth = math.min(
+            ViberMetrics.masterPaneMaxWidth,
+            constraints.maxWidth * 0.45,
+          );
+          final masterWidth = _masterWidth
+              .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
+              .toDouble();
+          content = Row(
+            children: [
+              if (_masterVisible) ...[
+                SizedBox(
+                  key: const Key('capture-master-pane'),
+                  width: masterWidth,
+                  child: master,
+                ),
+                WorkbenchPaneDivider(
+                  key: const Key('capture-master-divider'),
+                  label: widget.copy('common.resize_directory'),
+                  onDrag: (delta) => setState(() {
+                    _masterWidth = (_masterWidth + delta)
+                        .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
+                        .toDouble();
+                  }),
+                ),
+              ],
+              Expanded(child: detail),
             ],
-            Expanded(child: detail),
+          );
+        }
+        final notice = widget.controller.inventoryNotice;
+        final noticeText = notice == null
+            ? null
+            : widget.copy.maybe('notice.inventory.$notice');
+        if (noticeText == null) return content;
+        return Column(
+          children: [
+            InlineNotice(
+              message: noticeText,
+              onDismiss: widget.controller.clearInventoryNotice,
+              dismissLabel: widget.copy('common.dismiss'),
+            ),
+            Expanded(child: content),
           ],
         );
       },
@@ -191,14 +209,18 @@ final class _CapturesViewState extends State<CapturesView> {
   void _confirmDeleteCapture(BuildContext context) {
     final capture = widget.controller.selectedCapture;
     if (capture == null) return;
+    final subject = _deletionSubject(widget.controller, capture, widget.copy);
     unawaited(
       showDialog<DeletionOutcome>(
         context: context,
         builder: (_) => DeletionConfirmation(
           copy: widget.copy,
           title: widget.copy('deletion.capture.title'),
-          subject: capture.displayName,
+          subject: subject.join(' · '),
+          subjectParts: subject,
           consequence: widget.copy('deletion.capture.consequence'),
+          technicalDetails: widget.copy('deletion.capture.retention'),
+          confirmLabel: widget.copy('deletion.capture.confirm'),
           onConfirm: () async {
             final result = await widget.controller.deleteCapture(capture.key);
             if (result == null) {
@@ -590,7 +612,7 @@ final class _CaptureRow extends StatelessWidget {
         managed?.cwd ??
         capture.manualCapture?.clientClass ??
         capture.id;
-    final activity = _relativeTime(activityAt, copy);
+    final activity = TimeFormat(copy).age(activityAt);
     final state = _localizedCopy(copy, 'capture.state', capture.state);
     // The slot under the time carries the session's outcome; a launch that
     // stopped before its agent started is the one outcome shown here.
@@ -1497,7 +1519,7 @@ final class _CaptureSessionSelector extends StatelessWidget {
       tooltip: copy('capture.session_scope'),
       title: copy('capture.session'),
       message: copy('capture.session_scope'),
-      dismissLabel: copy('common.dismiss'),
+      copy: copy,
     );
     return Container(
       key: const Key('capture-session-selector'),
@@ -1666,7 +1688,7 @@ final class _CaptureConversationDirectory extends StatelessWidget {
                   copy.format('conversations.turn_count', {
                     'count': conversation.turnCount,
                   }),
-                  _relativeTime(conversation.latest.occurredAt, copy),
+                  TimeFormat(copy).age(conversation.latest.occurredAt),
                 ].join('  ·  ');
                 final statusLabel = copy('activity.status.${treeEntry.status}');
                 return Tooltip(
@@ -1977,13 +1999,17 @@ String _captureConversationTitle(
     'agent' when actorId != null && actorId.isNotEmpty =>
       '${identity?.client ?? 'agent'} · ${_compactNativeIdentity(actorId)}',
     'isolated_subagent' => copy.format('capture.conversation_subagent', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
     }),
     'pending_exchange' => copy.format('capture.conversation_pending', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(
+        copy,
+      ).compact(conversation.firstObservedAt, seconds: true),
     }),
     'isolated_exchange' => copy.format('capture.conversation_exchange', {
-      'time': _clockTime(conversation.firstObservedAt),
+      'time': TimeFormat(
+        copy,
+      ).compact(conversation.firstObservedAt, seconds: true),
     }),
     _ when displayName != null && displayName.isNotEmpty => displayName,
     _ => copy.format('capture.conversation_numbered', {'number': index + 1}),
@@ -2038,12 +2064,6 @@ IconData _captureConversationIcon(ConversationSummary conversation) =>
       'pending_exchange' => Icons.pending_outlined,
       _ => Icons.swap_horiz,
     };
-
-String _clockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
-}
 
 final class _CaptureContext extends StatelessWidget {
   const _CaptureContext({
@@ -2144,14 +2164,12 @@ final class _CaptureContext extends StatelessWidget {
           // Deleting a Capture is the one action here that removes evidence,
           // so it is offered only once the Capture has stopped: while it runs
           // its own writer is still adding to what would be deleted.
+          // Neutral at rest: the red is kept for the dialog's last step.
           final deleteButton = OutlinedButton.icon(
             key: const Key('capture-delete'),
             onPressed: mutating || capture.running ? null : () => onDelete(),
             icon: const Icon(Icons.delete_outline, size: 14),
-            label: Text(copy('deletion.confirm')),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: context.viberColors.danger,
-            ),
+            label: Text(copy('deletion.capture.confirm')),
           );
           final hasHeaderActions = canManage || !capture.running;
           final headerActions = Wrap(
@@ -2363,9 +2381,7 @@ final class _CaptureContext extends StatelessWidget {
                                     'manual-capture-revoke-confirm',
                                   ),
                                   onPressed: mutating ? null : onRevoke,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: context.viberColors.danger,
-                                  ),
+                                  style: dangerFilledButtonStyle(context),
                                   child: Text(copy('capture.revoke.action')),
                                 ),
                               ],
@@ -2410,9 +2426,7 @@ final class _CaptureContext extends StatelessWidget {
                             FilledButton(
                               key: const Key('manual-capture-revoke-confirm'),
                               onPressed: mutating ? null : onRevoke,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: context.viberColors.danger,
-                              ),
+                              style: dangerFilledButtonStyle(context),
                               child: Text(copy('capture.revoke.action')),
                             ),
                           ],
@@ -3831,17 +3845,64 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
   return parts.join('  ·  ');
 }
 
+/// Names the one session the dialog deletes, so it can't be mistaken for
+/// another 'Codex': its agent, where it ran, how many requests it holds and
+/// when it ended. The parts are kept apart so that a line breaks only
+/// between them.
+List<String> _deletionSubject(
+  WorkbenchController controller,
+  CaptureRecord capture,
+  AppCopy copy,
+) {
+  final managed = capture.managedRun;
+  final page = controller.selectedCaptureConversations;
+  final requests = _requestTotal(
+    controller.captureConversations,
+    hasEarlier: page?.nextCursor != null,
+  );
+  final times = TimeFormat(copy);
+  final ago = times.ago(capture.activityAt);
+  return [
+    capture.displayName,
+    if (_usefulLabel(managed?.workspaceLabel)) managed!.workspaceLabel!,
+    if (page != null && requests.total > 0)
+      requests.total == 1 && !requests.hasEarlier
+          ? copy('deletion.capture.requests_one')
+          : copy.format('deletion.capture.requests', {'count': requests.label}),
+    // Within a day, how long ago; after that, the date it ended.
+    if (!capture.running)
+      ago == null
+          ? copy.format('deletion.capture.ended_at', {
+              'time': times.dateTime(capture.activityAt),
+            })
+          : copy.format('deletion.capture.ended', {'time': ago}),
+  ];
+}
+
+/// The requests across [conversations], with a '+' while earlier ones
+/// aren't loaded: '24', or '24+'.
+({int total, bool hasEarlier, String label}) _requestTotal(
+  List<ConversationSummary> conversations, {
+  required bool hasEarlier,
+}) {
+  final total = conversations.fold<int>(
+    0,
+    (total, conversation) => total + conversation.turnCount,
+  );
+  return (
+    total: total,
+    hasEarlier: hasEarlier,
+    label: '$total${hasEarlier ? '+' : ''}',
+  );
+}
+
 String _captureAggregate(
   AppCopy copy,
   List<ConversationSummary> conversations, {
   required bool exchangeScoped,
   required bool hasEarlier,
 }) {
-  final turns = conversations.fold<int>(
-    0,
-    (total, conversation) => total + conversation.turnCount,
-  );
-  final count = '$turns${hasEarlier ? '+' : ''}';
+  final count = _requestTotal(conversations, hasEarlier: hasEarlier).label;
   final values = <String>[
     copy.format(
       exchangeScoped ? 'conversation.exchanges' : 'conversation.turns',
@@ -3863,21 +3924,6 @@ bool _usefulLabel(String? value) {
   return normalized != null &&
       normalized.isNotEmpty &&
       normalized.toLowerCase() != 'null';
-}
-
-String _relativeTime(DateTime timestamp, AppCopy copy) {
-  final now = DateTime.now().toUtc();
-  final delta = now.difference(timestamp);
-  if (delta.isNegative || delta.inMinutes < 1) {
-    return copy('common.time.now');
-  }
-  if (delta.inHours < 1) {
-    return copy.format('common.time.minutes', {'count': delta.inMinutes});
-  }
-  if (delta.inDays < 1) {
-    return copy.format('common.time.hours', {'count': delta.inHours});
-  }
-  return copy.format('common.time.days', {'count': delta.inDays});
 }
 
 String _localizedCopy(AppCopy copy, String family, String value) {

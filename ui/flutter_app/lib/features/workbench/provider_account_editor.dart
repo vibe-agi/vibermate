@@ -290,11 +290,8 @@ final class ProviderAccountRow extends StatelessWidget {
           tooltip: copy('routes.delete_account'),
           constraints: const BoxConstraints.tightFor(width: 32, height: 32),
           padding: const EdgeInsets.all(4),
-          icon: Icon(
-            Icons.delete_outline,
-            size: 16,
-            color: context.viberColors.danger,
-          ),
+          icon: const Icon(Icons.delete_outline, size: 16),
+          style: quietDeleteIconButtonStyle(context),
         ),
         if (onToggleDetails != null)
           IconButton(
@@ -1305,21 +1302,24 @@ final class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
         ),
       ),
       actions: [
+        // After a refusal nothing is left to confirm; 'Confirm' there would
+        // read as 'delete anyway'.
         TextButton(
+          key: Key(
+            blocked == null ? 'account-delete-cancel' : 'account-delete-close',
+          ),
           onPressed: widget.controller.inventoryMutating
               ? null
               : () => Navigator.pop(context),
           child: Text(
-            blocked == null ? copy('common.cancel') : copy('common.confirm'),
+            blocked == null ? copy('common.cancel') : copy('common.close'),
           ),
         ),
         if (blocked == null)
           FilledButton(
             key: const Key('account-delete-confirm'),
             onPressed: widget.controller.inventoryMutating ? null : _delete,
-            style: FilledButton.styleFrom(
-              backgroundColor: context.viberColors.danger,
-            ),
+            style: dangerFilledButtonStyle(context),
             child: widget.controller.inventoryMutating
                 ? const SizedBox.square(
                     dimension: 13,

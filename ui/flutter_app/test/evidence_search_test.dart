@@ -132,7 +132,7 @@ void main() {
     expect(find.text('Search result'), findsWidgets);
     expect(find.textContaining('run-1-exchange-217'), findsOneWidget);
 
-    await tester.tap(find.text('Dismiss').last);
+    await tester.tap(find.text('Close').last);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('evidence-search-query')),

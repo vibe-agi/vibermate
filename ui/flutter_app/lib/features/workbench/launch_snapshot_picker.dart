@@ -7,6 +7,7 @@ import '../../core/api/launch_environment_snapshot.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 
 bool suspectedEnvironmentCredential(String name) => RegExp(
   r'(TOKEN|SECRET|PASSWORD|PASSWD|PRIVATE_KEY|CREDENTIAL|DATABASE_URL|DSN|API_KEY|ACCESS_KEY)',
@@ -128,7 +129,7 @@ final class _LaunchSnapshotPickerState extends State<LaunchSnapshotPicker> {
               child: CompactLabeledControl(
                 label: copy('source'),
                 help: copy('source_help'),
-                dismissHelpLabel: widget.copy('common.dismiss'),
+                copy: widget.copy,
                 child: _snapshots.isEmpty
                     ? Text(copy(_failed ? 'load_failed' : 'empty_snapshot'))
                     : DropdownButtonFormField<String>(
@@ -172,7 +173,7 @@ final class _LaunchSnapshotPickerState extends State<LaunchSnapshotPicker> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(
-              '${snapshot.collectedAt.toLocal().toString().split('.').first} · ${copy('names_only')}',
+              '${TimeFormat(widget.copy).dateTime(snapshot.collectedAt)} · ${copy('names_only')}',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: context.viberColors.textMuted,
               ),

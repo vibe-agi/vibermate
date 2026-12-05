@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 
 /// Only safe backend projections enter this widget, never token bytes.
 final class ProviderAccountTokenDetails extends StatelessWidget {
@@ -38,7 +39,10 @@ final class ProviderAccountTokenDetails extends StatelessWidget {
       ('provider_accounts.token.issued', _timeOrMissing(info.issuedAt)),
       ('provider_accounts.token.expires', _timeOrMissing(expiry)),
       if (account.codexOAuth case final oauth?)
-        ('provider_accounts.token.refreshed', _timestamp(oauth.lastRefresh)),
+        (
+          'provider_accounts.token.refreshed',
+          TimeFormat(copy).full(oauth.lastRefresh),
+        ),
     ];
     return Column(
       key: Key('provider-account-token-${account.id}'),
@@ -90,7 +94,7 @@ final class ProviderAccountTokenDetails extends StatelessWidget {
 
   String _timeOrMissing(DateTime? value) => value == null
       ? copy('provider_accounts.token.not_provided')
-      : _timestamp(value);
+      : TimeFormat(copy).full(value);
 }
 
 final class _TokenMetadataGroup extends StatelessWidget {
@@ -170,15 +174,4 @@ final class _TokenMetadataGroup extends StatelessWidget {
       ),
     ),
   );
-}
-
-String _timestamp(DateTime value) {
-  final local = value.toLocal();
-  String two(int number) => number.toString().padLeft(2, '0');
-  final offset = local.timeZoneOffset;
-  final hours = two(offset.inMinutes.abs() ~/ 60);
-  final minutes = two(offset.inMinutes.abs() % 60);
-  return '${local.year}-${two(local.month)}-${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}:${two(local.second)} '
-      'UTC${offset.isNegative ? '-' : '+'}$hours:$minutes';
 }

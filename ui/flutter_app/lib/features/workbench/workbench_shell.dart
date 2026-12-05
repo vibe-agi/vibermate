@@ -8,6 +8,7 @@ import '../../core/design/viber_theme.dart';
 import '../../core/design/vibermate_mark.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import '../account/web_account_controls.dart';
 import 'captures_view.dart';
 import 'code_library_view.dart';
@@ -118,7 +119,7 @@ final class WorkbenchShell extends StatelessWidget {
                 'status.failure.operation.${failure.operation}',
               ),
               'reason': copy('status.failure.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         if (controller.runtimeStatus?.recording case final recording?)
@@ -144,7 +145,7 @@ final class WorkbenchShell extends StatelessWidget {
             message: copy.format('status.maintenance.failure', {
               'phase': copy('status.maintenance.phase.${failure.phase}'),
               'reason': copy('status.maintenance.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         if (controller.runtimeStatus?.recordingFailure case final failure?)
@@ -155,7 +156,7 @@ final class WorkbenchShell extends StatelessWidget {
                 'status.failure.operation.${failure.operation}',
               ),
               'reason': copy('status.failure.reason.${failure.reason}'),
-              'at': failure.at.toUtc().toIso8601String(),
+              'at': TimeFormat(copy).dateTime(failure.at),
             }),
           ),
         Expanded(child: _content(copy)),
@@ -411,10 +412,15 @@ final class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.viberColors;
     final preview = controller.previewMode && !_productScreenshot;
+    String? unsaved(WorkbenchSection section, String label) =>
+        controller.sectionsWithDrafts.contains(section)
+        ? copy.format('nav.unsaved', {'page': label})
+        : null;
     Widget item(_NavEntry entry, {Widget? trailing}) => _NavItem(
       key: Key('workbench-tab-${entry.key}'),
       icon: entry.icon,
       label: copy(entry.labelKey),
+      unsavedLabel: unsaved(entry.section, copy(entry.labelKey)),
       shortcut: entry.shortcut,
       labelled: labelled,
       // Services are managed from Accounts, so Accounts stays selected.
@@ -542,6 +548,10 @@ final class _Sidebar extends StatelessWidget {
             key: const Key('workbench-settings-nav'),
             icon: Icons.settings_outlined,
             label: copy('nav.settings'),
+            unsavedLabel: unsaved(
+              WorkbenchSection.settings,
+              copy('nav.settings'),
+            ),
             shortcut: '⌘,',
             labelled: labelled,
             selected: controller.section == WorkbenchSection.settings,
@@ -613,10 +623,15 @@ final class _NavItem extends StatelessWidget {
     required this.onPressed,
     this.shortcut,
     this.trailing,
+    this.unsavedLabel,
   });
 
   final IconData icon;
   final String label;
+
+  /// '{page}: unsaved changes' while the page holds a draft, which shows as
+  /// a small dot: no number, so it can't be read as the approvals count.
+  final String? unsavedLabel;
   final String? shortcut;
   final bool labelled;
   final bool selected;
@@ -626,9 +641,21 @@ final class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.viberColors;
-    final hint = shortcut == null ? label : '$label  $shortcut';
+    final name = unsavedLabel ?? label;
+    final hint = shortcut == null ? name : '$name  $shortcut';
     final foreground = selected ? colors.text : colors.textMuted;
     final iconWidget = Icon(icon, size: 17, color: foreground);
+    final unsavedDot = unsavedLabel == null
+        ? null
+        : Container(
+            key: const Key('nav-unsaved-dot'),
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(
+              color: colors.warning,
+              shape: BoxShape.circle,
+            ),
+          );
     return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: ViberSpacing.md,
@@ -637,8 +664,9 @@ final class _NavItem extends StatelessWidget {
       child: Tooltip(
         message: hint,
         preferBelow: false,
-        // A labelled row already says its name; only the shortcut is news.
-        triggerMode: labelled && shortcut == null
+        // A labelled row already says its name; only the shortcut or the
+        // unsaved changes are news.
+        triggerMode: labelled && shortcut == null && unsavedLabel == null
             ? TooltipTriggerMode.manual
             : null,
         child: Semantics(
@@ -681,6 +709,10 @@ final class _NavItem extends StatelessWidget {
                                     ),
                               ),
                             ),
+                            if (unsavedDot case final dot?) ...[
+                              const SizedBox(width: ViberSpacing.sm),
+                              dot,
+                            ],
                             if (trailing case final trailing?) ...[
                               const SizedBox(width: ViberSpacing.sm),
                               trailing,
@@ -692,6 +724,8 @@ final class _NavItem extends StatelessWidget {
                         alignment: Alignment.center,
                         children: [
                           iconWidget,
+                          if (unsavedDot case final dot?)
+                            Positioned(top: 6, left: 8, child: dot),
                           if (trailing case final trailing?)
                             Positioned(top: 3, right: 3, child: trailing),
                         ],
@@ -971,23 +1005,19 @@ final class _StartupFailure extends StatelessWidget {
               ),
               if (technicalDetail case final detail?) ...[
                 const SizedBox(height: 6),
-                ExpansionTile(
-                  key: const Key('startup-technical-details'),
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 8),
-                  title: Text(
-                    technicalDetailsLabel,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  children: [
-                    SelectableText(
+                CompactDisclosure(
+                  toggleKey: const Key('startup-technical-details'),
+                  alignment: Alignment.center,
+                  label: technicalDetailsLabel,
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SelectableText(
                       detail,
                       style: monoStyle.copyWith(
                         color: context.viberColors.textMuted,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
               const SizedBox(height: 12),

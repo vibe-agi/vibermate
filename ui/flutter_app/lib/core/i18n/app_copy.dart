@@ -264,7 +264,6 @@ final class AppCopy {
         'No usable accounts are linked to this service. Link a ready account under Upstream services, then review the policy again.',
     'error.deleted_refresh_failed':
         'Deleted successfully, but the list could not be refreshed. Refresh the page; there is no need to delete it again.',
-    'error.diagnostic_details': 'Diagnostic details',
     'error.account_scope_mismatch':
         'This account is not linked to the service, or its address or sign-in type does not match. Check the linked accounts under Upstream services.',
     'error.account_in_use':
@@ -1095,7 +1094,29 @@ final class AppCopy {
     'common.cancel': 'Cancel',
     'common.continue': 'Continue',
     'deletion.confirm': 'Delete',
+    'deletion.environment.confirm': 'Delete routing set',
+    'deletion.endpoint.confirm': 'Delete service',
+    'deletion.capture.confirm': 'Delete session',
+    'deletion.archive.confirm': 'Delete all recorded data',
+    'deletion.expired.confirm': 'Delete expired data',
+    'deletion.environment.running_one':
+        '1 session is running on this routing set. You can delete it after it ends.',
+    'deletion.environment.running_many':
+        '{count} sessions are running on this routing set. You can delete it after they end.',
+    'deletion.capture.requests': '{count} requests',
+    'deletion.capture.requests_one': '1 request',
+    'deletion.capture.ended': 'ended {time}',
+    'deletion.capture.ended_at': 'ended {time}',
+    'common.close': 'Close',
+    'common.about': 'About {title}',
+    'discard.title': 'Discard changes to {name}?',
+    'discard.body': "Your changes haven't been saved.",
+    'discard.keep': 'Keep editing',
+    'discard.confirm': 'Discard',
+    'nav.unsaved': '{page}: unsaved changes',
     'deletion.blocked': 'Nothing was deleted. This is still in use by:',
+    'deletion.blocked.next':
+        'Remove it from these first, then delete it again.',
     'deletion.more_holders': 'and {count} more',
     'deletion.holder.running_capture': 'Running session',
     'deletion.holder.environment_route': 'Routing path',
@@ -1118,9 +1139,11 @@ final class AppCopy {
         'Privacy and duplicate-action protection metadata is retained.',
     'deletion.capture.title': 'Delete this session?',
     'deletion.capture.consequence':
-        'This session and its recorded data stop appearing. Physical cleanup continues separately. '
-        'Older approvals with unknown ownership may remain. Identifiers needed to prevent deleted '
-        'records from returning or actions from repeating may be retained indefinitely. This cannot be undone.',
+        'Its requests, conversation and usage records are removed from ViberMate. This can\'t be undone.',
+    'deletion.capture.retention':
+        'Physical cleanup continues separately. Older approvals with unknown ownership may remain. '
+        'Identifiers needed to prevent deleted records from returning or actions from repeating may be '
+        'retained indefinitely.',
     'deletion.archive.title': 'Clear the evidence archive?',
     'deletion.archive.consequence':
         'All sessions, usage statistics, approval questions and recorded evidence stop appearing. '
@@ -1137,7 +1160,7 @@ final class AppCopy {
     'common.active': 'Active',
     'common.disabled': 'Disabled',
     'common.confirm': 'Confirm',
-    'common.dismiss': 'Dismiss',
+    'common.dismiss': 'Close',
     'common.technical_details': 'Technical details',
     'startup.unavailable':
         'ViberMate Runtime is unavailable. No retained evidence was changed. Check the Runtime process, then try again.',
@@ -1152,6 +1175,38 @@ final class AppCopy {
     'common.copied': 'Copied',
     'common.copy_failed':
         'Couldn\'t copy. Select the text and copy it yourself.',
+    'time.month.1': 'Jan',
+    'time.month.2': 'Feb',
+    'time.month.3': 'Mar',
+    'time.month.4': 'Apr',
+    'time.month.5': 'May',
+    'time.month.6': 'Jun',
+    'time.month.7': 'Jul',
+    'time.month.8': 'Aug',
+    'time.month.9': 'Sep',
+    'time.month.10': 'Oct',
+    'time.month.11': 'Nov',
+    'time.month.12': 'Dec',
+    'time.weekday.1': 'Mon',
+    'time.weekday.2': 'Tue',
+    'time.weekday.3': 'Wed',
+    'time.weekday.4': 'Thu',
+    'time.weekday.5': 'Fri',
+    'time.weekday.6': 'Sat',
+    'time.weekday.7': 'Sun',
+    'time.date': '{month} {day}',
+    'time.date_year': '{month} {day}, {year}',
+    'time.date_time': '{date}, {time}',
+    'time.today': 'Today {time}',
+    'time.yesterday': 'Yesterday {time}',
+    'time.weekday_time': '{weekday} {time}',
+    'time.in_hours_minutes': 'in {hours}h {minutes}m',
+    'time.in_hours': 'in {hours}h',
+    'time.in_minutes': 'in {minutes}m',
+    'time.in_moment': 'in under a minute',
+    'time.just_now': 'just now',
+    'time.ago_minutes': '{minutes}m ago',
+    'time.ago_hours': '{hours}h ago',
     'common.time.now': 'now',
     'common.time.minutes': '{count}m',
     'common.time.hours': '{count}h',
@@ -2544,7 +2599,6 @@ final class AppCopy {
     'network.approval.kind.network_ask': 'Network request',
     'network.approval.kind.client_root_ask': 'Root access',
     'network.approval.kind.tool_intent': 'Tool action',
-    'network.approval.technical': 'Technical evidence',
     'network.approval.permanent_options': 'Permanent rule…',
     'network.approval.id': 'Approval ID',
     'network.approval.revision': 'Revision',
@@ -2865,7 +2919,7 @@ final class AppCopy {
     'settings.runtime_ca.detail':
         'Agents you start with vibermate run --server trust it automatically, so Claude Code, Codex and the browser need no installation. Also called the Proxy CA; in Keychain Access it is named “ViberMate Local Root”.',
     'settings.runtime_ca.fingerprint': 'SHA-256 fingerprint',
-    'settings.runtime_ca.expires': 'Expires (UTC)',
+    'settings.runtime_ca.expires': 'Expires',
     'settings.runtime_ca.guide':
         'For manual clients, compare this fingerprint with caFingerprint in the server startup log before trusting vibermate-proxy-ca.crt. The file contains one public certificate, never a private key. It does not trust an externally issued server certificate. Existing built-in HTTPS deployments may also use this issuer; changing the CA can affect them.',
     'settings.runtime_ca.manual': 'Manual client setup and certificate details',
@@ -3281,6 +3335,7 @@ final class AppCopy {
     'server.usage.sessions.title': 'Agent sessions',
     'usage.title': 'Usage and cost',
     'usage.range': '{days} days',
+    'usage.days_utc': 'Days are counted in UTC.',
     'usage.collection.settings': 'Usage collection',
     'usage.personal.collection_off':
         'The Runtime owner has not enabled usage collection. Existing history, if any, remains until expiry.',
@@ -3679,6 +3734,10 @@ final class AppCopy {
         'Credential replaced with its previous epoch as the CAS boundary.',
     'notice.inventory.account_deleted':
         'Upstream account and credential deleted. Captured evidence was not removed.',
+    'notice.inventory.capture_deleted': 'Session deleted.',
+    'notice.inventory.environment_deleted': 'Routing set deleted.',
+    'notice.inventory.endpoint_deleted': 'Service deleted.',
+    'notice.inventory.archive_cleared': 'All recorded data deleted.',
   };
 
   static const _zh = <String, String>{
@@ -3856,7 +3915,6 @@ final class AppCopy {
     'error.account_selection_empty':
         '此上游服务没有可用的关联账号。请先在「上游服务」中关联凭据就绪的账号，再检查策略。',
     'error.deleted_refresh_failed': '已删除，但列表暂时未能刷新。请刷新页面，无需再次删除。',
-    'error.diagnostic_details': '诊断信息',
     'error.account_scope_mismatch': '账号尚未关联到此服务，或适用地址、认证类型不匹配。请在「上游服务」中检查关联账号。',
     'error.account_in_use': '账号仍被流量策略或进行中的请求使用，暂不能解除关联或删除。请先调整相关策略，并等待请求结束。',
     'error.account_busy': '账号正在处理另一项操作，请稍后重试。',
@@ -4550,7 +4608,26 @@ final class AppCopy {
     'common.cancel': '取消',
     'common.continue': '继续',
     'deletion.confirm': '删除',
+    'deletion.environment.confirm': '删除流量策略',
+    'deletion.endpoint.confirm': '删除服务',
+    'deletion.capture.confirm': '删除运行记录',
+    'deletion.archive.confirm': '删除全部记录数据',
+    'deletion.expired.confirm': '删除过期数据',
+    'deletion.environment.running_one': '有 1 个运行记录正在使用这个流量策略，结束后才能删除。',
+    'deletion.environment.running_many': '有 {count} 个运行记录正在使用这个流量策略，结束后才能删除。',
+    'deletion.capture.requests': '{count} 个请求',
+    'deletion.capture.requests_one': '1 个请求',
+    'deletion.capture.ended': '{time}结束',
+    'deletion.capture.ended_at': '结束于 {time}',
+    'common.close': '关闭',
+    'common.about': '关于{title}',
+    'discard.title': '放弃对 {name} 的修改？',
+    'discard.body': '你的修改尚未保存。',
+    'discard.keep': '继续编辑',
+    'discard.confirm': '放弃',
+    'nav.unsaved': '{page}：有未保存的修改',
     'deletion.blocked': '没有删除任何内容。以下仍在使用它：',
+    'deletion.blocked.next': '请先从以上位置移除它，再重新删除。',
     'deletion.more_holders': '另有 {count} 项',
     'deletion.holder.running_capture': '运行中的记录',
     'deletion.holder.environment_route': '流量策略路由',
@@ -4564,9 +4641,9 @@ final class AppCopy {
     'deletion.approval_ownership_unknown': '部分旧审批无法确认所属的运行记录，因此会保留。',
     'deletion.privacy_metadata_retained': '用于隐私保护和防止重复执行的元数据会保留。',
     'deletion.capture.title': '删除这条运行记录？',
-    'deletion.capture.consequence':
-        '这条运行记录及其已记录的数据将不再显示，物理清理会继续进行。归属不明的旧审批可能保留。'
-        '为防止已删记录再次出现或操作重复执行，相关标识可能无限期保留。此操作不可撤销。',
+    'deletion.capture.consequence': '它的请求、对话和用量记录将从 ViberMate 中删除，此操作无法撤销。',
+    'deletion.capture.retention':
+        '物理清理会继续进行。归属不明的旧审批可能保留。为防止已删记录再次出现或操作重复执行，相关标识可能无限期保留。',
     'deletion.archive.title': '清空证据存档？',
     'deletion.archive.consequence':
         '所有运行记录、用量统计、审批请求和已记录证据将不再显示，物理清理会继续进行。'
@@ -4596,6 +4673,38 @@ final class AppCopy {
     'common.copy': '复制{field}',
     'common.copied': '已复制',
     'common.copy_failed': '无法复制。请选中文字后手动复制。',
+    'time.month.1': '1月',
+    'time.month.2': '2月',
+    'time.month.3': '3月',
+    'time.month.4': '4月',
+    'time.month.5': '5月',
+    'time.month.6': '6月',
+    'time.month.7': '7月',
+    'time.month.8': '8月',
+    'time.month.9': '9月',
+    'time.month.10': '10月',
+    'time.month.11': '11月',
+    'time.month.12': '12月',
+    'time.weekday.1': '周一',
+    'time.weekday.2': '周二',
+    'time.weekday.3': '周三',
+    'time.weekday.4': '周四',
+    'time.weekday.5': '周五',
+    'time.weekday.6': '周六',
+    'time.weekday.7': '周日',
+    'time.date': '{month}{day}日',
+    'time.date_year': '{year}年{month}{day}日',
+    'time.date_time': '{date} {time}',
+    'time.today': '今天 {time}',
+    'time.yesterday': '昨天 {time}',
+    'time.weekday_time': '{weekday} {time}',
+    'time.in_hours_minutes': '{hours} 小时 {minutes} 分钟后',
+    'time.in_hours': '{hours} 小时后',
+    'time.in_minutes': '{minutes} 分钟后',
+    'time.in_moment': '不到 1 分钟后',
+    'time.just_now': '刚刚',
+    'time.ago_minutes': '{minutes} 分钟前',
+    'time.ago_hours': '{hours} 小时前',
     'common.time.now': '刚刚',
     'common.time.minutes': '{count} 分前',
     'common.time.hours': '{count} 小时前',
@@ -5732,7 +5841,6 @@ final class AppCopy {
     'network.approval.kind.network_ask': '网络访问',
     'network.approval.kind.client_root_ask': 'Root 权限',
     'network.approval.kind.tool_intent': '工具操作',
-    'network.approval.technical': '技术证据',
     'network.approval.permanent_options': '永久规则…',
     'network.approval.id': '审批 ID',
     'network.approval.revision': '修订',
@@ -6015,7 +6123,7 @@ final class AppCopy {
     'settings.runtime_ca.detail':
         '通过 vibermate run --server 启动的 Agent 会自动信任它，因此 Claude Code、Codex 和网页都无需安装。它也称为代理 CA，在“钥匙串访问”中名为“ViberMate Local Root”。',
     'settings.runtime_ca.fingerprint': 'SHA-256 指纹',
-    'settings.runtime_ca.expires': '有效期至（UTC）',
+    'settings.runtime_ca.expires': '有效期至',
     'settings.runtime_ca.guide':
         '手动接入客户端时，请先与服务端启动日志中的 caFingerprint 核对，再信任 vibermate-proxy-ca.crt。文件只含一张公开证书，不含私钥；不能用于信任外部机构签发的服务器证书。已有内置 HTTPS 部署也可能使用此签发机构，更换 CA 会影响其信任。',
     'settings.runtime_ca.manual': '手动接入与证书详情',
@@ -6370,6 +6478,7 @@ final class AppCopy {
     'server.usage.sessions.title': 'Agent 会话',
     'usage.title': '用量与费用',
     'usage.range': '{days} 天',
+    'usage.days_utc': '按 UTC 日期统计。',
     'usage.collection.settings': '统计设置',
     'usage.personal.collection_off': '当前 Runtime 未开启用量采集，请联系管理员。已有统计在保留期内仍可查看。',
     'usage.personal.details': '会话与设备',
@@ -6694,5 +6803,9 @@ final class AppCopy {
     'notice.inventory.credential_replaced':
         '凭据已使用上一 credential epoch 作为 CAS 边界完成替换。',
     'notice.inventory.account_deleted': '账号与凭据已删除；捕获证据未被移除。',
+    'notice.inventory.capture_deleted': '运行记录已删除。',
+    'notice.inventory.environment_deleted': '流量策略已删除。',
+    'notice.inventory.endpoint_deleted': '服务已删除。',
+    'notice.inventory.archive_cleared': '全部记录数据已删除。',
   };
 }

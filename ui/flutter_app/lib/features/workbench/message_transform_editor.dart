@@ -48,7 +48,7 @@ final class MessageTransformPipelineButton extends StatelessWidget {
       child: CompactLabeledControl(
         label: copy('environment.transform.label'),
         help: copy('environment.transform.detail'),
-        dismissHelpLabel: copy('common.dismiss'),
+        copy: copy,
         child: SizedBox(
           width: double.infinity,
           height: ViberMetrics.controlHeight,

@@ -459,6 +459,9 @@ abstract final class ViberTheme {
           fontSize: ViberType.utility,
           height: 1.2,
         ),
+        // A validation message that names the fix is often longer than a
+        // narrow field; it wraps instead of being cut off.
+        errorMaxLines: 3,
         // The input glyph is 11px high. Symmetric 7.5px padding makes the
         // painted outline fill the same 26px surface as selects and segmented
         // controls; a min-height constraint alone leaves a 17px outline with
@@ -733,6 +736,36 @@ abstract final class ViberTheme {
       ),
     );
   }
+}
+
+/// The filled button that deletes or revokes something. It takes the theme's
+/// error colour with its own on-colour, so its label stays readable in the
+/// graphite theme too, where the danger red is light. The disabled colours and
+/// the focus ring are the theme's filled-button ones.
+ButtonStyle dangerFilledButtonStyle(BuildContext context) {
+  final scheme = Theme.of(context).colorScheme;
+  return FilledButton.styleFrom(
+    backgroundColor: scheme.error,
+    foregroundColor: scheme.onError,
+  );
+}
+
+/// A delete icon that stays quiet until it is pointed at or focused: muted at
+/// rest, danger red on hover, focus and press. At rest it should not be the
+/// most saturated mark on the page. Place it last in its action cluster.
+ButtonStyle quietDeleteIconButtonStyle(BuildContext context) {
+  final colors = context.viberColors;
+  return ButtonStyle(
+    foregroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) return null;
+      if (states.contains(WidgetState.hovered) ||
+          states.contains(WidgetState.focused) ||
+          states.contains(WidgetState.pressed)) {
+        return colors.danger;
+      }
+      return colors.textMuted;
+    }),
+  );
 }
 
 const monoStyle = TextStyle(

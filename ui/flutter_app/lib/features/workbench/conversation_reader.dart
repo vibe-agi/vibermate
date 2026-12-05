@@ -705,7 +705,7 @@ final class _ConversationReadingViewState
                         })
                       : selection.kind == _ReaderDetail.raw
                       ? selection.activity.id
-                      : _clockTime(selection.activity.occurredAt),
+                      : TimeFormat(copy).compact(selection.activity.occurredAt),
                   style: monoStyle.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -1528,7 +1528,7 @@ final class _ReadingRequestState extends State<_ReadingRequest> {
               Flexible(
                 flex: 8,
                 child: Text(
-                  _clockTime(widget.activity.occurredAt),
+                  TimeFormat(copy).compact(widget.activity.occurredAt),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall,

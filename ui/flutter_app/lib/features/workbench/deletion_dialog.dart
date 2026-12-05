@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/api/control_failure.dart';
 import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
+import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'control_failure_notice.dart';
 
@@ -13,6 +14,9 @@ import 'control_failure_notice.dart';
 /// things a per-feature dialog kept getting wrong: it says what will be lost
 /// before the fact, and when the runtime refuses it shows the exact holders
 /// rather than "in use", which leaves a user with no move.
+///
+/// The confirm button is red and names what it deletes ('Delete session'),
+/// so the last step never looks like an ordinary 'go ahead'.
 final class DeletionConfirmation extends StatefulWidget {
   const DeletionConfirmation({
     required this.title,
@@ -20,7 +24,10 @@ final class DeletionConfirmation extends StatefulWidget {
     required this.consequence,
     required this.onConfirm,
     required this.copy,
+    this.subjectParts,
     this.confirmLabel,
+    this.blocker,
+    this.technicalDetails,
     super.key,
   });
 
@@ -30,12 +37,27 @@ final class DeletionConfirmation extends StatefulWidget {
   /// The exact thing: a name, so the user can tell two of them apart.
   final String subject;
 
+  /// [subject] in its parts ('Codex', 'agent-lab-4', '24 requests', ...),
+  /// when it has several: a line then breaks only between two parts, never
+  /// inside one such as 'ended 24m ago' or '24 分钟前结束'.
+  final List<String>? subjectParts;
+
   /// What deleting it costs. Stated before the fact, not after.
   final String consequence;
 
   final Future<DeletionOutcome> Function() onConfirm;
   final AppCopy copy;
+
+  /// A verb and its object: 'Delete routing set', not 'Delete'.
   final String? confirmLabel;
+
+  /// Why it can't be deleted yet, when the page already knows. It is stated
+  /// before the attempt and the confirm stays disabled, instead of letting
+  /// the runtime refuse.
+  final String? blocker;
+
+  /// Storage particulars most people never need, behind 'Technical details'.
+  final String? technicalDetails;
 
   @override
   State<DeletionConfirmation> createState() => _DeletionConfirmationState();
@@ -93,6 +115,29 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
     }
   }
 
+  Widget _subject(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleSmall;
+    final parts = widget.subjectParts;
+    if (parts == null || parts.length < 2) {
+      return Text(widget.subject, style: style);
+    }
+    // Each part is laid out whole and moves to the next line when it no
+    // longer fits; the separator stays at the end of the part before it.
+    return Semantics(
+      label: widget.subject,
+      child: ExcludeSemantics(
+        child: Wrap(
+          key: const Key('deletion-subject'),
+          spacing: 4,
+          children: [
+            for (final (index, part) in parts.indexed)
+              Text(index < parts.length - 1 ? '$part ·' : part, style: style),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
@@ -106,7 +151,7 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.subject, style: Theme.of(context).textTheme.titleSmall),
+            _subject(context),
             const SizedBox(height: ViberSpacing.xs),
             Text(
               widget.consequence,
@@ -114,6 +159,30 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
                 color: context.viberColors.textMuted,
               ),
             ),
+            if (widget.technicalDetails case final details?) ...[
+              const SizedBox(height: ViberSpacing.xs),
+              CompactDisclosure(
+                key: const Key('deletion-technical-details'),
+                label: copy('common.technical_details'),
+                child: SelectableText(
+                  details,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+              ),
+            ],
+            if (widget.blocker case final blocker? when refused == null) ...[
+              const SizedBox(height: ViberSpacing.sm),
+              Text(
+                blocker,
+                key: const Key('deletion-known-blocker'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.warning,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
             if (refused != null) ...[
               const SizedBox(height: ViberSpacing.sm),
               Text(
@@ -158,6 +227,14 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
                   ),
                 ),
               ),
+              const SizedBox(height: ViberSpacing.xs),
+              Text(
+                copy('deletion.blocked.next'),
+                key: const Key('deletion-blocked-next'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textMuted,
+                ),
+              ),
             ],
             if (_error != null) ...[
               const SizedBox(height: ViberSpacing.sm),
@@ -171,20 +248,31 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          key: const Key('deletion-cancel'),
-          onPressed: _running ? null : () => Navigator.of(context).pop(),
-          child: Text(copy('common.cancel')),
-        ),
-        // Once the runtime has named a holder, confirming again would only ask
-        // the same question and get the same answer.
-        FilledButton(
-          key: const Key('deletion-confirm'),
-          onPressed: _running || refused != null ? null : _confirm,
-          child: Text(widget.confirmLabel ?? copy('deletion.confirm')),
-        ),
-      ],
+      // Once the runtime has named a holder, confirming again would only ask
+      // the same question and get the same answer, and a 'Confirm' there reads
+      // as 'delete anyway'. Only Close is left.
+      actions: refused != null
+          ? [
+              TextButton(
+                key: const Key('deletion-close'),
+                autofocus: true,
+                onPressed: () => Navigator.of(context).pop(),
+                child: Text(copy('common.close')),
+              ),
+            ]
+          : [
+              TextButton(
+                key: const Key('deletion-cancel'),
+                onPressed: _running ? null : () => Navigator.of(context).pop(),
+                child: Text(copy('common.cancel')),
+              ),
+              FilledButton(
+                key: const Key('deletion-confirm'),
+                style: dangerFilledButtonStyle(context),
+                onPressed: _running || widget.blocker != null ? null : _confirm,
+                child: Text(widget.confirmLabel ?? copy('deletion.confirm')),
+              ),
+            ],
     );
   }
 }

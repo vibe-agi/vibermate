@@ -1908,7 +1908,7 @@ void main() {
         );
         expect(tester.getRect(help).right, lessThanOrEqualTo(390));
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text(chinese ? '关闭' : 'Dismiss'));
+        await tester.tap(find.text(chinese ? '关闭' : 'Close'));
         await tester.pumpAndSettle();
         expect(help, findsNothing);
         expect(tester.takeException(), isNull);
@@ -2599,7 +2599,7 @@ void main() {
       expect(copiedEvidence, contains('/body/content/0/text'));
       expect(copiedEvidence, isNot(contains('b3b3b3b3')));
       expect(copiedEvidence, isNot(contains('Bearer')));
-      await tester.tap(find.text('Dismiss'));
+      await tester.tap(find.text('Close'));
       await tester.pumpAndSettle();
       expect(
         find.ancestor(
@@ -3997,7 +3997,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const Key('network-tab-connections')),
-        matching: find.text('18'),
+        matching: find.text('27'),
       ),
       findsOneWidget,
     );
@@ -4144,6 +4144,16 @@ void main() {
       await tester.tapAt(const Offset(1100, 700));
       await tester.pumpAndSettle();
       expect(find.text('approval-network-github'), findsNothing);
+      // The same disclosure, by the same name, as everywhere else.
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key('approval-technical-approval-network-github'),
+          ),
+          matching: find.text('Technical details'),
+        ),
+        findsOneWidget,
+      );
       await tester.tap(
         find.byKey(const Key('approval-technical-approval-network-github')),
       );
@@ -5659,9 +5669,10 @@ void main() {
     );
     expect(clientFlowComposer, findsOneWidget);
     expect(captureOnlyState, findsOneWidget);
+    // Outside labels (ViberFormField.labelLineHeight = 24) add 8 px to the row.
     expect(
       tester.getSize(clientFlowComposer).height,
-      lessThanOrEqualTo(108),
+      lessThanOrEqualTo(118),
       reason: 'the empty client-flow composer should remain one compact unit',
     );
     final captureOnlySize = tester.getSize(captureOnlyState);
@@ -6309,8 +6320,17 @@ void main() {
       await tester.pumpAndSettle();
       await _openUpstreamServices(tester);
 
+      // The header's actions end at the pane's edge, delete last.
       final addAccount = find.byKey(const Key('accounts-link'));
-      expect(1180 - tester.getTopRight(addAccount).dx, lessThanOrEqualTo(14));
+      final deleteService = find.byKey(const Key('endpoint-delete'));
+      expect(
+        1180 - tester.getTopRight(deleteService).dx,
+        lessThanOrEqualTo(14),
+      );
+      expect(
+        tester.getTopLeft(deleteService).dx,
+        greaterThan(tester.getTopRight(addAccount).dx),
+      );
       await tester.tap(find.byKey(const Key('endpoints-add')));
       await tester.pumpAndSettle();
       expect(
@@ -6481,12 +6501,17 @@ void main() {
         find.byKey(const Key('account-header-set-value-0')),
         'team-a',
       );
-      await tester.tap(find.byKey(const Key('account-header-add-delete')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('account-header-delete-name-0')),
-        'X-Legacy',
+      final addDeleteHeader = find.byKey(
+        const Key('account-header-add-delete'),
       );
+      await tester.ensureVisible(addDeleteHeader);
+      await tester.tap(addDeleteHeader);
+      await tester.pumpAndSettle();
+      final deleteHeaderName = find.byKey(
+        const Key('account-header-delete-name-0'),
+      );
+      await tester.ensureVisible(deleteHeaderName);
+      await tester.enterText(deleteHeaderName, 'X-Legacy');
       for (final key in const [
         Key('account-header-set-name-0'),
         Key('account-header-set-value-0'),
@@ -6751,7 +6776,9 @@ void main() {
     expect(find.text('Anthropic · Work'), findsWidgets);
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.text('Confirm').last);
+    // After a refusal the only button left is Close.
+    expect(find.text('Confirm'), findsNothing);
+    await tester.tap(find.byKey(const Key('account-delete-close')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

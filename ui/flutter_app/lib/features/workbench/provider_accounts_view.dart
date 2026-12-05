@@ -8,6 +8,7 @@ import '../../core/api/provider_origin.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'provider_account_editor.dart';
 import 'provider_account_note_editor.dart';
 import 'provider_account_token_details.dart';
@@ -127,7 +128,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
         PageHeading(
           title: copy('provider_accounts.title'),
           help: copy('provider_accounts.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: LayoutBuilder(
             builder: (context, constraints) {
               // The heading gives its actions unbounded width, so three
@@ -222,23 +223,24 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
             diagnostic: controller.inventoryErrorDiagnostic,
           ),
         if (controller.inventoryNotice case final notice?)
-          LayoutBuilder(
-            builder: (context, constraints) => InlineNotice(
-              message: copy('notice.inventory.$notice'),
-              // Each account already has a service-link action. In narrow
-              // layouts it is more useful there than squeezing this notice.
-              actionLabel:
-                  notice == 'account_created' && constraints.maxWidth >= 600
-                  ? copy('notice.inventory.account_created.action')
-                  : null,
-              onAction:
-                  notice == 'account_created' && constraints.maxWidth >= 600
-                  ? () => controller.selectSection(WorkbenchSection.routes)
-                  : null,
-              onDismiss: controller.clearInventoryNotice,
-              dismissLabel: copy('common.dismiss'),
+          if (copy.maybe('notice.inventory.$notice') case final text?)
+            LayoutBuilder(
+              builder: (context, constraints) => InlineNotice(
+                message: text,
+                // Each account already has a service-link action. In narrow
+                // layouts it is more useful there than squeezing this notice.
+                actionLabel:
+                    notice == 'account_created' && constraints.maxWidth >= 600
+                    ? copy('notice.inventory.account_created.action')
+                    : null,
+                onAction:
+                    notice == 'account_created' && constraints.maxWidth >= 600
+                    ? () => controller.selectSection(WorkbenchSection.routes)
+                    : null,
+                onDismiss: controller.clearInventoryNotice,
+                dismissLabel: copy('common.dismiss'),
+              ),
             ),
-          ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: LayoutBuilder(
@@ -474,7 +476,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                 ContextHelpButton(
                   title: copy('provider_accounts.automatic_refresh'),
                   message: copy('provider_accounts.automatic_refresh.detail'),
-                  dismissLabel: copy('common.dismiss'),
+                  copy: copy,
                 ),
               ],
             ),
@@ -647,7 +649,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     final egress = CompactLabeledControl(
       label: copy('provider_accounts.egress.label'),
       help: copy('provider_accounts.egress.detail'),
-      dismissHelpLabel: copy('common.dismiss'),
+      copy: copy,
       child: OutlinedButton(
         key: Key('account-egress-${account.id}'),
         onPressed: controller.inventoryMutating
@@ -1178,11 +1180,11 @@ final class _QuotaGauge extends StatelessWidget {
           const SizedBox(height: 3),
           Tooltip(
             message: copy.format('account_facts.resets', {
-              'time': window.resetAt.toLocal().toString().split('.').first,
+              'time': TimeFormat(copy).full(window.resetAt),
             }),
             child: Text(
               copy.format('account_facts.reset_short', {
-                'time': _quotaTime(window.resetAt),
+                'time': TimeFormat(copy).soon(window.resetAt, weekdays: false),
               }),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1207,14 +1209,6 @@ String _quotaDuration(AppCopy copy, int seconds) {
     }
   }
   return copy.format('account_facts.seconds', {'count': seconds});
-}
-
-String _quotaTime(DateTime time) {
-  final local = time.toLocal();
-  final year = local.year == DateTime.now().year ? '' : '${local.year}/';
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '$year${two(local.month)}/${two(local.day)} '
-      '${two(local.hour)}:${two(local.minute)}';
 }
 
 int _compareNullableIntDescending(int? left, int? right) {

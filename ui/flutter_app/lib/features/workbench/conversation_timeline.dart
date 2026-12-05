@@ -15,6 +15,7 @@ import '../../core/design/agent_identity.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'workbench_controller.dart';
 import 'raw_header_reveal.dart';
 import 'raw_evidence_diff_dialog.dart';
@@ -871,7 +872,7 @@ final class _TurnEvidenceItem extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 8),
                                         Text(
-                                          _clockTime(activity.occurredAt),
+                                          _clockTime(copy, activity.occurredAt),
                                           style: monoStyle,
                                         ),
                                       ],
@@ -896,7 +897,7 @@ final class _TurnEvidenceItem extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 5),
                                         Text(
-                                          _clockTime(activity.occurredAt),
+                                          _clockTime(copy, activity.occurredAt),
                                           style: monoStyle,
                                         ),
                                         const SizedBox(width: 8),
@@ -2225,7 +2226,7 @@ final class _RawEnvelopeRow extends StatelessWidget {
                     key: Key('raw-body-digest-help-${envelope.envelopeId}'),
                     title: copy('exchange.raw.digest.help_title'),
                     message: copy('exchange.raw.digest.help'),
-                    dismissLabel: copy('common.dismiss'),
+                    copy: copy,
                   ),
                 ],
               ),
@@ -4243,31 +4244,20 @@ final class _FailureNotice extends StatelessWidget {
               '${copy('exchange.failure.provider_code')}: $code',
               style: monoStyle.copyWith(color: context.viberColors.danger),
             ),
-          ExpansionTile(
-            key: Key('exchange-failure-details-$result'),
-            dense: true,
-            visualDensity: VisualDensity.compact,
-            tilePadding: EdgeInsets.zero,
-            childrenPadding: EdgeInsets.zero,
-            title: Text(
-              copy('common.technical_details'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            children: [
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Semantics(
-                  label: technical,
-                  child: SelectableText(
-                    technical,
-                    key: const PageStorageKey('failure-diagnostic-scroll'),
-                    style: monoStyle.copyWith(
-                      color: context.viberColors.danger,
-                    ),
-                  ),
+          CompactDisclosure(
+            toggleKey: Key('exchange-failure-details-$result'),
+            label: copy('common.technical_details'),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                label: technical,
+                child: SelectableText(
+                  technical,
+                  key: const PageStorageKey('failure-diagnostic-scroll'),
+                  style: monoStyle.copyWith(color: context.viberColors.danger),
                 ),
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -4423,10 +4413,10 @@ final class _Evidence extends StatelessWidget {
   }
 }
 
-String _clockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}:${local.second.toString().padLeft(2, '0')}';
-}
+/// A request row's time, with seconds as in the ledger, and its day when
+/// that isn't today: 'Aug 10, 17:42:05'.
+String _clockTime(AppCopy copy, DateTime timestamp) =>
+    TimeFormat(copy).compact(timestamp, seconds: true);
 
 String? _turnEvidenceSummary(ExchangeDetail? detail, AppCopy copy) {
   if (detail == null) return null;

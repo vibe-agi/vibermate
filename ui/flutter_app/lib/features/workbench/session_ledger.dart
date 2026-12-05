@@ -6,6 +6,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'conversation_timeline.dart';
 import 'raw_evidence_diff_dialog.dart';
 import 'workbench_controller.dart';
@@ -603,12 +604,30 @@ final class _LedgerRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 68,
-                child: Text(
-                  ledgerClockTime(activity.occurredAt),
-                  style: text.bodySmall?.copyWith(
-                    color: colors.textMuted,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      ledgerClockTime(activity.occurredAt),
+                      style: text.bodySmall?.copyWith(
+                        color: colors.textMuted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    // An earlier day's request says which day, under its
+                    // time, so yesterday's session can't read as today's.
+                    if (ledgerDay(copy, activity.occurredAt) case final day?)
+                      Text(
+                        day,
+                        key: Key('ledger-row-day-${activity.id}'),
+                        // A day in another year takes a second line.
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall?.copyWith(
+                          color: colors.textFaint,
+                        ),
+                      ),
+                  ],
                 ),
               ),
               Expanded(
@@ -750,10 +769,16 @@ String ledgerReasonText(AppCopy copy, String reasonCode) {
       : title;
 }
 
-String ledgerClockTime(DateTime timestamp) {
-  final local = timestamp.toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+/// The ledger is the one place that shows seconds: requests a few seconds
+/// apart have to stay apart.
+String ledgerClockTime(DateTime timestamp) =>
+    TimeFormat.clock(timestamp, seconds: true);
+
+/// The day of a request that wasn't made today ('Aug 10' / '8月10日'), shown
+/// under its time; null for today's.
+String? ledgerDay(AppCopy copy, DateTime timestamp) {
+  final times = TimeFormat(copy);
+  return times.isToday(timestamp) ? null : times.date(timestamp);
 }
 
 final class _LedgerFooter extends StatelessWidget {
@@ -856,7 +881,8 @@ final class _LedgerInspector extends StatelessWidget {
             children: [
               Expanded(
                 child: SelectableText(
-                  '${ledgerClockTime(activity.occurredAt)} · ${activity.id}',
+                  '${TimeFormat(copy).compact(activity.occurredAt, seconds: true)}'
+                  ' · ${activity.id}',
                   maxLines: 1,
                   style: text.bodySmall?.copyWith(color: colors.textMuted),
                 ),

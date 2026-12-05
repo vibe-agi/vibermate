@@ -6,6 +6,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'usage_dashboard_view.dart';
 import 'workbench_controller.dart';
 import 'native_tool_reader.dart';
@@ -257,7 +258,7 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
             else ...[
               Text(
                 copy.format('usage.generated', {
-                  'time': _time(usage.generatedAt),
+                  'time': _time(copy, usage.generatedAt),
                 }),
                 key: const Key('capture-usage-updated'),
                 style: TextStyle(
@@ -277,7 +278,7 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
               if (usage.collection.collectingSince case final since?)
                 Text(
                   copy.format('usage.collection.since', {
-                    'time': _time(since),
+                    'time': _time(copy, since),
                     'days': '${usage.collection.retentionDays}',
                   }),
                   style: TextStyle(color: context.viberColors.textFaint),
@@ -354,8 +355,8 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
   }
 }
 
-String _time(DateTime value) =>
-    '${value.toUtc().toIso8601String().substring(0, 19).replaceFirst('T', ' ')} UTC';
+/// In local time, matching the status lines on Usage and Settings.
+String _time(AppCopy copy, DateTime value) => TimeFormat(copy).compact(value);
 
 final class _RequestStatus extends StatelessWidget {
   const _RequestStatus({required this.summary, required this.copy});
@@ -405,18 +406,18 @@ final class _RequestStatus extends StatelessWidget {
             copy.format('capture.summary.authorization_observed', {
               'first': observation.firstObservedAt == null
                   ? copy('capture.summary.unknown_time')
-                  : _time(observation.firstObservedAt!),
+                  : _time(copy, observation.firstObservedAt!),
               'last': observation.lastObservedAt == null
                   ? copy('capture.summary.unknown_time')
-                  : _time(observation.lastObservedAt!),
+                  : _time(copy, observation.lastObservedAt!),
             }),
             key: const Key('capture-authorization-observation'),
           ),
         if (summary.firstObservedAt case final first?)
           Text(
             copy.format('capture.summary.observed_range', {
-              'from': _time(first),
-              'until': _time(summary.lastObservedAt!),
+              'from': _time(copy, first),
+              'until': _time(copy, summary.lastObservedAt!),
             }),
             style: TextStyle(color: colors.textFaint, fontSize: 12),
           ),
@@ -479,7 +480,7 @@ final class _RequestStatus extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           copy.format('capture.summary.updated', {
-            'time': _time(summary.generatedAt),
+            'time': _time(copy, summary.generatedAt),
           }),
           style: TextStyle(color: colors.textFaint, fontSize: 12),
         ),

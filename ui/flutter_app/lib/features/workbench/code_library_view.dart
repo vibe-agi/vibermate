@@ -9,6 +9,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import '../../core/i18n/time_format.dart';
 import 'account_selector_editor.dart';
 import 'built_in_script_templates.g.dart';
 import 'message_transform_editor.dart';
@@ -104,7 +105,7 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
         PageHeading(
           title: copy('code_library.title'),
           help: copy('code_library.subtitle'),
-          dismissHelpLabel: copy('common.dismiss'),
+          copy: copy,
           trailing: PopupMenuButton<_LibraryAction>(
             key: const Key('code-library-add'),
             tooltip: copy('common.add'),
@@ -797,7 +798,7 @@ final class _CapturedExchangePickerDialogState
           overflow: TextOverflow.ellipsis,
         ),
         subtitle: Text(
-          '${activity.sourceName} · ${activity.occurredAt.toLocal().toIso8601String()}',
+          '${activity.sourceName} · ${TimeFormat(widget.copy).relative(activity.occurredAt)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -911,20 +912,13 @@ final class _LibraryFailureNotice extends StatelessWidget {
           children: [
             if (detail case final value?)
               Expanded(
-                child: ExpansionTile(
-                  key: const Key('code-library-technical-details'),
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 4),
-                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                  title: Text(
-                    copy('common.technical_details'),
-                    style: Theme.of(context).textTheme.bodySmall,
+                child: CompactDisclosure(
+                  toggleKey: const Key('code-library-technical-details'),
+                  label: copy('common.technical_details'),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: SelectableText(value, style: monoStyle),
                   ),
-                  children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: SelectableText(value, style: monoStyle),
-                    ),
-                  ],
                 ),
               )
             else
@@ -976,7 +970,7 @@ final class _StarterGallery extends StatelessWidget {
                   child: ContextHelpHeading(
                     title: copy('code_library.starters.title'),
                     message: copy('code_library.starters.detail'),
-                    dismissLabel: copy('common.dismiss'),
+                    copy: copy,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
@@ -1097,7 +1091,7 @@ final class _AccountSelectorStarterGallery extends StatelessWidget {
             ContextHelpHeading(
               title: copy('code_library.selector.starters.title'),
               message: copy('code_library.selector.starters.detail'),
-              dismissLabel: copy('common.dismiss'),
+              copy: copy,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),
@@ -1412,7 +1406,7 @@ final class _LibraryDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${value.publishedAt.toLocal()}',
+                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -1883,7 +1877,7 @@ final class _AccountSelectorDetail extends StatelessWidget {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 Text(
-                  'r${value.revision} · ${value.publishedAt.toLocal()}',
+                  'r${value.revision} · ${TimeFormat(copy).dateTime(value.publishedAt)}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: context.viberColors.textMuted,
                   ),
@@ -2896,7 +2890,7 @@ final class _ScriptActivityPanel extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final title = window.truncated
         ? copy.format('code_library.activity.title_since', {
-            'date': _shortDate(window.coveredFrom),
+            'date': TimeFormat(copy).date(window.coveredFrom),
           })
         : copy.format('code_library.activity.title', {
             'days': window.generatedAt.difference(window.since).inDays,
@@ -2982,10 +2976,4 @@ final class _ScriptActivityPanel extends StatelessWidget {
       ),
     );
   }
-}
-
-String _shortDate(DateTime value) {
-  final local = value.toLocal();
-  String two(int n) => n.toString().padLeft(2, '0');
-  return '${local.year}-${two(local.month)}-${two(local.day)}';
 }

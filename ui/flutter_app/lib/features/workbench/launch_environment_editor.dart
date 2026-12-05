@@ -45,7 +45,7 @@ final class _LaunchEnvironmentEditorButtonState
   Widget build(BuildContext context) => CompactLabeledControl(
     label: widget.copy('environment.launch.label'),
     help: widget.copy('environment.launch.detail'),
-    dismissHelpLabel: widget.copy('common.dismiss'),
+    copy: widget.copy,
     child: SizedBox(
       width: double.infinity,
       height: ViberMetrics.controlHeight,
@@ -159,7 +159,7 @@ final class _LaunchEnvironmentDialogState
                   ContextHelpButton(
                     title: copy('dialog.title'),
                     message: copy('security'),
-                    dismissLabel: widget.copy('common.dismiss'),
+                    copy: widget.copy,
                   ),
                   IconButton(
                     tooltip: widget.copy('common.dismiss'),
