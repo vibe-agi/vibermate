@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -77,6 +78,7 @@ type Runtime struct {
 	vlessProfiles        *vlessprofile.Manager
 	network              *egressnetwork.Builder
 	productUpdates       *productupdate.Reader
+	protocolPaths        []ProtocolPath
 	bodyAdmission        *exchange.BodyAdmission
 	launchSnapshots      launchsnapshot.Store
 	paths                RuntimePaths
@@ -199,6 +201,12 @@ func startWithBuilders(
 	environmentBuilder := buildEnvironment
 	if overrides.environment != nil {
 		environmentBuilder = overrides.environment
+	}
+	// The control API lists the same table the Environment compiler and the
+	// Exchange are built from below (design 4.7).
+	protocolPaths, err := productionProtocolPathList()
+	if err != nil {
+		return nil, fmt.Errorf("list protocol paths: %w", err)
 	}
 
 	instanceID, err := options.InstanceIDs.NewInstanceID(ctx)
@@ -1059,6 +1067,7 @@ func startWithBuilders(
 		network:            network,
 		egressDefaults:     egressDefaults,
 		productUpdates:     productUpdates,
+		protocolPaths:      protocolPaths,
 		runtimeUsers:       runtimeUsers,
 		approvals:          approvals,
 		nativeTools:        nativeTools,
@@ -1323,6 +1332,11 @@ func (r *Runtime) VLESSProfiles() vlessprofile.Importer { return r.vlessProfiles
 func (r *Runtime) EgressDefaults() egressprofile.Defaults { return r.egressDefaults }
 
 func (r *Runtime) ProductUpdates() *productupdate.Reader { return r.productUpdates }
+
+// ProtocolPaths lists the protocol paths this runtime's Environment compiler
+// and Exchange were built from, in table order, for the control API. The list
+// is fixed for the runtime's life; each call returns a new copy.
+func (r *Runtime) ProtocolPaths() []ProtocolPath { return slices.Clone(r.protocolPaths) }
 
 // UpstreamEndpoints returns the reusable upstream authority. Every managed
 // ProviderAccount belongs to exactly one Endpoint exposed by this controller.

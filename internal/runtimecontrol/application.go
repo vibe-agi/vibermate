@@ -75,7 +75,7 @@ func New(options Options) (*desktopcontrol.Handler, error) {
 		Egress: options.Runtime.EgressAttempts(), Approvals: options.Runtime.ToolApprovals(),
 		NativeAuthority: options.Runtime.NativeToolRepository(), NativeInspection: options.Runtime.NativeInspection(), NativePreviews: options.Runtime.NativeToolPreviews(),
 		NativeContentKey: options.Runtime.NativeToolContentKey(),
-		Endpoints:        options.Runtime.UpstreamEndpoints(), Models: models, ClientModels: metadata,
+		Endpoints:        options.Runtime.UpstreamEndpoints(), Models: models, ClientModels: metadata, ProtocolPaths: options.Runtime.ProtocolPaths(),
 		Accounts: options.Runtime.ProviderAccounts(), CodexOAuth: options.Runtime.CodexOAuthAccounts(),
 		AccountReads:   options.Runtime.AccountReads(),
 		CodexLogins:    options.Runtime.CodexOAuthLogins(),

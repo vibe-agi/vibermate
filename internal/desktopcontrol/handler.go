@@ -210,6 +210,10 @@ type Options struct {
 	ClientModels                   modelcatalog.ProviderMetadataReader
 	RawEvidence                    rawevidence.Reader
 	Offline                        OfflineActions
+	// ProtocolPaths is the runtime's protocol-path table, passed in when the
+	// runtime is built. Without it GET /api/v1/protocol-paths answers 404,
+	// as a runtime older than the list does.
+	ProtocolPaths []productruntime.ProtocolPath
 	// ConnectionRules is the outbound firewall a person edits. A runtime
 	// built without one keeps evaluating the rules it started with.
 	ConnectionRules ConnectionRuleController
@@ -267,6 +271,7 @@ type Handler struct {
 	egressDefaults                 egressprofile.Defaults
 	models                         modelcatalog.Reader
 	clientModels                   modelcatalog.ProviderMetadataReader
+	protocolPaths                  *ProtocolPathPage
 	rawEvidence                    rawevidence.Reader
 	offline                        OfflineActions
 
@@ -369,6 +374,14 @@ func New(options Options) (*Handler, error) {
 	if markers == nil && options.ACP != nil {
 		markers = options.ACP
 	}
+	var protocolPaths *ProtocolPathPage
+	if options.ProtocolPaths != nil {
+		page, err := protocolPathPageOf(options.ProtocolPaths)
+		if err != nil {
+			return nil, err
+		}
+		protocolPaths = page
+	}
 	handler := &Handler{
 		networkAccess:                  networkAccess,
 		productUpdates:                 options.ProductUpdates,
@@ -408,6 +421,7 @@ func New(options Options) (*Handler, error) {
 		egressDefaults:                 options.EgressDefaults,
 		models:                         options.Models,
 		clientModels:                   options.ClientModels,
+		protocolPaths:                  protocolPaths,
 		rawEvidence:                    options.RawEvidence,
 		offline:                        options.Offline,
 		connectionRules:                options.ConnectionRules,
@@ -525,6 +539,9 @@ func New(options Options) (*Handler, error) {
 	}
 	if handler.clientModels != nil {
 		handler.mux.HandleFunc("GET /api/v1/client-models", handler.getClientModels)
+	}
+	if handler.protocolPaths != nil {
+		handler.mux.HandleFunc("GET "+ProtocolPathsPath, handler.listProtocolPaths)
 	}
 	handler.mux.HandleFunc("GET /api/v1/provider-accounts", handler.listProviderAccounts)
 	handler.mux.HandleFunc("POST /api/v1/provider-accounts", handler.createProviderAccount)
