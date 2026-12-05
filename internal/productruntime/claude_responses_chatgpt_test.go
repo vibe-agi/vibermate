@@ -363,12 +363,14 @@ func testClaudeChatGPTUsageLimitReached(t *testing.T, binary string) {
 }
 
 // A11: ChatGPT upstream withholds HTTP headers for 150 s (past ViberMate's
-// 120 s early-envelope deadline and below Claude Code's 180 s first-byte
+// 120 s early-envelope deadline and past Claude Code's 135 s first-byte
 // deadline). ViberMate opens the Hold envelope and sends a provisional
-// message_start at 120 s plus keepalives, and the turn completes cleanly when
-// the upstream later answers without emitting a second message_start.
+// message_start at 120 s plus keepalives, and the turn completes cleanly in
+// one request when the upstream later answers without emitting a second
+// message_start.
 func testClaudeOnResponsesChatGPTEarlyEnvelope(t *testing.T, binary string) {
-	const delay = 140 * time.Second
+	const delay = 150 * time.Second
+	const earlyWatchdog = "CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS=135000"
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
 	defer cancel()
 	run, upstream := newClaudeChatGPTRun(t, ctx, binary, wireprofile.UpstreamWireProfileFollowClientValue, func(request fakeResponsesRequest) fakeChatGPTReply {
@@ -383,7 +385,7 @@ func testClaudeOnResponsesChatGPTEarlyEnvelope(t *testing.T, binary string) {
 		}
 	})
 	started := time.Now()
-	_, _ = requireTurn(t, ctx, run, binary, []string{"-p", "Reply with the fixture text", "--output-format", "json"}, "a11 after early envelope", claudeWatchdog)
+	_, _ = requireTurn(t, ctx, run, binary, []string{"-p", "Reply with the fixture text", "--output-format", "json"}, "a11 after early envelope", earlyWatchdog)
 	if elapsed := time.Since(started); elapsed < delay {
 		t.Fatalf("turn finished in %s, less than scripted header delay %s", elapsed, delay)
 	}
