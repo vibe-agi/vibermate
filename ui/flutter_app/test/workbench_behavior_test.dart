@@ -1908,7 +1908,7 @@ void main() {
         );
         expect(tester.getRect(help).right, lessThanOrEqualTo(390));
         expect(tester.takeException(), isNull);
-        await tester.tap(find.text(chinese ? '关闭' : 'Dismiss'));
+        await tester.tap(find.text(chinese ? '关闭' : 'Close'));
         await tester.pumpAndSettle();
         expect(help, findsNothing);
         expect(tester.takeException(), isNull);
@@ -6273,12 +6273,17 @@ void main() {
         find.byKey(const Key('account-header-set-value-0')),
         'team-a',
       );
-      await tester.tap(find.byKey(const Key('account-header-add-delete')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('account-header-delete-name-0')),
-        'X-Legacy',
+      final addDeleteHeader = find.byKey(
+        const Key('account-header-add-delete'),
       );
+      await tester.ensureVisible(addDeleteHeader);
+      await tester.tap(addDeleteHeader);
+      await tester.pumpAndSettle();
+      final deleteHeaderName = find.byKey(
+        const Key('account-header-delete-name-0'),
+      );
+      await tester.ensureVisible(deleteHeaderName);
+      await tester.enterText(deleteHeaderName, 'X-Legacy');
       for (final key in const [
         Key('account-header-set-name-0'),
         Key('account-header-set-value-0'),
