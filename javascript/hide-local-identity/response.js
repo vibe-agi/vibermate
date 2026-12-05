@@ -13,9 +13,53 @@ const identity = (function () {
   function bound(depth) { if (depth > 64 || ++visits > 100000) fail(); }
   function validate(value, depth) {
     bound(depth);
-    if (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) fail();
+    if (typeof value === 'number') {
+      if (!Number.isFinite(value) || Object.is(value, -0) || (Number.isInteger(value) && !Number.isSafeInteger(value))) fail();
+      return;
+    }
     if (value !== null && typeof value === 'object') {
-      Object.keys(value).forEach(function (key) { validate(value[key], depth + 1); });
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i++) validate(value[i], depth + 1);
+      } else {
+        const keys = Object.keys(value);
+        for (let i = 0; i < keys.length; i++) validate(value[keys[i]], depth + 1);
+      }
+    }
+  }
+  // Linear scan skipping JSON strings via indexOf so multi-MiB bodies stay
+  // well within the 2 s stage deadline without giving up exact number checks.
+  function checkNumbers(source) {
+    const len = source.length;
+    let i = 0;
+    while (i < len) {
+      const code = source.charCodeAt(i);
+      if (code === 34) {
+        i++;
+        while (i < len) {
+          const next = source.indexOf('"', i);
+          if (next < 0) fail();
+          let slashes = 0;
+          let back = next - 1;
+          while (back >= i && source.charCodeAt(back) === 92) { slashes++; back--; }
+          i = next + 1;
+          if ((slashes & 1) === 0) break;
+        }
+        continue;
+      }
+      if (code === 45 || (code >= 48 && code <= 57)) {
+        const start = i;
+        i++;
+        while (i < len) {
+          const c = source.charCodeAt(i);
+          if ((c >= 48 && c <= 57) || c === 46 || c === 101 || c === 69 || c === 43 || c === 45) i++;
+          else break;
+        }
+        const raw = source.slice(start, i);
+        const back = JSON.stringify(Number(raw));
+        if (raw !== back && decimal(raw) !== decimal(back)) fail();
+        continue;
+      }
+      i++;
     }
   }
   function parse(source) {
@@ -23,11 +67,7 @@ const identity = (function () {
     try { value = JSON.parse(source); } catch (_) { fail(); }
     validate(value, 0);
     // JSON.stringify must not silently round a decimal in an unrelated field.
-    const tokens = /"(?:[^"\\]|\\[\s\S])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
-    let token;
-    while ((token = tokens.exec(source)) !== null) {
-      if (token[0].charAt(0) !== '"' && decimal(token[0]) !== decimal(JSON.stringify(Number(token[0])))) fail();
-    }
+    checkNumbers(source);
     return value;
   }
   function decimal(value) {
@@ -61,10 +101,17 @@ const identity = (function () {
     return after === '' || punctuation(after) || terminalPeriod(text, start + length) ||
       /^%(?:2f|5c)/i.test(text.slice(start + length));
   }
+  function slugBoundary(text, start, length) {
+    const before = text.charAt(start - 1);
+    const after = text.charAt(start + length);
+    if (before !== '' && word(before)) return false;
+    return after === '' || punctuation(after) || terminalPeriod(text, start + length);
+  }
   function usernameBoundary(text, start, length, privateName, hint) {
     if (word(text.charAt(start - 1)) || (word(text.charAt(start + length)) && !terminalPeriod(text, start + length))) return false;
-    // A local account named "root" does not make every mention of a tree root private.
-    const ambiguous = privateName.length < 3 || /^(?:root|admin|administrator|user|test|guest|system)$/i.test(privateName);
+    // Common account names and generic schema words do not make every mention in prose or schemas private.
+    const ambiguous = privateName.length < 3 ||
+      /^(?:root|admin|administrator|user|test|guest|system|agent|developer|assistant|client|server|model|code|tool|default|local|owner|runner|app|bot|dev|ops|work|home|name|file|path|data|text|type|node|host|main)$/i.test(privateName);
     return !ambiguous || /^(?:user(?:name)?|local_user|login)$/i.test(hint || '') ||
       /(?:\buser(?:name)?|\blogin|用户名|用户)\s*(?::|=|\bis\b)?\s*["']?$/iu.test(text.slice(Math.max(0, start - 48), start));
   }
@@ -93,6 +140,14 @@ const identity = (function () {
         const encoded = encodeURIComponent(path);
         if (encoded !== path && encoded !== uri) add(encoded, encodeURIComponent(root + namespace + label + '_encoded__'), 'path');
       });
+      // Claude Code derives project directory slugs by replacing non-ASCII-alphanumeric chars with '-'.
+      const segments = native.replace(/^[A-Za-z]:/, '').split(/[\\/]/).filter(Boolean);
+      if (segments.length >= 2) {
+        const slug = native.replace(/[^A-Za-z0-9]/g, '-');
+        if (slug !== native && slug.length >= 4 && /[A-Za-z0-9]/.test(slug)) {
+          add(slug, '-' + namespace + kind + '_slug__', 'slug');
+        }
+      }
     }
     // Equal roots intentionally have one canonical alias; no ambiguous reverse entry.
     addPath(workspace.root, 'workspace');
@@ -116,7 +171,8 @@ const identity = (function () {
         const row = entries.find(function (entry) {
           const key = restoring ? entry.to : entry.from;
           return value.startsWith(key, offset) && (restoring || (entry.kind === 'path' ?
-            pathBoundary(value, offset, key.length) : usernameBoundary(value, offset, key.length, entry.from, hint)));
+            pathBoundary(value, offset, key.length) : entry.kind === 'slug' ?
+              slugBoundary(value, offset, key.length) : usernameBoundary(value, offset, key.length, entry.from, hint)));
         });
         if (!row) {
           // A rejected long match must not swallow a valid home/name inside it.
