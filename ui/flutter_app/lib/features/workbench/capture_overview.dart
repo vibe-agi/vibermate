@@ -355,8 +355,8 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
   }
 }
 
-/// In local time, as everywhere else; this page used to print UTC.
-String _time(AppCopy copy, DateTime value) => TimeFormat(copy).dateTime(value);
+/// In local time, matching the status lines on Usage and Settings.
+String _time(AppCopy copy, DateTime value) => TimeFormat(copy).compact(value);
 
 final class _RequestStatus extends StatelessWidget {
   const _RequestStatus({required this.summary, required this.copy});

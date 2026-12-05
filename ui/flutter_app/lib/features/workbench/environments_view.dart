@@ -79,6 +79,13 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
             onDismiss: controller.clearEnvironmentNotice,
             dismissLabel: copy('common.dismiss'),
           ),
+        if (controller.inventoryNotice case final notice?)
+          if (copy.maybe('notice.inventory.$notice') case final text?)
+            InlineNotice(
+              message: text,
+              onDismiss: controller.clearInventoryNotice,
+              dismissLabel: copy('common.dismiss'),
+            ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {

@@ -2780,9 +2780,9 @@ String _egressSearchText(EgressAttemptRecord record, AppCopy copy) => <String?>[
     _localizedWire(copy, 'network.value.outcome', record.outcome!),
 ].whereType<String>().join(' ').toLowerCase();
 
-/// Wide enough for an earlier day's 'Aug 10, 17:41' as well as today's
-/// '17:41', in either language.
-const double _startedWidth = 92;
+/// Wide enough for a prior-year timestamp ('Dec 31, 2025, 23:59' /
+/// '2025年12月31日 23:59') as well as today's '17:41', in either language.
+const double _startedWidth = 136;
 
 String _bytes(int value) {
   if (value < 1024) return '$value B';

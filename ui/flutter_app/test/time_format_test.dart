@@ -45,6 +45,23 @@ void main() {
   test('a compact cell shows a date for anything before today', () {
     expect(en.compact(DateTime(2026, 8, 10, 0, 1)), '00:01');
     expect(en.compact(DateTime(2026, 8, 9, 23, 59)), 'Aug 9, 23:59');
+    expect(en.isToday(DateTime(2026, 8, 10, 0, 1)), isTrue);
+    expect(en.isToday(DateTime(2026, 8, 9, 23, 59)), isFalse);
+  });
+
+  test('a request keeps its seconds, and its day when not today', () {
+    expect(
+      en.compact(DateTime(2026, 8, 10, 16, 10, 5), seconds: true),
+      '16:10:05',
+    );
+    expect(
+      en.compact(DateTime(2026, 8, 9, 16, 10, 5), seconds: true),
+      'Aug 9, 16:10:05',
+    );
+    expect(
+      zh.compact(DateTime(2026, 8, 9, 16, 10, 5), seconds: true),
+      '8月9日 16:10:05',
+    );
   });
 
   test('instants to come count down, then name the weekday, then the date', () {
@@ -74,12 +91,23 @@ void main() {
     expect(en.soon(DateTime(2036, 8, 7)), 'Aug 7, 2036, 00:00');
   });
 
-  test('how long ago', () {
+  test('how long ago, in a sentence within a day', () {
     expect(en.ago(now.subtract(const Duration(seconds: 10))), 'just now');
     expect(en.ago(now.subtract(const Duration(minutes: 24))), '24m ago');
     expect(zh.ago(now.subtract(const Duration(minutes: 24))), '24 分钟前');
     expect(en.ago(now.subtract(const Duration(hours: 3))), '3h ago');
-    expect(en.ago(DateTime(2026, 8, 8, 12)), 'Aug 8, 12:00');
+    // A day or more is for a date, which the sentence words itself.
+    expect(en.ago(now.subtract(const Duration(hours: 24))), isNull);
+    expect(en.ago(DateTime(2026, 8, 8, 12)), isNull);
+  });
+
+  test('how long ago, in a dense list, by the same steps', () {
+    expect(en.age(now.subtract(const Duration(seconds: 10))), 'now');
+    expect(en.age(now.add(const Duration(seconds: 10))), 'now');
+    expect(en.age(now.subtract(const Duration(minutes: 24))), '24m');
+    expect(en.age(now.subtract(const Duration(hours: 3))), '3h');
+    expect(en.age(now.subtract(const Duration(hours: 50))), '2d');
+    expect(zh.age(now.subtract(const Duration(hours: 3))), '3 小时前');
   });
 
   test('the exact form is ISO-8601 in UTC', () {

@@ -24,6 +24,7 @@ final class DeletionConfirmation extends StatefulWidget {
     required this.consequence,
     required this.onConfirm,
     required this.copy,
+    this.subjectParts,
     this.confirmLabel,
     this.blocker,
     this.technicalDetails,
@@ -35,6 +36,11 @@ final class DeletionConfirmation extends StatefulWidget {
 
   /// The exact thing: a name, so the user can tell two of them apart.
   final String subject;
+
+  /// [subject] in its parts ('Codex', 'agent-lab-4', '24 requests', ...),
+  /// when it has several: a line then breaks only between two parts, never
+  /// inside one such as 'ended 24m ago' or '24 分钟前结束'.
+  final List<String>? subjectParts;
 
   /// What deleting it costs. Stated before the fact, not after.
   final String consequence;
@@ -109,6 +115,29 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
     }
   }
 
+  Widget _subject(BuildContext context) {
+    final style = Theme.of(context).textTheme.titleSmall;
+    final parts = widget.subjectParts;
+    if (parts == null || parts.length < 2) {
+      return Text(widget.subject, style: style);
+    }
+    // Each part is laid out whole and moves to the next line when it no
+    // longer fits; the separator stays at the end of the part before it.
+    return Semantics(
+      label: widget.subject,
+      child: ExcludeSemantics(
+        child: Wrap(
+          key: const Key('deletion-subject'),
+          spacing: 4,
+          children: [
+            for (final (index, part) in parts.indexed)
+              Text(index < parts.length - 1 ? '$part ·' : part, style: style),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
@@ -122,7 +151,7 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(widget.subject, style: Theme.of(context).textTheme.titleSmall),
+            _subject(context),
             const SizedBox(height: ViberSpacing.xs),
             Text(
               widget.consequence,
@@ -196,6 +225,14 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
                         ),
                     ],
                   ),
+                ),
+              ),
+              const SizedBox(height: ViberSpacing.xs),
+              Text(
+                copy('deletion.blocked.next'),
+                key: const Key('deletion-blocked-next'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textMuted,
                 ),
               ),
             ],

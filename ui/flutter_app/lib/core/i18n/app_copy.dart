@@ -1104,7 +1104,9 @@ final class AppCopy {
     'deletion.environment.running_many':
         '{count} sessions are running on this routing set. You can delete it after they end.',
     'deletion.capture.requests': '{count} requests',
+    'deletion.capture.requests_one': '1 request',
     'deletion.capture.ended': 'ended {time}',
+    'deletion.capture.ended_at': 'ended {time}',
     'common.close': 'Close',
     'common.about': 'About {title}',
     'discard.title': 'Discard changes to {name}?',
@@ -1113,6 +1115,8 @@ final class AppCopy {
     'discard.confirm': 'Discard',
     'nav.unsaved': '{page}: unsaved changes',
     'deletion.blocked': 'Nothing was deleted. This is still in use by:',
+    'deletion.blocked.next':
+        'Remove it from these first, then delete it again.',
     'deletion.more_holders': 'and {count} more',
     'deletion.holder.running_capture': 'Running session',
     'deletion.holder.environment_route': 'Routing path',
@@ -3609,6 +3613,10 @@ final class AppCopy {
         'Credential replaced with its previous epoch as the CAS boundary.',
     'notice.inventory.account_deleted':
         'Upstream account and credential deleted. Captured evidence was not removed.',
+    'notice.inventory.capture_deleted': 'Session deleted.',
+    'notice.inventory.environment_deleted': 'Routing set deleted.',
+    'notice.inventory.endpoint_deleted': 'Service deleted.',
+    'notice.inventory.archive_cleared': 'All recorded data deleted.',
   };
 
   static const _zh = <String, String>{
@@ -4487,7 +4495,9 @@ final class AppCopy {
     'deletion.environment.running_one': '有 1 个运行记录正在使用这个流量策略，结束后才能删除。',
     'deletion.environment.running_many': '有 {count} 个运行记录正在使用这个流量策略，结束后才能删除。',
     'deletion.capture.requests': '{count} 个请求',
+    'deletion.capture.requests_one': '1 个请求',
     'deletion.capture.ended': '{time}结束',
+    'deletion.capture.ended_at': '结束于 {time}',
     'common.close': '关闭',
     'common.about': '关于{title}',
     'discard.title': '放弃对 {name} 的修改？',
@@ -4496,6 +4506,7 @@ final class AppCopy {
     'discard.confirm': '放弃',
     'nav.unsaved': '{page}：有未保存的修改',
     'deletion.blocked': '没有删除任何内容。以下仍在使用它：',
+    'deletion.blocked.next': '请先从以上位置移除它，再重新删除。',
     'deletion.more_holders': '另有 {count} 项',
     'deletion.holder.running_capture': '运行中的记录',
     'deletion.holder.environment_route': '流量策略路由',
@@ -6592,5 +6603,9 @@ final class AppCopy {
     'notice.inventory.credential_replaced':
         '凭据已使用上一 credential epoch 作为 CAS 边界完成替换。',
     'notice.inventory.account_deleted': '账号与凭据已删除；捕获证据未被移除。',
+    'notice.inventory.capture_deleted': '运行记录已删除。',
+    'notice.inventory.environment_deleted': '流量策略已删除。',
+    'notice.inventory.endpoint_deleted': '服务已删除。',
+    'notice.inventory.archive_cleared': '全部记录数据已删除。',
   };
 }

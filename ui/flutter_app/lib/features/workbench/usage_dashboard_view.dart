@@ -585,7 +585,10 @@ final class _UsageDailyBars extends StatelessWidget {
                                           ? FittedBox(
                                               fit: BoxFit.scaleDown,
                                               child: Text(
-                                                key.substring(5),
+                                                _civilDay(
+                                                  copy,
+                                                  _parseCivilDate(key),
+                                                ),
                                                 style: Theme.of(
                                                   context,
                                                 ).textTheme.labelSmall,

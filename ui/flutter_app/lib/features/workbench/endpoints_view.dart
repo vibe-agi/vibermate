@@ -69,11 +69,12 @@ final class _EndpointsViewState extends State<EndpointsView> {
             diagnostic: controller.inventoryErrorDiagnostic,
           ),
         if (controller.inventoryNotice case final notice?)
-          InlineNotice(
-            message: copy('notice.inventory.$notice'),
-            onDismiss: controller.clearInventoryNotice,
-            dismissLabel: copy('common.dismiss'),
-          ),
+          if (copy.maybe('notice.inventory.$notice') case final text?)
+            InlineNotice(
+              message: text,
+              onDismiss: controller.clearInventoryNotice,
+              dismissLabel: copy('common.dismiss'),
+            ),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {

@@ -872,7 +872,7 @@ final class _TurnEvidenceItem extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 8),
                                         Text(
-                                          _clockTime(activity.occurredAt),
+                                          _clockTime(copy, activity.occurredAt),
                                           style: monoStyle,
                                         ),
                                       ],
@@ -897,7 +897,7 @@ final class _TurnEvidenceItem extends StatelessWidget {
                                         ),
                                         const SizedBox(width: 5),
                                         Text(
-                                          _clockTime(activity.occurredAt),
+                                          _clockTime(copy, activity.occurredAt),
                                           style: monoStyle,
                                         ),
                                         const SizedBox(width: 8),
@@ -4413,9 +4413,10 @@ final class _Evidence extends StatelessWidget {
   }
 }
 
-/// A request row's time, with seconds as in the ledger.
-String _clockTime(DateTime timestamp) =>
-    TimeFormat.clock(timestamp, seconds: true);
+/// A request row's time, with seconds as in the ledger, and its day when
+/// that isn't today: 'Aug 10, 17:42:05'.
+String _clockTime(AppCopy copy, DateTime timestamp) =>
+    TimeFormat(copy).compact(timestamp, seconds: true);
 
 String? _turnEvidenceSummary(ExchangeDetail? detail, AppCopy copy) {
   if (detail == null) return null;

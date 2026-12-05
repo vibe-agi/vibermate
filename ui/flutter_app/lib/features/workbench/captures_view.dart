@@ -114,8 +114,9 @@ final class _CapturesViewState extends State<CapturesView> {
               ? null
               : () => setState(() => _masterVisible = !_masterVisible),
         );
+        final Widget content;
         if (narrow) {
-          return AnimatedSwitcher(
+          content = AnimatedSwitcher(
             duration: const Duration(milliseconds: 140),
             child: _narrowDetail && widget.controller.selectedCapture != null
                 ? KeyedSubtree(
@@ -127,33 +128,49 @@ final class _CapturesViewState extends State<CapturesView> {
                     child: master,
                   ),
           );
-        }
-        final maxWidth = math.min(
-          ViberMetrics.masterPaneMaxWidth,
-          constraints.maxWidth * 0.45,
-        );
-        final masterWidth = _masterWidth
-            .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
-            .toDouble();
-        return Row(
-          children: [
-            if (_masterVisible) ...[
-              SizedBox(
-                key: const Key('capture-master-pane'),
-                width: masterWidth,
-                child: master,
-              ),
-              WorkbenchPaneDivider(
-                key: const Key('capture-master-divider'),
-                label: widget.copy('common.resize_directory'),
-                onDrag: (delta) => setState(() {
-                  _masterWidth = (_masterWidth + delta)
-                      .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
-                      .toDouble();
-                }),
-              ),
+        } else {
+          final maxWidth = math.min(
+            ViberMetrics.masterPaneMaxWidth,
+            constraints.maxWidth * 0.45,
+          );
+          final masterWidth = _masterWidth
+              .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
+              .toDouble();
+          content = Row(
+            children: [
+              if (_masterVisible) ...[
+                SizedBox(
+                  key: const Key('capture-master-pane'),
+                  width: masterWidth,
+                  child: master,
+                ),
+                WorkbenchPaneDivider(
+                  key: const Key('capture-master-divider'),
+                  label: widget.copy('common.resize_directory'),
+                  onDrag: (delta) => setState(() {
+                    _masterWidth = (_masterWidth + delta)
+                        .clamp(ViberMetrics.masterPaneMinWidth, maxWidth)
+                        .toDouble();
+                  }),
+                ),
+              ],
+              Expanded(child: detail),
             ],
-            Expanded(child: detail),
+          );
+        }
+        final notice = widget.controller.inventoryNotice;
+        final noticeText = notice == null
+            ? null
+            : widget.copy.maybe('notice.inventory.$notice');
+        if (noticeText == null) return content;
+        return Column(
+          children: [
+            InlineNotice(
+              message: noticeText,
+              onDismiss: widget.controller.clearInventoryNotice,
+              dismissLabel: widget.copy('common.dismiss'),
+            ),
+            Expanded(child: content),
           ],
         );
       },
@@ -192,13 +209,15 @@ final class _CapturesViewState extends State<CapturesView> {
   void _confirmDeleteCapture(BuildContext context) {
     final capture = widget.controller.selectedCapture;
     if (capture == null) return;
+    final subject = _deletionSubject(widget.controller, capture, widget.copy);
     unawaited(
       showDialog<DeletionOutcome>(
         context: context,
         builder: (_) => DeletionConfirmation(
           copy: widget.copy,
           title: widget.copy('deletion.capture.title'),
-          subject: _deletionSubject(widget.controller, capture, widget.copy),
+          subject: subject.join(' · '),
+          subjectParts: subject,
           consequence: widget.copy('deletion.capture.consequence'),
           technicalDetails: widget.copy('deletion.capture.retention'),
           confirmLabel: widget.copy('deletion.capture.confirm'),
@@ -593,7 +612,7 @@ final class _CaptureRow extends StatelessWidget {
         managed?.cwd ??
         capture.manualCapture?.clientClass ??
         capture.id;
-    final activity = _relativeTime(activityAt, copy);
+    final activity = TimeFormat(copy).age(activityAt);
     final state = _localizedCopy(copy, 'capture.state', capture.state);
     // The slot under the time carries the session's outcome; a launch that
     // stopped before its agent started is the one outcome shown here.
@@ -1669,7 +1688,7 @@ final class _CaptureConversationDirectory extends StatelessWidget {
                   copy.format('conversations.turn_count', {
                     'count': conversation.turnCount,
                   }),
-                  _relativeTime(conversation.latest.occurredAt, copy),
+                  TimeFormat(copy).age(conversation.latest.occurredAt),
                 ].join('  ·  ');
                 final statusLabel = copy('activity.status.${treeEntry.status}');
                 return Tooltip(
@@ -1983,10 +2002,14 @@ String _captureConversationTitle(
       'time': TimeFormat(copy).compact(conversation.firstObservedAt),
     }),
     'pending_exchange' => copy.format('capture.conversation_pending', {
-      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
+      'time': TimeFormat(
+        copy,
+      ).compact(conversation.firstObservedAt, seconds: true),
     }),
     'isolated_exchange' => copy.format('capture.conversation_exchange', {
-      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
+      'time': TimeFormat(
+        copy,
+      ).compact(conversation.firstObservedAt, seconds: true),
     }),
     _ when displayName != null && displayName.isNotEmpty => displayName,
     _ => copy.format('capture.conversation_numbered', {'number': index + 1}),
@@ -3824,30 +3847,53 @@ String _captureMetadata(AppCopy copy, CaptureRecord capture, String source) {
 
 /// Names the one session the dialog deletes, so it can't be mistaken for
 /// another 'Codex': its agent, where it ran, how many requests it holds and
-/// when it ended.
-String _deletionSubject(
+/// when it ended. The parts are kept apart so that a line breaks only
+/// between them.
+List<String> _deletionSubject(
   WorkbenchController controller,
   CaptureRecord capture,
   AppCopy copy,
 ) {
   final managed = capture.managedRun;
   final page = controller.selectedCaptureConversations;
-  final requests = controller.captureConversations.fold<int>(
-    0,
-    (total, conversation) => total + conversation.turnCount,
+  final requests = _requestTotal(
+    controller.captureConversations,
+    hasEarlier: page?.nextCursor != null,
   );
+  final times = TimeFormat(copy);
+  final ago = times.ago(capture.activityAt);
   return [
     capture.displayName,
     if (_usefulLabel(managed?.workspaceLabel)) managed!.workspaceLabel!,
-    if (page != null && requests > 0)
-      copy.format('deletion.capture.requests', {
-        'count': '$requests${page.nextCursor != null ? '+' : ''}',
-      }),
+    if (page != null && requests.total > 0)
+      requests.total == 1 && !requests.hasEarlier
+          ? copy('deletion.capture.requests_one')
+          : copy.format('deletion.capture.requests', {'count': requests.label}),
+    // Within a day, how long ago; after that, the date it ended.
     if (!capture.running)
-      copy.format('deletion.capture.ended', {
-        'time': TimeFormat(copy).ago(capture.activityAt),
-      }),
-  ].join(' · ');
+      ago == null
+          ? copy.format('deletion.capture.ended_at', {
+              'time': times.dateTime(capture.activityAt),
+            })
+          : copy.format('deletion.capture.ended', {'time': ago}),
+  ];
+}
+
+/// The requests across [conversations], with a '+' while earlier ones
+/// aren't loaded: '24', or '24+'.
+({int total, bool hasEarlier, String label}) _requestTotal(
+  List<ConversationSummary> conversations, {
+  required bool hasEarlier,
+}) {
+  final total = conversations.fold<int>(
+    0,
+    (total, conversation) => total + conversation.turnCount,
+  );
+  return (
+    total: total,
+    hasEarlier: hasEarlier,
+    label: '$total${hasEarlier ? '+' : ''}',
+  );
 }
 
 String _captureAggregate(
@@ -3856,11 +3902,7 @@ String _captureAggregate(
   required bool exchangeScoped,
   required bool hasEarlier,
 }) {
-  final turns = conversations.fold<int>(
-    0,
-    (total, conversation) => total + conversation.turnCount,
-  );
-  final count = '$turns${hasEarlier ? '+' : ''}';
+  final count = _requestTotal(conversations, hasEarlier: hasEarlier).label;
   final values = <String>[
     copy.format(
       exchangeScoped ? 'conversation.exchanges' : 'conversation.turns',
@@ -3882,21 +3924,6 @@ bool _usefulLabel(String? value) {
   return normalized != null &&
       normalized.isNotEmpty &&
       normalized.toLowerCase() != 'null';
-}
-
-String _relativeTime(DateTime timestamp, AppCopy copy) {
-  final now = DateTime.now().toUtc();
-  final delta = now.difference(timestamp);
-  if (delta.isNegative || delta.inMinutes < 1) {
-    return copy('common.time.now');
-  }
-  if (delta.inHours < 1) {
-    return copy.format('common.time.minutes', {'count': delta.inMinutes});
-  }
-  if (delta.inDays < 1) {
-    return copy.format('common.time.hours', {'count': delta.inHours});
-  }
-  return copy.format('common.time.days', {'count': delta.inDays});
 }
 
 String _localizedCopy(AppCopy copy, String family, String value) {

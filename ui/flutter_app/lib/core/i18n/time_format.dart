@@ -74,9 +74,14 @@ final class TimeFormat {
   }
 
   /// For a dense column: the time alone today, the day and time otherwise,
-  /// so an older row never reads as today's.
-  String compact(DateTime value) =>
-      _daysFromToday(value) == 0 ? time(value) : dateTime(value);
+  /// so an older row never reads as today's. [seconds] is for the request
+  /// ledger's rows and what names a single request.
+  String compact(DateTime value, {bool seconds = false}) => isToday(value)
+      ? time(value, seconds: seconds)
+      : dateTime(value, seconds: seconds);
+
+  /// Whether [value] falls on today's local date.
+  bool isToday(DateTime value) => _daysFromToday(value) == 0;
 
   /// An instant still to come: 'in 4h 51m' within a day; 'Wed 18:30' later
   /// this week; otherwise [dateTime]. Without [weekdays] it goes from the
@@ -113,18 +118,32 @@ final class TimeFormat {
     });
   }
 
-  /// How long ago, for something that just happened: 'just now', '24m ago',
-  /// '3h ago'; after a day, [relative].
-  String ago(DateTime value) {
+  /// How long ago, in a sentence: 'just now', '24m ago', '3h ago'. Null
+  /// once it is a day or more, where a date says it better ([dateTime]).
+  String? ago(DateTime value) => _age(value, short: false);
+
+  /// How long ago, for a dense list: 'now', '24m', '3h', then '2d'. The same
+  /// steps as [ago], so a list and a sentence agree on an instant.
+  String age(DateTime value) => _age(value, short: true)!;
+
+  String? _age(DateTime value, {required bool short}) {
     final elapsed = _now.difference(value);
-    if (elapsed < const Duration(minutes: 1)) return copy('time.just_now');
+    if (elapsed < const Duration(minutes: 1)) {
+      return copy(short ? 'common.time.now' : 'time.just_now');
+    }
     if (elapsed < const Duration(hours: 1)) {
-      return copy.format('time.ago_minutes', {'minutes': elapsed.inMinutes});
+      return short
+          ? copy.format('common.time.minutes', {'count': elapsed.inMinutes})
+          : copy.format('time.ago_minutes', {'minutes': elapsed.inMinutes});
     }
     if (elapsed < const Duration(hours: 24)) {
-      return copy.format('time.ago_hours', {'hours': elapsed.inHours});
+      return short
+          ? copy.format('common.time.hours', {'count': elapsed.inHours})
+          : copy.format('time.ago_hours', {'hours': elapsed.inHours});
     }
-    return relative(value);
+    return short
+        ? copy.format('common.time.days', {'count': elapsed.inDays})
+        : null;
   }
 
   /// The exact machine timestamp, for Technical details and copying.

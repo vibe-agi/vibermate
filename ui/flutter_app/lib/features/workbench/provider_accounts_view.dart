@@ -223,23 +223,24 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
             diagnostic: controller.inventoryErrorDiagnostic,
           ),
         if (controller.inventoryNotice case final notice?)
-          LayoutBuilder(
-            builder: (context, constraints) => InlineNotice(
-              message: copy('notice.inventory.$notice'),
-              // Each account already has a service-link action. In narrow
-              // layouts it is more useful there than squeezing this notice.
-              actionLabel:
-                  notice == 'account_created' && constraints.maxWidth >= 600
-                  ? copy('notice.inventory.account_created.action')
-                  : null,
-              onAction:
-                  notice == 'account_created' && constraints.maxWidth >= 600
-                  ? () => controller.selectSection(WorkbenchSection.routes)
-                  : null,
-              onDismiss: controller.clearInventoryNotice,
-              dismissLabel: copy('common.dismiss'),
+          if (copy.maybe('notice.inventory.$notice') case final text?)
+            LayoutBuilder(
+              builder: (context, constraints) => InlineNotice(
+                message: text,
+                // Each account already has a service-link action. In narrow
+                // layouts it is more useful there than squeezing this notice.
+                actionLabel:
+                    notice == 'account_created' && constraints.maxWidth >= 600
+                    ? copy('notice.inventory.account_created.action')
+                    : null,
+                onAction:
+                    notice == 'account_created' && constraints.maxWidth >= 600
+                    ? () => controller.selectSection(WorkbenchSection.routes)
+                    : null,
+                onDismiss: controller.clearInventoryNotice,
+                dismissLabel: copy('common.dismiss'),
+              ),
             ),
-          ),
         Padding(
           padding: const EdgeInsets.all(16),
           child: LayoutBuilder(
