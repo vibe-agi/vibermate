@@ -27,6 +27,8 @@ import '../../core/api/product_update_api.dart';
 import '../../core/update/product_version.dart';
 import 'runtime_connection_guide.dart';
 import 'environment_editing.dart';
+import 'routing_agent_label.dart';
+import 'routing_set_name.dart';
 
 export '../../core/preferences/workbench_preferences.dart'
     show AppLanguage, WorkbenchSection, WorkbenchTheme;
@@ -1270,6 +1272,9 @@ final class WorkbenchController extends ChangeNotifier
   String? environmentError;
   String? environmentErrorDiagnostic;
   String? environmentNotice;
+  Map<String, Object> environmentNoticeParams = const {};
+  Future<void> Function()? environmentNoticeUndo;
+  WorkbenchSection endpointsReturnSection = WorkbenchSection.providerAccounts;
   String? terminalCommandError;
   String? terminalCommandNotice;
   String? serverManagementError;
@@ -5071,6 +5076,8 @@ final class WorkbenchController extends ChangeNotifier
     reviewedEnvironmentImpact = null;
     environmentError = null;
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     operationNotice = null;
     notifyListeners();
   }
@@ -5091,6 +5098,8 @@ final class WorkbenchController extends ChangeNotifier
     reviewedEnvironmentImpact = null;
     environmentError = null;
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     operationNotice = null;
     if (navigate) section = WorkbenchSection.environments;
     notifyListeners();
@@ -5129,6 +5138,8 @@ final class WorkbenchController extends ChangeNotifier
     environmentRevisionLoading = false;
     environmentError = null;
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     reviewedEnvironmentDraft = null;
     reviewedEnvironmentImpact = null;
     if (selectedEnvironment == null) {
@@ -5178,6 +5189,8 @@ final class WorkbenchController extends ChangeNotifier
   }) async {
     if (!_beginEnvironmentMutation()) return null;
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     reviewedEnvironmentDraft = null;
     reviewedEnvironmentImpact = null;
     notifyListeners();
@@ -5248,7 +5261,9 @@ final class WorkbenchController extends ChangeNotifier
     }
   }
 
-  Future<EnvironmentPublishResult?> publishReviewedEnvironment() async {
+  Future<EnvironmentPublishResult?> publishReviewedEnvironment({
+    bool accountChanged = false,
+  }) async {
     final draft = reviewedEnvironmentDraft;
     final impact = reviewedEnvironmentImpact;
     final current = data;
@@ -5286,7 +5301,11 @@ final class WorkbenchController extends ChangeNotifier
       reviewedEnvironmentDraft = null;
       reviewedEnvironmentImpact = null;
       environmentMutating = false;
-      environmentNotice = 'environment.published';
+      environmentNotice = accountChanged
+          ? 'environment.published_account'
+          : 'environment.published';
+      environmentNoticeParams = const {};
+      environmentNoticeUndo = null;
       notifyListeners();
       return result;
     } catch (error) {
@@ -5301,8 +5320,9 @@ final class WorkbenchController extends ChangeNotifier
   Future<EnvironmentAccountActivation?> activateEnvironmentAccount(
     EnvironmentRecord environment,
     String routeId,
-    String accountId,
-  ) async {
+    String accountId, {
+    bool isUndo = false,
+  }) async {
     final current = data;
     if (current == null ||
         environment.systemOwned ||
@@ -5310,7 +5330,25 @@ final class WorkbenchController extends ChangeNotifier
         !_beginEnvironmentMutation()) {
       return null;
     }
+    String? previousAccountId;
+    Uri? matchedOrigin;
+    String? matchedProtocol;
+    for (final client in environment.clientEndpoints) {
+      for (final plan in client.protocolPlans) {
+        for (final route in plan.routes) {
+          if (route.id == routeId) {
+            matchedOrigin = client.clientOrigin;
+            matchedProtocol = plan.clientProtocol;
+            previousAccountId = route.accountPolicy.mode == 'original'
+                ? ''
+                : route.accountPolicy.fixedAccountId;
+          }
+        }
+      }
+    }
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     notifyListeners();
     try {
       final result = await _api.activateEnvironmentAccount(
@@ -5336,7 +5374,62 @@ final class WorkbenchController extends ChangeNotifier
         historicalEnvironment = null;
       }
       environmentMutating = false;
-      environmentNotice = 'environment.account_activated';
+      final copy = AppCopy.forLanguage(language);
+      final agentName = matchedOrigin != null && matchedProtocol != null
+          ? agentLabelForClientPlan(matchedOrigin, matchedProtocol, copy)
+          : environmentDisplayName(result.environment, copy);
+      final accountName = accountId.isEmpty
+          ? copy('environment.account.original')
+          : current.accounts
+                    .where((candidate) => candidate.id == accountId)
+                    .firstOrNull
+                    ?.displayName ??
+                accountId;
+      final setName = environmentDisplayName(result.environment, copy);
+      final runningCount = result.runningCaptureCount;
+      environmentNotice = runningCount <= 0
+          ? 'environment.account_activated_none'
+          : runningCount == 1
+          ? 'environment.account_activated_one'
+          : 'environment.account_activated';
+      environmentNoticeParams = {
+        'agent': agentName,
+        'set': setName,
+        'account': accountName,
+        'count': runningCount,
+      };
+      if (!isUndo &&
+          previousAccountId != null &&
+          previousAccountId != accountId) {
+        final expectedRevision = result.environment.revision;
+        final targetEnvId = result.environment.id;
+        final restoreAccountId = previousAccountId;
+        environmentNoticeUndo = () async {
+          final latest = data?.environments
+              .where((candidate) => candidate.id == targetEnvId)
+              .firstOrNull;
+          if (latest == null || latest.revision != expectedRevision) {
+            _setEnvironmentError(
+              const ControlProblem(
+                status: 409,
+                reasonCode: 'revision_conflict',
+                messageKey: 'error.revision_conflict',
+              ),
+            );
+            environmentNotice = null;
+            environmentNoticeParams = const {};
+            environmentNoticeUndo = null;
+            notifyListeners();
+            return;
+          }
+          await activateEnvironmentAccount(
+            latest,
+            routeId,
+            restoreAccountId,
+            isUndo: true,
+          );
+        };
+      }
       notifyListeners();
       return result;
     } catch (error) {
@@ -5357,7 +5450,23 @@ final class WorkbenchController extends ChangeNotifier
 
   void clearEnvironmentNotice() {
     environmentNotice = null;
+    environmentNoticeParams = const {};
+    environmentNoticeUndo = null;
     notifyListeners();
+  }
+
+  void openEndpointsFromRouting(String endpointId) {
+    selectedEndpointId = endpointId;
+    endpointsReturnSection = WorkbenchSection.environments;
+    operationNotice = null;
+    section = WorkbenchSection.routes;
+    notifyListeners();
+  }
+
+  void returnFromEndpoints() {
+    final target = endpointsReturnSection;
+    endpointsReturnSection = WorkbenchSection.providerAccounts;
+    selectSection(target);
   }
 
   void selectEndpoint(String endpointId) {

@@ -10,6 +10,7 @@ import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import 'code_library_view.dart';
 
 typedef MessageTransformTestCallback =
     Future<MessageTransformTestResult> Function({
@@ -23,6 +24,12 @@ typedef CapturedMessageTransformSamplePicker =
 
 typedef CodeLibraryLoader = Future<CodeLibraryCatalog> Function();
 
+typedef BuiltInTransformPublisher =
+    Future<CodeLibraryTransformRevision?> Function(
+      String collectionId,
+      BuiltInTransformStarter starter,
+    );
+
 /// Selects the ordered, immutable Transform revisions frozen by one protocol.
 final class MessageTransformPipelineButton extends StatelessWidget {
   const MessageTransformPipelineButton({
@@ -31,6 +38,8 @@ final class MessageTransformPipelineButton extends StatelessWidget {
     required this.enabled,
     required this.loadLibrary,
     required this.onChanged,
+    this.publishStarter,
+    this.onOpenScripts,
     super.key,
   });
 
@@ -39,6 +48,8 @@ final class MessageTransformPipelineButton extends StatelessWidget {
   final bool enabled;
   final CodeLibraryLoader loadLibrary;
   final ValueChanged<List<CodeLibraryTransformRevision>> onChanged;
+  final BuiltInTransformPublisher? publishStarter;
+  final VoidCallback? onOpenScripts;
 
   @override
   Widget build(BuildContext context) {
@@ -80,9 +91,12 @@ final class MessageTransformPipelineButton extends StatelessWidget {
       barrierDismissible: true,
       builder: (context) => MessageTransformPipelineDialog(
         planId: plan.id,
+        wireProtocol: plan.clientProtocol,
         initial: plan.transforms,
         copy: copy,
         loadLibrary: loadLibrary,
+        publishStarter: publishStarter,
+        onOpenScripts: onOpenScripts,
       ),
     );
     if (selection != null) onChanged(selection);
@@ -112,13 +126,19 @@ final class MessageTransformPipelineDialog extends StatefulWidget {
     required this.initial,
     required this.copy,
     required this.loadLibrary,
+    this.wireProtocol = 'anthropic_messages',
+    this.publishStarter,
+    this.onOpenScripts,
     super.key,
   });
 
   final String planId;
+  final String wireProtocol;
   final List<CodeLibraryTransformRevision> initial;
   final AppCopy copy;
   final CodeLibraryLoader loadLibrary;
+  final BuiltInTransformPublisher? publishStarter;
+  final VoidCallback? onOpenScripts;
 
   @override
   State<MessageTransformPipelineDialog> createState() =>
@@ -131,6 +151,8 @@ final class _MessageTransformPipelineDialogState
   CodeLibraryCatalog? _catalog;
   bool _loading = true;
   bool _failed = false;
+  String? _publishingKey;
+  String? _publishError;
 
   AppCopy get copy => widget.copy;
 
@@ -254,6 +276,11 @@ final class _MessageTransformPipelineDialogState
     final available = _catalog!.transforms
         .where((candidate) => !_selected.contains(candidate))
         .toList(growable: false);
+    final showStarters =
+        _catalog!.transforms.isEmpty && widget.publishStarter != null;
+    final starters = showStarters
+        ? builtInTransformStarters(copy, wireProtocol: widget.wireProtocol)
+        : const <BuiltInTransformStarter>[];
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
@@ -268,16 +295,141 @@ final class _MessageTransformPipelineDialogState
           for (final (index, transform) in _selected.indexed)
             _selectedRow(context, index, transform),
         const SizedBox(height: 16),
-        Text(
-          copy('environment.transform.pipeline.available'),
-          style: Theme.of(context).textTheme.titleSmall,
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                copy('environment.transform.pipeline.available'),
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ),
+            if (widget.onOpenScripts != null)
+              TextButton.icon(
+                key: const Key('environment-transform-pipeline-open-scripts'),
+                onPressed: _publishingKey != null
+                    ? null
+                    : () {
+                        Navigator.of(context).pop();
+                        widget.onOpenScripts!();
+                      },
+                icon: const Icon(Icons.open_in_new_rounded, size: 14),
+                label: Text(
+                  copy('environment.transform.pipeline.open_scripts'),
+                ),
+              ),
+          ],
         ),
         const SizedBox(height: 6),
         if (available.isEmpty)
           _empty(context, copy('environment.transform.pipeline.none_available'))
         else
           for (final transform in available) _availableRow(context, transform),
+        if (_publishError case final error?) ...[
+          const SizedBox(height: 8),
+          InlineNotice(message: error, error: true),
+        ],
+        if (starters.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(
+            copy('environment.transform.pipeline.builtin'),
+            key: const Key('environment-transform-pipeline-builtin-section'),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 6),
+          for (final starter in starters) _starterRow(context, starter),
+        ],
       ],
+    );
+  }
+
+  Future<void> _publishStarter(BuiltInTransformStarter starter) async {
+    final publisher = widget.publishStarter;
+    final catalog = _catalog;
+    if (publisher == null || catalog == null || _publishingKey != null) return;
+    final collectionId = catalog.collections.isNotEmpty
+        ? catalog.collections.first.id
+        : 'collection.default';
+    setState(() {
+      _publishingKey = starter.key;
+      _publishError = null;
+    });
+    try {
+      final created = await publisher(collectionId, starter);
+      if (!mounted) return;
+      if (created == null) {
+        setState(() {
+          _publishingKey = null;
+          _publishError = copy('environment.transform.pipeline.load_failed');
+        });
+        return;
+      }
+      final refreshed = await widget.loadLibrary();
+      if (!mounted) return;
+      setState(() {
+        _catalog = refreshed;
+        if (!_selected.contains(created)) _selected.add(created);
+        _publishingKey = null;
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _publishingKey = null;
+        _publishError = copy('environment.transform.pipeline.load_failed');
+      });
+    }
+  }
+
+  Widget _starterRow(BuildContext context, BuiltInTransformStarter starter) {
+    final busy = _publishingKey == starter.key;
+    return Container(
+      key: Key('environment-transform-pipeline-starter-${starter.key}'),
+      margin: const EdgeInsets.only(bottom: 5),
+      padding: const EdgeInsets.fromLTRB(10, 7, 8, 7),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.viberColors.divider),
+        borderRadius: ViberMetrics.controlRadius,
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  starter.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  starter.detail,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            key: Key(
+              'environment-transform-pipeline-starter-add-${starter.key}',
+            ),
+            onPressed: _publishingKey != null
+                ? null
+                : () => unawaited(_publishStarter(starter)),
+            child: busy
+                ? const SizedBox.square(
+                    dimension: 13,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  )
+                : Text(copy('common.add')),
+          ),
+        ],
+      ),
     );
   }
 

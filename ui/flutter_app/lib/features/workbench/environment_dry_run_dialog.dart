@@ -10,6 +10,7 @@ import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'control_failure_notice.dart';
+import 'routing_agent_label.dart';
 import 'workbench_controller.dart';
 
 final class EnvironmentDryRunDialog extends StatefulWidget {
@@ -100,9 +101,27 @@ final class _EnvironmentDryRunDialogState
       return;
     }
     final plan = flows[_flowIndex].$2;
+    final defaultRoute = plan.destination.upstream == null
+        ? plan.routes.firstOrNull
+        : plan.routes
+                  .where(
+                    (route) =>
+                        route.id == plan.destination.upstream!.defaultRouteId,
+                  )
+                  .firstOrNull ??
+              plan.routes.firstOrNull;
     final mappings =
-        plan.routes.firstOrNull?.modelPolicy.mappings ??
-        const <EnvironmentModelMapping>[];
+        defaultRoute?.modelPolicy.mappings ?? const <EnvironmentModelMapping>[];
+    final catalogModel = widget.controller
+        .clientModelCatalog(plan.clientProtocol)
+        ?.models
+        .firstOrNull
+        ?.id;
+    final fallbackModel = switch (plan.clientProtocol) {
+      'anthropic_messages' => 'claude-sonnet-4-5',
+      'openai_responses' || 'openai_chat' => 'gpt-5',
+      _ => 'claude-sonnet-4-5',
+    };
     // A pattern is not a model ID: without an exact mapping, sample the first
     // pattern with each * matching nothing, which that pattern matches.
     final requestedModel =
@@ -111,7 +130,8 @@ final class _EnvironmentDryRunDialogState
             .firstOrNull
             ?.requestedModel ??
         mappings.firstOrNull?.requestedModel.replaceAll('*', '') ??
-        'example-model';
+        catalogModel ??
+        fallbackModel;
     switch (plan.clientProtocol) {
       case 'anthropic_messages':
         _path.text = '/v1/messages';
@@ -302,7 +322,11 @@ final class _EnvironmentDryRunDialogState
                                   DropdownMenuItem(
                                     value: index,
                                     child: Text(
-                                      '${flow.$1.clientOrigin.host} · ${copy.maybe('routes.protocol.${flow.$2.clientProtocol}') ?? flow.$2.clientProtocol}',
+                                      agentLabelForClientPlan(
+                                        flow.$1.clientOrigin,
+                                        flow.$2.clientProtocol,
+                                        copy,
+                                      ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -345,30 +369,49 @@ final class _EnvironmentDryRunDialogState
                       Text(copy('environment.dry_run.no_flow')),
                     ] else ...[
                       const SizedBox(height: 12),
-                      CompactLabeledControl(
-                        label: copy('environment.dry_run.path'),
-                        child: TextField(
-                          key: const Key('environment-dry-run-path'),
-                          controller: _path,
-                          enabled: !_running,
-                          autocorrect: false,
-                          onChanged: (_) => setState(() => _result = null),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      CompactLabeledControl(
-                        label: copy('environment.dry_run.body'),
-                        detail: copy('environment.dry_run.body_help'),
-                        child: TextField(
-                          key: const Key('environment-dry-run-body'),
-                          controller: _body,
-                          enabled: !_running,
-                          minLines: width < 500 ? 3 : 6,
-                          maxLines: 10,
-                          style: monoStyle,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          onChanged: (_) => setState(() => _result = null),
+                      Theme(
+                        data: Theme.of(
+                          context,
+                        ).copyWith(dividerColor: Colors.transparent),
+                        child: ExpansionTile(
+                          key: const Key('environment-dry-run-advanced'),
+                          maintainState: true,
+                          tilePadding: EdgeInsets.zero,
+                          childrenPadding: const EdgeInsets.only(top: 6),
+                          title: Text(
+                            copy('environment.dry_run.advanced'),
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          children: [
+                            CompactLabeledControl(
+                              label: copy('environment.dry_run.path'),
+                              child: TextField(
+                                key: const Key('environment-dry-run-path'),
+                                controller: _path,
+                                enabled: !_running,
+                                autocorrect: false,
+                                onChanged: (_) =>
+                                    setState(() => _result = null),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            CompactLabeledControl(
+                              label: copy('environment.dry_run.body'),
+                              detail: copy('environment.dry_run.body_help'),
+                              child: TextField(
+                                key: const Key('environment-dry-run-body'),
+                                controller: _body,
+                                enabled: !_running,
+                                minLines: width < 500 ? 3 : 6,
+                                maxLines: 10,
+                                style: monoStyle,
+                                autocorrect: false,
+                                enableSuggestions: false,
+                                onChanged: (_) =>
+                                    setState(() => _result = null),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -523,17 +566,13 @@ final class _DryRunDecisionView extends StatelessWidget {
             label: copy('environment.dry_run.route'),
             value: decision.routeId.isEmpty
                 ? copy('environment.dry_run.original')
-                : endpointName == null
-                ? decision.routeId
-                : '$endpointName · ${decision.routeId}',
+                : endpointName ?? decision.routeId,
           ),
           _DryRunFact(
             label: copy('environment.dry_run.account'),
             value: decision.accountId.isEmpty
                 ? copy('environment.dry_run.client_auth')
-                : accountName == null
-                ? decision.accountId
-                : '$accountName · ${decision.accountId}',
+                : accountName ?? decision.accountId,
           ),
           _DryRunFact(
             label: copy('environment.dry_run.model'),
@@ -622,6 +661,44 @@ final class _DryRunDecisionView extends StatelessWidget {
               color: context.viberColors.textMuted,
             ),
           ),
+          if (decision.routeId.isNotEmpty ||
+              decision.accountId.isNotEmpty ||
+              decision.networkExitId.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Theme(
+              data: Theme.of(
+                context,
+              ).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                key: const Key('environment-dry-run-technical-details'),
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(top: 4),
+                title: Text(
+                  copy('common.technical_details'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+                children: [
+                  if (decision.routeId.isNotEmpty)
+                    _DryRunFact(
+                      label: copy('environment.dry_run.route'),
+                      value: decision.routeId,
+                    ),
+                  if (decision.accountId.isNotEmpty)
+                    _DryRunFact(
+                      label: copy('environment.dry_run.account'),
+                      value: decision.accountId,
+                    ),
+                  if (decision.networkExitId.isNotEmpty)
+                    _DryRunFact(
+                      label: copy('environment.dry_run.egress'),
+                      value: decision.networkExitId,
+                    ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );

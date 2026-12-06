@@ -45,10 +45,16 @@ final class _EndpointsViewState extends State<EndpointsView> {
             children: [
               OutlinedButton.icon(
                 key: const Key('endpoints-back-to-accounts'),
-                onPressed: () =>
-                    controller.selectSection(WorkbenchSection.providerAccounts),
+                onPressed: controller.returnFromEndpoints,
                 icon: const Icon(Icons.arrow_back, size: 14),
-                label: Text(copy('routes.back_to_accounts')),
+                label: Text(
+                  copy(
+                    controller.endpointsReturnSection ==
+                            WorkbenchSection.environments
+                        ? 'routes.back_to_routing'
+                        : 'routes.back_to_accounts',
+                  ),
+                ),
               ),
               FilledButton.icon(
                 key: const Key('endpoints-add'),

@@ -111,7 +111,13 @@ void main() {
             'Inherited exit',
           );
           await tap(find.byKey(const Key('environment-client-plan-target')));
-          await tap(find.text('https://chatgpt.com').last);
+          await tap(
+            find.byKey(
+              const Key(
+                'environment-client-plan-option-openai_responses-https://chatgpt.com',
+              ),
+            ),
+          );
           await tap(find.byKey(const Key('environment-use-original')));
         }
         final button = find.byType(EgressProfileButton).first;

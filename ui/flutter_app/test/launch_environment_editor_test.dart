@@ -63,7 +63,7 @@ void main() {
     expect(changed?.setEnv, {'TEAM_CONTEXT': 'research'});
     expect(changed?.deleteEnv, ['OLD_CONTEXT']);
     expect(dialog, findsNothing);
-    expect(find.text('设置 1 · 删除 1'), findsOneWidget);
+    expect(find.text('添加 1 · 隐藏 1'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

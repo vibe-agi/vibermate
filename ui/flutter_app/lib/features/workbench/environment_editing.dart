@@ -420,6 +420,224 @@ List<EnvironmentClientEndpoint> appendEnvironmentUpstreamEndpoint({
   return List.unmodifiable(updated);
 }
 
+/// Switches which upstream Route on an existing protocol plan receives
+/// requests. Advances the endpoint, protocol plan, and route-set revisions
+/// once (and normalizes cleanly against the published base).
+List<EnvironmentClientEndpoint> setEnvironmentDefaultRoute({
+  required List<EnvironmentClientEndpoint> endpoints,
+  required String clientEndpointId,
+  required String protocolPlanId,
+  required String routeId,
+}) {
+  var found = false;
+  var changed = false;
+  final nextEndpoints = endpoints
+      .map((endpoint) {
+        if (endpoint.id != clientEndpointId) return endpoint;
+        var endpointChanged = false;
+        final nextPlans = endpoint.protocolPlans
+            .map((plan) {
+              if (plan.id != protocolPlanId) return plan;
+              final upstream = plan.destination.upstream;
+              if (upstream == null) return plan;
+              if (!upstream.routes.any((route) => route.id == routeId)) {
+                return plan;
+              }
+              found = true;
+              if (upstream.defaultRouteId == routeId) return plan;
+              endpointChanged = true;
+              return EnvironmentProtocolPlan(
+                id: plan.id,
+                revision: plan.revision + 1,
+                clientProtocol: plan.clientProtocol,
+                clientAdapterPolicy: plan.clientAdapterPolicy,
+                destination: EnvironmentDestination.upstream(
+                  EnvironmentUpstreamPlan(
+                    defaultRouteId: routeId,
+                    routeSet: EnvironmentRouteSet(
+                      id: upstream.routeSet.id,
+                      revision: upstream.routeSet.revision + 1,
+                      candidateRouteIds: upstream.routeSet.candidateRouteIds,
+                    ),
+                    routes: upstream.routes,
+                  ),
+                ),
+                egressProfile: plan.egressProfile,
+                transforms: plan.transforms,
+                pluginBindings: plan.pluginBindings,
+              );
+            })
+            .toList(growable: false);
+        if (!endpointChanged) return endpoint;
+        changed = true;
+        return EnvironmentClientEndpoint(
+          id: endpoint.id,
+          revision: endpoint.revision + 1,
+          clientOrigin: endpoint.clientOrigin,
+          protocolPlans: List.unmodifiable(nextPlans),
+        );
+      })
+      .toList(growable: false);
+  if (!found) {
+    throw StateError(
+      'Environment Route $clientEndpointId/$protocolPlanId/$routeId was not found',
+    );
+  }
+  return changed ? List.unmodifiable(nextEndpoints) : endpoints;
+}
+
+/// Removes one upstream Route from an existing protocol plan.
+///
+/// The last route of a path cannot be removed here; removing the whole path
+/// removes the ClientEndpoint instead. If the removed route was the default,
+/// the first remaining route becomes the default.
+List<EnvironmentClientEndpoint> removeEnvironmentRoute({
+  required List<EnvironmentClientEndpoint> endpoints,
+  required String clientEndpointId,
+  required String protocolPlanId,
+  required String routeId,
+}) {
+  var found = false;
+  final nextEndpoints = endpoints
+      .map((endpoint) {
+        if (endpoint.id != clientEndpointId) return endpoint;
+        var endpointChanged = false;
+        final nextPlans = endpoint.protocolPlans
+            .map((plan) {
+              if (plan.id != protocolPlanId) return plan;
+              final upstream = plan.destination.upstream;
+              if (upstream == null) return plan;
+              if (!upstream.routes.any((route) => route.id == routeId)) {
+                return plan;
+              }
+              if (upstream.routes.length <= 1) {
+                throw ArgumentError.value(
+                  routeId,
+                  'routeId',
+                  'Cannot remove the last route of a protocol plan',
+                );
+              }
+              found = true;
+              endpointChanged = true;
+              final remaining = List<EnvironmentRoute>.unmodifiable(
+                upstream.routes.where((route) => route.id != routeId),
+              );
+              final candidateIds = remaining.map((value) => value.id).toList()
+                ..sort();
+              final nextDefault = upstream.defaultRouteId == routeId
+                  ? remaining.first.id
+                  : upstream.defaultRouteId;
+              return EnvironmentProtocolPlan(
+                id: plan.id,
+                revision: plan.revision + 1,
+                clientProtocol: plan.clientProtocol,
+                clientAdapterPolicy: plan.clientAdapterPolicy,
+                destination: EnvironmentDestination.upstream(
+                  EnvironmentUpstreamPlan(
+                    defaultRouteId: nextDefault,
+                    routeSet: EnvironmentRouteSet(
+                      id: upstream.routeSet.id,
+                      revision: upstream.routeSet.revision + 1,
+                      candidateRouteIds: List.unmodifiable(candidateIds),
+                    ),
+                    routes: remaining,
+                  ),
+                ),
+                egressProfile: plan.egressProfile,
+                transforms: plan.transforms,
+                pluginBindings: plan.pluginBindings,
+              );
+            })
+            .toList(growable: false);
+        if (!endpointChanged) return endpoint;
+        return EnvironmentClientEndpoint(
+          id: endpoint.id,
+          revision: endpoint.revision + 1,
+          clientOrigin: endpoint.clientOrigin,
+          protocolPlans: List.unmodifiable(nextPlans),
+        );
+      })
+      .toList(growable: false);
+  if (!found) {
+    throw StateError(
+      'Environment Route $clientEndpointId/$protocolPlanId/$routeId was not found',
+    );
+  }
+  return List.unmodifiable(nextEndpoints);
+}
+
+/// Replaces the active (default) upstream route of a protocol plan with
+/// [upstreamEndpoint], keeping the path's scripts and network exit intact.
+///
+/// If the path does not yet have an upstream route, behaves identically to
+/// [appendEnvironmentUpstreamEndpoint].
+List<EnvironmentClientEndpoint> replaceEnvironmentUpstreamEndpoint({
+  required List<EnvironmentClientEndpoint> endpoints,
+  required String clientEndpointId,
+  required String protocolPlanId,
+  required UpstreamEndpoint upstreamEndpoint,
+  required RouteAccountPolicy accountPolicy,
+  required List<ProviderAccount> availableAccounts,
+  String? clientProtocol,
+  String? backendProtocol,
+  String? wireProfileRef,
+  EnvironmentModelPolicy? modelPolicy,
+  List<ProtocolPathCapability>? protocolPaths,
+  Uri? clientOrigin,
+  required String identityNonce,
+}) {
+  final existingEndpoint = endpoints
+      .where((candidate) => candidate.id == clientEndpointId)
+      .firstOrNull;
+  final existingPlan = existingEndpoint?.protocolPlans
+      .where((candidate) => candidate.id == protocolPlanId)
+      .firstOrNull;
+  final previousDefaultId = existingPlan?.destination.upstream?.defaultRouteId;
+  final appended = appendEnvironmentUpstreamEndpoint(
+    endpoints: endpoints,
+    clientEndpointId: clientEndpointId,
+    protocolPlanId: protocolPlanId,
+    upstreamEndpoint: upstreamEndpoint,
+    accountPolicy: accountPolicy,
+    availableAccounts: availableAccounts,
+    clientProtocol: clientProtocol,
+    backendProtocol: backendProtocol,
+    wireProfileRef: wireProfileRef,
+    modelPolicy: modelPolicy,
+    protocolPaths: protocolPaths,
+    clientOrigin: clientOrigin,
+    identityNonce: identityNonce,
+  );
+  if (previousDefaultId == null || previousDefaultId.isEmpty) return appended;
+  final updatedPlan = appended
+      .firstWhere((candidate) => candidate.id == clientEndpointId)
+      .protocolPlans
+      .firstWhere((candidate) => candidate.id == protocolPlanId);
+  final addedRoute = updatedPlan.routes
+      .where((route) => route.endpointId == upstreamEndpoint.id)
+      .firstOrNull;
+  if (addedRoute == null || addedRoute.id == previousDefaultId) {
+    return appended;
+  }
+  final switched = setEnvironmentDefaultRoute(
+    endpoints: appended,
+    clientEndpointId: clientEndpointId,
+    protocolPlanId: protocolPlanId,
+    routeId: addedRoute.id,
+  );
+  return removeEnvironmentRoute(
+    endpoints: switched,
+    clientEndpointId: clientEndpointId,
+    protocolPlanId: protocolPlanId,
+    routeId: previousDefaultId,
+  );
+}
+
+/// Reports whether [route] translates from [plan.clientProtocol] to a different
+/// backend wire protocol.
+bool isTranslatedRoute(EnvironmentProtocolPlan plan, EnvironmentRoute route) =>
+    route.backendProtocol != plan.clientProtocol;
+
 /// Adds or selects the client's Original Destination for one protocol flow.
 ///
 /// This is the only draft operation that preserves the client origin and
@@ -1456,6 +1674,9 @@ EnvironmentProtocolPlan _normalizeProtocolPlan(
                 : _normalizeRouteSet(
                     baseUpstream.routeSet,
                     editedUpstream.routeSet,
+                    defaultChanged:
+                        baseUpstream.defaultRouteId !=
+                        editedUpstream.defaultRouteId,
                   ),
             routes: List<EnvironmentRoute>.unmodifiable(
               editedUpstream.routes.map((route) {
@@ -1525,8 +1746,9 @@ EnvironmentClientAdapterPolicy _normalizeClientAdapter(
 
 EnvironmentRouteSet _normalizeRouteSet(
   EnvironmentRouteSet base,
-  EnvironmentRouteSet edited,
-) {
+  EnvironmentRouteSet edited, {
+  bool defaultChanged = false,
+}) {
   if (base.id != edited.id) {
     return EnvironmentRouteSet(
       id: edited.id,
@@ -1534,13 +1756,12 @@ EnvironmentRouteSet _normalizeRouteSet(
       candidateRouteIds: edited.candidateRouteIds,
     );
   }
+  final changed =
+      defaultChanged ||
+      !_sameStrings(base.candidateRouteIds, edited.candidateRouteIds);
   return EnvironmentRouteSet(
     id: edited.id,
-    revision:
-        base.revision +
-        (_sameStrings(base.candidateRouteIds, edited.candidateRouteIds)
-            ? 0
-            : 1),
+    revision: base.revision + (changed ? 1 : 0),
     candidateRouteIds: edited.candidateRouteIds,
   );
 }

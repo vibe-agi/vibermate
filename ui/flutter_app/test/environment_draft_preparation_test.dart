@@ -197,7 +197,13 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('environment-client-plan-target')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('https://chatgpt.com').last);
+      await tester.tap(
+        find.byKey(
+          const Key(
+            'environment-client-plan-option-openai_responses-https://chatgpt.com',
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.tap(
         find.descendant(
@@ -208,9 +214,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-endpoint-catalog')));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('${service.displayName} · ${service.origin}').last,
-      );
+      await tester.tap(find.text(service.displayName).last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-add-endpoint')));
       await tester.pumpAndSettle();

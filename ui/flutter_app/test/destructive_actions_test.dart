@@ -297,9 +297,12 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-row-work')));
     await tester.pumpAndSettle();
 
-    final delete = find.byKey(const Key('environment-delete'));
+    final more = find.byKey(const Key('environment-more-menu'));
     final edit = find.byKey(const Key('environment-edit'));
-    expect(tester.getCenter(delete).dx, greaterThan(tester.getCenter(edit).dx));
+    expect(tester.getCenter(more).dx, greaterThan(tester.getCenter(edit).dx));
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final delete = find.byKey(const Key('environment-delete'));
     await tester.tap(delete);
     await tester.pumpAndSettle();
     expect(
@@ -322,6 +325,7 @@ void main() {
       find.byKey(const Key('environment-row-system_transparent')),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('environment-more-menu')), findsNothing);
     expect(find.byKey(const Key('environment-delete')), findsNothing);
     expect(tester.takeException(), isNull);
   });

@@ -35,40 +35,87 @@ final class RouteAccountScopeButton extends StatelessWidget {
             .firstOrNull
             ?.displayName ??
         policy.fixedAccountId;
-    final selection = policy.mode == 'original'
+    final activeLabel = policy.mode == 'original'
         ? copy('environment.account.original')
         : policy.mode == 'javascript'
-        ? '${copy('environment.account.javascript')} · ${policy.selector!.displayName} · ${copy.format('common.revision.short', {'revision': policy.selector!.revision})}'
-        : _fixedLabel(name, account, copy);
+        ? policy.selector!.displayName
+        : _fixedActiveName(name, account, copy);
+    final modeLabel = policy.mode == 'original'
+        ? copy('environment.account.original')
+        : policy.mode == 'javascript'
+        ? copy('environment.account.javascript')
+        : copy('environment.account.fixed');
+    final totalCount = accounts.isEmpty
+        ? policy.accounts.length
+        : accounts.length;
+    final scopeDetail = policy.mode == 'original'
+        ? copy('environment.account.original.detail')
+        : copy.format('environment.account.scope_detail', {
+            'mode': modeLabel,
+            'selected': policy.accounts.length,
+            'total': totalCount,
+          });
+    final fullSentence = policy.mode == 'original'
+        ? '$activeLabel · ${copy('environment.account.original.detail')}'
+        : '$activeLabel · $scopeDetail';
     return CompactLabeledControl(
       label: copy('environment.account'),
-      child: OutlinedButton.icon(
-        onPressed: onChanged == null
-            ? null
-            : () async {
-                final selected = await showDialog<RouteAccountPolicy>(
-                  context: context,
-                  builder: (_) => _AccountScopeDialog(
-                    policy: policy,
-                    accounts: accounts,
-                    copy: copy,
-                    loadLibrary: loadLibrary,
-                    allowOriginal: allowOriginal,
-                  ),
-                );
-                if (selected != null && context.mounted) {
-                  onChanged!(selected);
-                }
-              },
-        icon: const Icon(Icons.filter_list, size: 15),
-        label: Text(
-          '$selection · ${copy.plural('environment.account.scope_count', policy.accounts.length)}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+      detail: scopeDetail,
+      child: Tooltip(
+        message: fullSentence,
+        child: SizedBox(
+          width: double.infinity,
+          height: ViberMetrics.controlHeight,
+          child: OutlinedButton.icon(
+            onPressed: onChanged == null
+                ? null
+                : () async {
+                    final selected = await showDialog<RouteAccountPolicy>(
+                      context: context,
+                      builder: (_) => _AccountScopeDialog(
+                        policy: policy,
+                        accounts: accounts,
+                        copy: copy,
+                        loadLibrary: loadLibrary,
+                        allowOriginal: allowOriginal,
+                      ),
+                    );
+                    if (selected != null && context.mounted) {
+                      onChanged!(selected);
+                    }
+                  },
+            icon: Icon(
+              policy.mode == 'original'
+                  ? Icons.person_outline
+                  : policy.mode == 'javascript'
+                  ? Icons.data_object
+                  : Icons.key_outlined,
+              size: 14,
+            ),
+            label: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                activeLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            style: OutlinedButton.styleFrom(
+              alignment: Alignment.centerLeft,
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+            ),
+          ),
         ),
       ),
     );
   }
+}
+
+String _fixedActiveName(String name, ProviderAccount? account, AppCopy copy) {
+  final reason = account == null
+      ? copy('environment.account.selection_lost')
+      : routeAccountUnavailableReason(account, copy);
+  return reason.isEmpty ? name : '$name · $reason';
 }
 
 String _fixedLabel(String name, ProviderAccount? account, AppCopy copy) {
@@ -183,7 +230,8 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
                           ),
                         ),
                       for (final reference in references.values)
-                        if (_selected.contains(reference.id))
+                        if (_selected.contains(reference.id) ||
+                            (available[reference.id]?.usable ?? false))
                           DropdownMenuItem(
                             value: 'fixed:${reference.id}',
                             enabled: available[reference.id]?.usable ?? false,
@@ -218,6 +266,7 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
                         } else if (value.startsWith('fixed:')) {
                           _mode = 'fixed';
                           _fixedAccountId = value.substring('fixed:'.length);
+                          _selected.add(_fixedAccountId);
                           _selector = null;
                         } else {
                           _mode = 'javascript';

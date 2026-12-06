@@ -17,13 +17,13 @@ import 'codex_oauth_login_panel.dart';
 import 'workbench_controller.dart';
 import 'control_failure_notice.dart';
 
-Future<void> showProviderAccountEditor(
+Future<ProviderAccount?> showProviderAccountEditor(
   BuildContext context, {
   required WorkbenchController controller,
   required AppCopy copy,
   UpstreamEndpoint? endpoint,
   ProviderAccount? account,
-}) => showDialog<void>(
+}) => showDialog<ProviderAccount>(
   context: context,
   builder: (_) => _AccountEditorDialog(
     controller: controller,
@@ -809,7 +809,16 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
                     copy: copy,
                     onActiveChanged: (active) =>
                         setState(() => _loginActive = active),
-                    onCompleted: () => Navigator.pop(context),
+                    onCompleted: () {
+                      final created = widget.controller.data?.accounts
+                          .where(
+                            (candidate) =>
+                                candidate.isLinkedTo(_endpoint.id) &&
+                                candidate.usable,
+                          )
+                          .lastOrNull;
+                      Navigator.pop(context, created);
+                    },
                   ),
                 if (!_browserLogin) ...[
                   if (_replacing && _codexOAuth) ...[
@@ -1090,7 +1099,7 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
     _headers.clearSensitiveValues();
     if (!mounted) return;
     if (result != null) {
-      Navigator.pop(context);
+      Navigator.pop(context, result);
     } else {
       setState(() {});
     }
