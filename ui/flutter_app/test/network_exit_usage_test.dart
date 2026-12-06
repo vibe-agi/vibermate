@@ -55,9 +55,13 @@ void main() {
 
     final copy = AppCopy.forLanguage(AppLanguage.english);
     final text = networkExitUsageText(copy, usage, 3);
-    expect(text, startsWith('Used by '));
-    expect(text, contains('pinned to r2'));
-    expect(text.split('pinned').length, 2, reason: 'only the lagging policy');
+    expect(text, startsWith('Chosen by '));
+    expect(text, contains('(older version)'));
+    expect(
+      text.split('(older version)').length,
+      2,
+      reason: 'only the lagging policy',
+    );
 
     expect(
       networkExitUsage('profile.other', [lagging, current], []).isEmpty,
@@ -65,7 +69,7 @@ void main() {
     );
     expect(
       networkExitUsageText(copy, networkExitUsage('profile.other', [], []), 1),
-      'No routing set or account uses this exit.',
+      'Not chosen by any routing set or account.',
     );
   });
 }
