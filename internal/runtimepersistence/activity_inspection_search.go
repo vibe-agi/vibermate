@@ -24,8 +24,13 @@ func inspectedSearchWhere(q activity.SearchQuery, prefix string) ([]string, []an
 		}
 	}
 	if q.Reason != "" {
-		where = append(where, "instr(lower("+prefix+"reason_code),?)>0")
-		args = append(args, strings.ToLower(q.Reason))
+		reason := strings.ToLower(q.Reason)
+		if reason == "message_transform_failed" {
+			where = append(where, "(instr(lower("+prefix+"reason_code),'message_transform_failed')>0 OR instr(lower("+prefix+"reason_code),'message_transform_blocked')>0)")
+		} else {
+			where = append(where, "instr(lower("+prefix+"reason_code),?)>0")
+			args = append(args, reason)
+		}
 	}
 	if !q.OccurredAtOrAfter.IsZero() {
 		where = append(where, prefix+"occurred_at_unix_ms>=? AND "+prefix+"occurred_at_unix_ms<?")

@@ -177,13 +177,7 @@ void main() {
   test(
     'retired words, ampersands, and stale destinations stay out of visible copy',
     () {
-      // Keys explicitly owned by B05 (sessions-5).
-      const deferredOwners = <String>{
-        'exchange.environment.frozen',
-        'exchange.content.full',
-        'exchange.projection',
-        'exchange.evidence',
-      };
+      const deferredOwners = <String>{};
       for (final key in AppCopy.keys) {
         final en = english(key);
         final zh = chinese(key);

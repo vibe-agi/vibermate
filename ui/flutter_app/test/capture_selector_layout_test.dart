@@ -53,42 +53,45 @@ void main() {
         await tester.tap(find.byKey(Key('capture-row-${scenario.capture}')));
         await tester.pumpAndSettle();
 
-        final selector = find.byKey(const Key('capture-conversation-selector'));
-        final field = find.descendant(
-          of: selector,
-          matching: find.byType(CompactSelectField<String>),
-        );
-        expect(field, findsOneWidget);
+        final picker = find.byKey(const Key('capture-showing-picker'));
+        expect(picker, findsOneWidget);
         expect(
-          tester.getSize(field).height,
-          greaterThanOrEqualTo(ViberMetrics.controlHeight),
-          reason: 'the selector row must not squeeze the decorated field',
+          tester.getSize(picker).height,
+          greaterThanOrEqualTo(28),
+          reason: 'the Showing picker must remain comfortably tappable',
         );
-        final select = tester.widget<CompactSelectField<String>>(field);
-        expect(select.decoration.labelText, isNull);
-        final selected = select.items.firstWhere(
-          (item) => item.value == select.initialValue,
+        final wholeLabel = scenario.chinese
+            ? '本运行记录的全部请求'
+            : 'All requests in this session';
+        expect(
+          find.descendant(
+            of: picker,
+            matching: find.textContaining(wholeLabel),
+          ),
+          findsOneWidget,
         );
-        expectReadableValue(tester, field, (selected.child as Text).data!);
 
-        final next = select.items.firstWhere(
-          (item) => item.value != selected.value,
-        );
-        await tester.tap(field);
+        await tester.tap(picker);
         await tester.pumpAndSettle();
-        final option = find.widgetWithText(
-          MenuItemButton,
-          (next.child as Text).data!,
+        final menuItems = find.byType(PopupMenuItem<String>);
+        expect(menuItems, findsWidgets);
+        // Pick the first conversation item after the whole-session option.
+        final convItem = find.byWidgetPredicate(
+          (widget) =>
+              widget is PopupMenuItem<String> &&
+              widget.enabled &&
+              widget.value != '__whole_session__',
         );
-        await tester.ensureVisible(option);
-        await tester.tap(option);
+        expect(convItem, findsWidgets);
+        await tester.tap(convItem.first);
         await tester.pumpAndSettle();
-        expect(find.byType(MenuItemButton), findsNothing);
         expect(
-          tester.widget<CompactSelectField<String>>(field).initialValue,
-          next.value,
+          find.descendant(
+            of: picker,
+            matching: find.textContaining(wholeLabel),
+          ),
+          findsNothing,
         );
-        expectReadableValue(tester, field, (next.child as Text).data!);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();

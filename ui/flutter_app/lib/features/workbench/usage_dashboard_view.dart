@@ -631,6 +631,7 @@ final class UsageGroupTable extends StatefulWidget {
     required this.loadPage,
     required this.onRefresh,
     this.modelsOnly = false,
+    this.showRefresh = true,
     super.key,
   });
   final RuntimeUsageReport report;
@@ -638,6 +639,7 @@ final class UsageGroupTable extends StatefulWidget {
   final UsagePageLoader loadPage;
   final VoidCallback onRefresh;
   final bool modelsOnly;
+  final bool showRefresh;
   @override
   State<UsageGroupTable> createState() => _UsageGroupTableState();
 }
@@ -1258,12 +1260,13 @@ final class _UsageGroupTableState extends State<UsageGroupTable> {
                   ),
                 ),
               ),
-              TextButton.icon(
-                key: const Key('usage-breakdown-update'),
-                onPressed: _loading ? null : _refresh,
-                icon: const Icon(Icons.refresh, size: 15),
-                label: Text(copy('usage.page.update')),
-              ),
+              if (widget.showRefresh)
+                TextButton.icon(
+                  key: const Key('usage-breakdown-update'),
+                  onPressed: _loading ? null : _refresh,
+                  icon: const Icon(Icons.refresh, size: 15),
+                  label: Text(copy('usage.page.update')),
+                ),
             ],
           ),
         ),

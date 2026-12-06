@@ -7335,6 +7335,44 @@ final class ManualCaptureSummary {
   final DateTime? lastObservedAt;
 }
 
+final class CaptureActivitySummary {
+  const CaptureActivitySummary({
+    required this.requests,
+    required this.changed,
+    required this.blocked,
+    required this.failed,
+    this.approvalsWaiting = 0,
+    this.latestPreview,
+  });
+
+  factory CaptureActivitySummary.fromJson(Object? json, String path) {
+    final value = requireObject(json, path);
+    requireFields(
+      value,
+      path,
+      required: const {'requests', 'changed', 'blocked', 'failed'},
+      optional: const {'approvalsWaiting', 'latestPreview'},
+    );
+    return CaptureActivitySummary(
+      requests: requireInteger(value, 'requests', path),
+      changed: requireInteger(value, 'changed', path),
+      blocked: requireInteger(value, 'blocked', path),
+      failed: requireInteger(value, 'failed', path),
+      approvalsWaiting: value.containsKey('approvalsWaiting')
+          ? requireInteger(value, 'approvalsWaiting', path)
+          : 0,
+      latestPreview: optionalString(value, 'latestPreview', path),
+    );
+  }
+
+  final int requests;
+  final int changed;
+  final int blocked;
+  final int failed;
+  final int approvalsWaiting;
+  final String? latestPreview;
+}
+
 final class CaptureRecord {
   const CaptureRecord({
     required this.key,
@@ -7350,6 +7388,7 @@ final class CaptureRecord {
     this.manualCapture,
     this.transport,
     this.environment,
+    this.summary,
   }) : _activityAt = activityAt;
 
   factory CaptureRecord.fromJson(Object? json, String path) {
@@ -7373,6 +7412,7 @@ final class CaptureRecord {
         'transport',
         'activityAt',
         'environment',
+        'summary',
       },
     );
     final kind = requireString(value, 'kind', path);
@@ -7422,6 +7462,17 @@ final class CaptureRecord {
         // basis; one this build cannot read never hides the Capture itself.
       }
     }
+    CaptureActivitySummary? summary;
+    if (value['summary'] != null) {
+      try {
+        summary = CaptureActivitySummary.fromJson(
+          value['summary'],
+          '$path.summary',
+        );
+      } on ControlContractException {
+        // Best-effort list counts never hide the Capture itself.
+      }
+    }
     final createdAt = requireTimestamp(value, 'createdAt', path);
     final updatedAt = requireTimestamp(value, 'updatedAt', path);
     final activityAt = optionalTimestamp(value, 'activityAt', path);
@@ -7450,6 +7501,7 @@ final class CaptureRecord {
       manualCapture: manualSummary,
       transport: transport,
       environment: environment,
+      summary: summary,
     );
   }
 
@@ -7470,6 +7522,10 @@ final class CaptureRecord {
   /// carries it; null when there is no assignment or the Runtime could not
   /// read it for this page.
   final CaptureEnvironmentRef? environment;
+
+  /// Compact request outcome counts annotated on list items so session rows
+  /// can show attention cues without per-row reads.
+  final CaptureActivitySummary? summary;
 
   bool get running => kind == 'managed_run'
       ? state == 'created' || state == 'attached'
@@ -8101,6 +8157,7 @@ final class ActivityRecord {
     required this.title,
     required this.status,
     required this.reasonCode,
+    this.providerStatus = 0,
     required this.source,
     required this.conversation,
     required this.environment,
@@ -8128,6 +8185,7 @@ final class ActivityRecord {
       },
       optional: const {
         'reasonCode',
+        'providerStatus',
         'requestPreview',
         'contentAvailable',
         'scripts',
@@ -8170,6 +8228,9 @@ final class ActivityRecord {
       title: requireString(value, 'title', path),
       status: status,
       reasonCode: optionalString(value, 'reasonCode', path),
+      providerStatus: value['providerStatus'] == null
+          ? 0
+          : requireInteger(value, 'providerStatus', path),
       source: ActivitySourceRef.fromJson(value['source'], '$path.source'),
       conversation: ActivityConversationRef.fromJson(
         value['conversation'],
@@ -8192,6 +8253,7 @@ final class ActivityRecord {
   final String title;
   final String status;
   final String? reasonCode;
+  final int providerStatus;
   final ActivitySourceRef source;
   final ActivityConversationRef conversation;
   final FrozenEnvironmentRef environment;
@@ -8485,6 +8547,7 @@ final class ActivitySummaryScope {
   const ActivitySummaryScope({
     this.captureRunId = '',
     this.manualCaptureId = '',
+    this.conversationId = '',
     this.client = '',
     this.sessionId = '',
   });
@@ -8498,6 +8561,7 @@ final class ActivitySummaryScope {
       optional: const {
         'captureRunId',
         'manualCaptureId',
+        'conversationId',
         'client',
         'sessionId',
       },
@@ -8507,6 +8571,7 @@ final class ActivitySummaryScope {
     final result = ActivitySummaryScope(
       captureRunId: field('captureRunId'),
       manualCaptureId: field('manualCaptureId'),
+      conversationId: field('conversationId'),
       client: field('client'),
       sessionId: field('sessionId'),
     );
@@ -8514,13 +8579,14 @@ final class ActivitySummaryScope {
     return result;
   }
 
-  final String captureRunId, manualCaptureId, client, sessionId;
+  final String captureRunId, manualCaptureId, conversationId, client, sessionId;
 
   Map<String, String> toQueryParameters() {
     final launch = captureRunId.isNotEmpty || manualCaptureId.isNotEmpty;
     final session = client.isNotEmpty || sessionId.isNotEmpty;
     if (launch == session ||
         (captureRunId.isNotEmpty && manualCaptureId.isNotEmpty) ||
+        (session && conversationId.isNotEmpty) ||
         (client.isEmpty != sessionId.isEmpty)) {
       throw const ControlContractException('summary scope is ambiguous');
     }
@@ -8529,7 +8595,7 @@ final class ActivitySummaryScope {
         throw const ControlContractException('summary capture is invalid');
       }
     }
-    for (final id in [client, sessionId]) {
+    for (final id in [client, sessionId, conversationId]) {
       if (utf8.encode(id).length > 512 ||
           id.trim() != id ||
           _containsControlCharacter(id)) {
@@ -8539,6 +8605,7 @@ final class ActivitySummaryScope {
     return {
       if (captureRunId.isNotEmpty) 'captureRunId': captureRunId,
       if (manualCaptureId.isNotEmpty) 'manualCaptureId': manualCaptureId,
+      if (conversationId.isNotEmpty) 'conversationId': conversationId,
       if (client.isNotEmpty) 'client': client,
       if (sessionId.isNotEmpty) 'sessionId': sessionId,
     };
@@ -8556,11 +8623,17 @@ final class ActivitySummaryScope {
       other is ActivitySummaryScope &&
       captureRunId == other.captureRunId &&
       manualCaptureId == other.manualCaptureId &&
+      conversationId == other.conversationId &&
       client == other.client &&
       sessionId == other.sessionId;
   @override
-  int get hashCode =>
-      Object.hash(captureRunId, manualCaptureId, client, sessionId);
+  int get hashCode => Object.hash(
+    captureRunId,
+    manualCaptureId,
+    conversationId,
+    client,
+    sessionId,
+  );
 }
 
 /// Retained authentication observations, separate from retained request counts.
@@ -8636,6 +8709,8 @@ final class ExchangeSummary {
     required this.requests,
     required this.succeeded,
     required this.failed,
+    this.blocked,
+    this.changed,
     required this.canceled,
     required this.pending,
     required this.firstObservedAt,
@@ -8664,7 +8739,12 @@ final class ExchangeSummary {
         'failures',
         'otherFailures',
       },
-      optional: const {'contentBodiesAvailable', 'captureObservation'},
+      optional: const {
+        'blocked',
+        'changed',
+        'contentBodiesAvailable',
+        'captureObservation',
+      },
     );
     final failures = <String, int>{};
     final raw = requireList(value['failures'], '$path.failures');
@@ -8694,6 +8774,12 @@ final class ExchangeSummary {
       requests: requireInteger(value, 'requests', path),
       succeeded: requireInteger(value, 'succeeded', path),
       failed: requireInteger(value, 'failed', path),
+      blocked: value.containsKey('blocked')
+          ? requireInteger(value, 'blocked', path)
+          : null,
+      changed: value.containsKey('changed')
+          ? requireInteger(value, 'changed', path)
+          : null,
       canceled: requireInteger(value, 'canceled', path),
       pending: requireInteger(value, 'pending', path),
       firstObservedAt: optionalTimestamp(value, 'firstObservedAt', path),
@@ -8729,8 +8815,14 @@ final class ExchangeSummary {
   final ActivitySummaryScope scope;
   final DateTime generatedAt;
   final int requests, succeeded, failed, canceled, pending, otherFailures;
+  final int? blocked, changed;
   final DateTime? firstObservedAt, lastObservedAt;
   final Map<String, int> failures;
+
+  int get blockedCount => blocked ?? failures['message_transform_blocked'] ?? 0;
+  int get failedExcludingBlocked => (failed - blockedCount).clamp(0, failed);
+  int get changedCount => changed ?? 0;
+  bool get hasScriptCounts => blocked != null || changed != null;
 
   /// Launch scopes may report whether any non-expired full body remains.
   final bool? contentBodiesAvailable;

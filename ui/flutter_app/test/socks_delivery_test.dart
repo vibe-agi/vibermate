@@ -159,6 +159,13 @@ void main() {
             // Open the real detail pane without making unrelated evidence requests.
             await tester.tap(find.text(capture.displayName).first);
             await tester.pumpAndSettle();
+            final detailsToggle = find.byKey(
+              const Key('capture-header-details-toggle'),
+            );
+            if (detailsToggle.evaluate().isNotEmpty) {
+              await tester.tap(detailsToggle);
+              await tester.pumpAndSettle();
+            }
             await tester.tap(find.byKey(const Key('manual-capture-rotate')));
             await tester.pumpAndSettle();
             await tester.tap(

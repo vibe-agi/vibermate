@@ -16,14 +16,15 @@ func (handler *Handler) summarizeActivities(writer http.ResponseWriter, request 
 		return
 	}
 	for key, entries := range values {
-		if (key != "captureRunId" && key != "manualCaptureId" && key != "client" && key != "sessionId") || len(entries) != 1 || entries[0] == "" {
+		if (key != "captureRunId" && key != "manualCaptureId" && key != "conversationId" && key != "client" && key != "sessionId") || len(entries) != 1 || entries[0] == "" {
 			writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
 			return
 		}
 	}
 	scope := activity.SummaryScope{
 		CaptureRunID: values.Get("captureRunId"), ManualCaptureID: values.Get("manualCaptureId"),
-		Client: values.Get("client"), SessionID: values.Get("sessionId"),
+		ConversationID: values.Get("conversationId"),
+		Client:         values.Get("client"), SessionID: values.Get("sessionId"),
 	}
 	if scope.Validate() != nil {
 		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)

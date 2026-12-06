@@ -75,8 +75,13 @@ func (repository *activityRepository) SearchExchanges(
 		arguments = append(arguments, string(filters.Status))
 	}
 	if filters.Reason != "" {
-		query += " AND instr(lower(candidate.reason_code), ?) > 0"
-		arguments = append(arguments, strings.ToLower(filters.Reason))
+		reason := strings.ToLower(filters.Reason)
+		if reason == "message_transform_failed" {
+			query += " AND (instr(lower(candidate.reason_code), 'message_transform_failed') > 0 OR instr(lower(candidate.reason_code), 'message_transform_blocked') > 0)"
+		} else {
+			query += " AND instr(lower(candidate.reason_code), ?) > 0"
+			arguments = append(arguments, reason)
+		}
 	}
 	if !filters.OccurredAtOrAfter.IsZero() {
 		query += " AND candidate.occurred_at_unix_ms >= ? AND candidate.occurred_at_unix_ms < ?"

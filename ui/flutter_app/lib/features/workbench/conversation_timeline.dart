@@ -25,6 +25,21 @@ part 'conversation_reader.dart';
 part 'content_page_view.dart';
 part 'image_attachment_view.dart';
 
+bool _isActivityBlocked(ActivityRecord activity, {String? traceResult}) =>
+    activity.scripts.any((script) => script.blocked) ||
+    activity.reasonCode == 'message_transform_blocked' ||
+    traceResult == 'message_transform_blocked';
+
+RequestOutcomeTone _activityOutcomeTone(ActivityRecord activity) {
+  if (_isActivityBlocked(activity)) return RequestOutcomeTone.blocked;
+  if (activity.status == 'failed') return RequestOutcomeTone.failed;
+  if (activity.status == 'pending') return RequestOutcomeTone.inProgress;
+  if (activity.scripts.any((script) => script.changedMessage)) {
+    return RequestOutcomeTone.changed;
+  }
+  return RequestOutcomeTone.succeeded;
+}
+
 final class EvidenceConversationTimeline extends StatefulWidget {
   const EvidenceConversationTimeline({
     required this.controller,
@@ -487,11 +502,19 @@ final class _EvidenceConversationTimelineState
                         Flexible(
                           child: Text(
                             widget.title ??
-                                widget.copy(
-                                  widget.exchangeScoped
-                                      ? 'conversation.exchanges_title'
-                                      : 'conversation.title',
-                                ),
+                                (widget.exchangeScoped && activities.length == 1
+                                    ? widget.copy
+                                          .format('exchange.request_at', {
+                                            'time': _clockTime(
+                                              widget.copy,
+                                              activities.first.occurredAt,
+                                            ),
+                                          })
+                                    : widget.copy(
+                                        widget.exchangeScoped
+                                            ? 'conversation.exchanges_title'
+                                            : 'conversation.title',
+                                      )),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.titleMedium,
@@ -500,11 +523,11 @@ final class _EvidenceConversationTimelineState
                         if (widget.showCount) ...[
                           const SizedBox(width: 7),
                           Text(
-                            widget.copy.format(
+                            widget.copy.plural(
                               widget.exchangeScoped
                                   ? 'conversation.exchanges'
                                   : 'conversation.turns',
-                              {'count': activities.length},
+                              activities.length,
                             ),
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -675,12 +698,35 @@ final class _EvidenceConversationTimelineState
                                       color: selected
                                           ? context.viberColors.route
                                                 .withValues(alpha: 0.22)
-                                          : activities[index].status == 'failed'
-                                          ? context.viberColors.danger
-                                          : activities[index].status ==
-                                                'pending'
-                                          ? context.viberColors.warning
-                                          : context.viberColors.textFaint,
+                                          : switch (_activityOutcomeTone(
+                                              activities[index],
+                                            )) {
+                                              RequestOutcomeTone.blocked =>
+                                                context.viberColors
+                                                    .outcomeColor(
+                                                      RequestOutcomeTone
+                                                          .blocked,
+                                                    ),
+                                              RequestOutcomeTone.failed =>
+                                                context.viberColors
+                                                    .outcomeColor(
+                                                      RequestOutcomeTone.failed,
+                                                    ),
+                                              RequestOutcomeTone.inProgress =>
+                                                context.viberColors
+                                                    .outcomeColor(
+                                                      RequestOutcomeTone
+                                                          .inProgress,
+                                                    ),
+                                              RequestOutcomeTone.changed =>
+                                                context.viberColors
+                                                    .outcomeColor(
+                                                      RequestOutcomeTone
+                                                          .changed,
+                                                    ),
+                                              RequestOutcomeTone.succeeded =>
+                                                context.viberColors.textFaint,
+                                            },
                                       borderRadius: ViberMetrics.controlRadius,
                                       border: selected
                                           ? Border.all(
@@ -745,14 +791,18 @@ final class _TurnEvidenceItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final failed = activity.status == 'failed';
-    final pending = activity.status == 'pending';
-    final tone = failed
-        ? context.viberColors.danger
-        : pending
-        ? context.viberColors.warning
-        : context.viberColors.verified;
-    final statusLabel = copy.localized('activity.status', activity.status);
+    final blocked = _isActivityBlocked(activity);
+    final finishedNoResult =
+        activity.status == 'pending' && controller.captureFinishedRefreshed;
+    final outcomeTone = _activityOutcomeTone(activity);
+    final tone = context.viberColors.outcomeColor(outcomeTone);
+    final statusLabel = blocked
+        ? copy('ledger.result.blocked')
+        : finishedNoResult
+        ? copy('ledger.result.no_result')
+        : copy.localized('activity.status', activity.status);
+    final showActivityTitle =
+        activity.title.isNotEmpty && activity.title != 'Agent exchange';
     final endpointLabel = controller.activityEndpointLabel(activity);
     final accountLabel = controller.activityAccountLabel(activity);
     final originalDestination = activity.routeId == null;
@@ -837,30 +887,47 @@ final class _TurnEvidenceItem extends StatelessWidget {
                                 children: [
                                   Row(
                                     children: [
-                                      Text(
-                                        exchangeScoped
-                                            ? copy('conversation.exchange')
-                                            : copy.format('conversation.turn', {
-                                                'number': number,
-                                              }),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelMedium
-                                            ?.copyWith(
-                                              color: context.viberColors.route,
-                                            ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
+                                      Flexible(
                                         child: Text(
-                                          activity.title,
+                                          exchangeScoped
+                                              ? copy.format(
+                                                  'exchange.request_at',
+                                                  {
+                                                    'time': _clockTime(
+                                                      copy,
+                                                      activity.occurredAt,
+                                                    ),
+                                                  },
+                                                )
+                                              : copy.format(
+                                                  'conversation.turn',
+                                                  {'number': number},
+                                                ),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.titleSmall,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color:
+                                                    context.viberColors.route,
+                                              ),
                                         ),
                                       ),
+                                      if (showActivityTitle) ...[
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            activity.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.titleSmall,
+                                          ),
+                                        ),
+                                      ] else
+                                        const Spacer(),
                                       if (!compact) ...[
                                         InlineStatus(
                                           label: statusLabel,
@@ -1046,6 +1113,12 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
       activity.id,
       contentView: 'full',
     );
+    final envName =
+        controller.data?.environments
+            .where((env) => env.id == activity.environment.id)
+            .firstOrNull
+            ?.name ??
+        activity.environment.id;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 9, 10, 5),
       child: Column(
@@ -1058,7 +1131,7 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
               Flexible(
                 child: Text(
                   copy.format('exchange.environment.frozen', {
-                    'environment': activity.environment.id,
+                    'environment': envName,
                     'revision': activity.environment.revision,
                   }),
                   maxLines: 1,
@@ -1095,21 +1168,32 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
           ],
           const SizedBox(height: 6),
           if (detail.status == 'failed')
-            _FailureNotice(
-              key: PageStorageKey('exchange-failure:${activity.id}'),
-              diagnosis: detail.diagnosis,
-              result: detail.processingTrace.result,
-              providerErrorClass: detail.processingTrace.attempts
-                  .where(
-                    (attempt) =>
-                        attempt.purpose == 'provider_attempt' &&
-                        attempt.terminal &&
-                        attempt.outcome == 'failed',
-                  )
-                  .lastOrNull
-                  ?.errorClass,
-              copy: copy,
-            ),
+            if (_isActivityBlocked(
+              activity,
+              traceResult: detail.processingTrace.result,
+            ))
+              _BlockedNotice(
+                key: PageStorageKey('exchange-blocked:${activity.id}'),
+                activity: activity,
+                result: detail.processingTrace.result,
+                copy: copy,
+              )
+            else
+              _FailureNotice(
+                key: PageStorageKey('exchange-failure:${activity.id}'),
+                diagnosis: detail.diagnosis,
+                result: detail.processingTrace.result,
+                providerErrorClass: detail.processingTrace.attempts
+                    .where(
+                      (attempt) =>
+                          attempt.purpose == 'provider_attempt' &&
+                          attempt.terminal &&
+                          attempt.outcome == 'failed',
+                    )
+                    .lastOrNull
+                    ?.errorClass,
+                copy: copy,
+              ),
           if (content.state == 'not_recorded')
             InlineNotice(message: copy('exchange.content.not_recorded'))
           else ...[
@@ -1198,10 +1282,6 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
                 color: context.viberColors.route.withValues(alpha: 0.07),
                 child: Text(
                   copy.format('exchange.projection', {
-                    'relationship': copy.localized(
-                      'exchange.projection.relationship',
-                      projection.relationship,
-                    ),
                     'visible': content.request!.messages.length,
                     'total': projection.totalMessageCount,
                   }),
@@ -1234,12 +1314,16 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
             if (content.response case final response?)
               _ResponseCard(id: activity.id, response: response, copy: copy)
             else if (detail.status == 'pending')
-              _PendingResponse(copy: copy),
+              _PendingResponse(
+                copy: copy,
+                noResult: controller.captureFinishedRefreshed,
+              ),
           ],
           const SizedBox(height: 3),
           _EvidenceDisclosure(detail: detail, copy: copy),
           _RawEvidenceDisclosure(
             detail: detail,
+            activity: activity,
             controller: controller,
             copy: copy,
           ),
@@ -1749,9 +1833,11 @@ final class _RawEvidenceDisclosure extends StatefulWidget {
     required this.detail,
     required this.controller,
     required this.copy,
+    this.activity,
   });
 
   final ExchangeDetail detail;
+  final ActivityRecord? activity;
   final WorkbenchController controller;
   final AppCopy copy;
 
@@ -1971,6 +2057,13 @@ final class _RawEvidenceDisclosureState extends State<_RawEvidenceDisclosure> {
                     exchangeId: widget.exchangeId,
                     page: page,
                     copy: copy,
+                    agentName: widget.activity?.sourceName,
+                    serviceName: widget.activity == null
+                        ? null
+                        : widget.controller.activityEndpointLabel(
+                            widget.activity!,
+                          ),
+                    scripts: widget.activity?.scripts ?? const [],
                   ),
                 ),
                 icon: const Icon(Icons.difference_outlined, size: 15),
@@ -4146,23 +4239,112 @@ final class _UsageValue extends StatelessWidget {
 }
 
 final class _PendingResponse extends StatelessWidget {
-  const _PendingResponse({required this.copy});
+  const _PendingResponse({required this.copy, this.noResult = false});
 
   final AppCopy copy;
+  final bool noResult;
 
   @override
   Widget build(BuildContext context) {
+    final muted = context.viberColors.outcomeColor(
+      RequestOutcomeTone.inProgress,
+    );
+    final label = Text(
+      copy(noResult ? 'ledger.result.no_result' : 'exchange.response.pending'),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: muted),
+    );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Row(
         children: [
-          Icon(
-            Icons.schedule_outlined,
-            size: 13,
-            color: context.viberColors.warning,
-          ),
+          Icon(Icons.schedule_outlined, size: 13, color: muted),
           const SizedBox(width: 7),
-          Expanded(child: Text(copy('exchange.response.pending'))),
+          Expanded(
+            child: noResult
+                ? Tooltip(
+                    message: copy('ledger.result.no_result.tooltip'),
+                    child: label,
+                  )
+                : label,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+final class _BlockedNotice extends StatelessWidget {
+  const _BlockedNotice({
+    required this.activity,
+    required this.result,
+    required this.copy,
+    super.key,
+  });
+
+  final ActivityRecord activity;
+  final String result;
+  final AppCopy copy;
+
+  @override
+  Widget build(BuildContext context) {
+    final blockedColor = context.viberColors.outcomeColor(
+      RequestOutcomeTone.blocked,
+    );
+    final blocking = activity.scripts
+        .where((script) => script.blocked)
+        .firstOrNull;
+    final scriptName = blocking?.name ?? blocking?.scriptId;
+    final technical = [
+      result,
+      ?blocking?.scriptId,
+      ?blocking?.blockReason,
+    ].join(' · ');
+    return Container(
+      key: Key('exchange-blocked-card-${activity.id}'),
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(8),
+      color: blockedColor.withValues(alpha: 0.08),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            copy('ledger.result.blocked'),
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(color: blockedColor),
+          ),
+          if (scriptName != null && scriptName.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(
+              copy.format('ledger.blocked.by', {'script': scriptName}),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+          ],
+          if (blocking?.blockReason case final reason?
+              when reason.isNotEmpty) ...[
+            const SizedBox(height: 2),
+            Text(copy.format('ledger.blocked.reason', {'reason': reason})),
+          ],
+          const SizedBox(height: 2),
+          Text(copy('exchange.failure.message_transform_blocked.action')),
+          CompactDisclosure(
+            toggleKey: Key('exchange-blocked-details-${activity.id}'),
+            label: copy('common.technical_details'),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Semantics(
+                label: technical,
+                child: SelectableText(
+                  technical,
+                  key: const PageStorageKey('blocked-diagnostic-scroll'),
+                  style: monoStyle.copyWith(color: blockedColor),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -4221,11 +4403,14 @@ final class _FailureNotice extends StatelessWidget {
       if (result == 'provider_transport_failed' && failure != result)
         providerErrorClass!,
     ].join(' · ');
+    final failureColor = context.viberColors.outcomeColor(
+      RequestOutcomeTone.failed,
+    );
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(8),
-      color: context.viberColors.danger.withValues(alpha: 0.07),
+      color: failureColor.withValues(alpha: 0.08),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -4233,7 +4418,7 @@ final class _FailureNotice extends StatelessWidget {
             title,
             style: Theme.of(
               context,
-            ).textTheme.titleSmall?.copyWith(color: context.viberColors.danger),
+            ).textTheme.titleSmall?.copyWith(color: failureColor),
           ),
           const SizedBox(height: 2),
           Text(action),
@@ -4241,7 +4426,7 @@ final class _FailureNotice extends StatelessWidget {
             SelectableText(
               key: const PageStorageKey('failure-provider-code-scroll'),
               '${copy('exchange.failure.provider_code')}: $code',
-              style: monoStyle.copyWith(color: context.viberColors.danger),
+              style: monoStyle.copyWith(color: failureColor),
             ),
           CompactDisclosure(
             toggleKey: Key('exchange-failure-details-$result'),
@@ -4253,7 +4438,7 @@ final class _FailureNotice extends StatelessWidget {
                 child: SelectableText(
                   technical,
                   key: const PageStorageKey('failure-diagnostic-scroll'),
-                  style: monoStyle.copyWith(color: context.viberColors.danger),
+                  style: monoStyle.copyWith(color: failureColor),
                 ),
               ),
             ),

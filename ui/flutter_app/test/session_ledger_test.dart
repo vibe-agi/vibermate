@@ -315,35 +315,38 @@ void main() {
       await tester.tap(compare);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('raw-evidence-diff-dialog')), findsOneWidget);
-      expect(find.text('Compare request and response stages'), findsOneWidget);
+      expect(find.text('What changed on the way'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.tapAt(const Offset(4, 4));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('raw-evidence-diff-dialog')), findsNothing);
       await closeInspector();
 
-      // The ledger covers the whole session by default and can be narrowed
-      // to the conversation selected above it.
-      final scope = find.byKey(const Key('ledger-scope'));
-      await tester.ensureVisible(scope);
+      // The unified Showing picker covers the whole session by default and
+      // scopes the ledger when a specific conversation is chosen.
+      final picker = find.byKey(const Key('capture-showing-picker'));
+      await tester.ensureVisible(picker);
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: scope, matching: find.text('Whole session')),
+        find.descendant(
+          of: picker,
+          matching: find.textContaining('All requests in this session'),
+        ),
         findsOneWidget,
       );
-      await tester.tap(scope);
+      await tester.tap(picker);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('This conversation').last);
+      await tester.tap(find.textContaining('Main').last);
       await tester.pumpAndSettle();
       expect(
-        find.descendant(of: scope, matching: find.text('This conversation')),
+        find.descendant(of: picker, matching: find.text('Main')),
         findsOneWidget,
       );
       expect(find.byKey(const Key('session-ledger-list')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // The conversation is one step away and the ledger is still there after.
-      await tester.tap(find.byKey(const Key('ledger-read-conversation')));
+      // Switching to Conversation via the mode segment hides the ledger.
+      await tester.tap(find.text('Conversation'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('session-ledger-list')), findsNothing);
       expect(tester.takeException(), isNull);
@@ -361,7 +364,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('capture-row-managed_run:run-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ledger-read-conversation')));
+    await tester.tap(find.text('Conversation'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('session-ledger-list')), findsNothing);
 

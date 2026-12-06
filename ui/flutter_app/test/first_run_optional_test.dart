@@ -146,8 +146,8 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(
       find.descendant(
-        of: find.byKey(const Key('capture-environment-readonly')),
-        matching: find.text('原样转发'),
+        of: find.byKey(const Key('capture-path-routing-set')),
+        matching: find.textContaining('原样转发'),
       ),
       findsOneWidget,
     );

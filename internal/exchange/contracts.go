@@ -57,6 +57,7 @@ const (
 	ReasonCyberAccessProgramUnavailable ReasonCode = "cyber_access_program_unavailable"
 	ReasonCyberDiscoveryUnavailable     ReasonCode = "cyber_access_discovery_unavailable"
 	ReasonMessageTransformFailed        ReasonCode = "message_transform_failed"
+	ReasonMessageTransformBlocked       ReasonCode = "message_transform_blocked"
 	ReasonProviderCredentialUnavailable ReasonCode = "provider_credential_unavailable"
 	ReasonProviderTransportFailed       ReasonCode = "provider_transport_failed"
 	ReasonProviderResponseIdle          ReasonCode = "provider_response_idle"
@@ -79,6 +80,13 @@ const (
 	ReasonExchangeRuntimeStopping       ReasonCode = "exchange_runtime_stopping"
 	ReasonDownstreamFailureAborted      ReasonCode = "downstream_failure_aborted"
 )
+
+func messageTransformReason(err error) ReasonCode {
+	if errors.Is(err, messagetransform.ErrBlocked) {
+		return ReasonMessageTransformBlocked
+	}
+	return ReasonMessageTransformFailed
+}
 
 // ProviderField identifies only request fields emitted by the production
 // protocol adapter. It never carries provider-supplied text.

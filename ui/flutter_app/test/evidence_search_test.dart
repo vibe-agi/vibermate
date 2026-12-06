@@ -132,7 +132,7 @@ void main() {
     expect(find.text('Search result'), findsWidgets);
     expect(find.textContaining('run-1-exchange-217'), findsOneWidget);
 
-    await tester.tap(find.text('Close').last);
+    await tester.tap(find.byKey(const Key('evidence-search-back')));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('evidence-search-query')),
@@ -141,8 +141,11 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const Key('evidence-search-submit')));
     await tester.pumpAndSettle();
+    expect(find.text('Nothing matched'), findsOneWidget);
     expect(
-      find.text('No retained metadata matches these filters.'),
+      find.text(
+        'Message text isn\'t searched. Try a workspace, model, tool name or error.',
+      ),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -163,11 +166,11 @@ void main() {
     await tester.tap(find.byKey(const Key('evidence-search-more-filters')));
     await tester.pumpAndSettle();
 
-    expect(find.text('流量策略 ID'), findsOneWidget);
-    expect(find.text('账号 ID'), findsOneWidget);
+    expect(find.text('流量策略'), findsWidgets);
+    expect(find.text('账号'), findsWidgets);
     expect(find.text('模型'), findsOneWidget);
     expect(find.text('工具名称'), findsOneWidget);
-    expect(find.text('错误码'), findsOneWidget);
+    expect(find.text('失败原因'), findsOneWidget);
     await tester.tap(find.byKey(const Key('evidence-search-status')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('失败').last);

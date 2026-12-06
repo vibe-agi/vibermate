@@ -330,7 +330,7 @@ func (pipeline *Pipeline) Execute(
 	)
 	if err != nil {
 		return result, newFailure(
-			ReasonMessageTransformFailed,
+			messageTransformReason(err),
 			request.exchangeID,
 			0,
 			err,
@@ -563,7 +563,7 @@ func (pipeline *Pipeline) executeCandidate(
 			request.body,
 		)
 		if err != nil {
-			return newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+			return newFailure(messageTransformReason(err), request.exchangeID, 0, err)
 		}
 		if pipeline.bodyAdmission != nil {
 			path, err := pipeline.protocolPaths.Select(selection.codecPlan, request.operation.id)
@@ -728,7 +728,7 @@ func (pipeline *Pipeline) executeCandidate(
 		encodedProvider.Body(),
 	)
 	if err != nil {
-		return newFailure(ReasonMessageTransformFailed, request.exchangeID, 0, err)
+		return newFailure(messageTransformReason(err), request.exchangeID, 0, err)
 	}
 	if translatedChatGPT {
 		if err := validateTranslatedChatGPTHeaders(transformedHeaders, selection); err != nil {
@@ -1817,7 +1817,7 @@ func (pipeline *Pipeline) executeComplete(
 		)
 		if transformErr != nil {
 			return newFailure(
-				ReasonMessageTransformFailed,
+				messageTransformReason(transformErr),
 				request.exchangeID,
 				response.StatusCode,
 				transformErr,
@@ -1918,7 +1918,7 @@ func (pipeline *Pipeline) completeFromStream(
 	metadata := pipeline.managedResponseHeaders(request, selection, frozenRequest, decoded, response.Header)
 	transformer, err := newStreamMessageTransformer(transformTurn, statusCode, responseHeaders)
 	if err != nil {
-		return newFailure(ReasonMessageTransformFailed, request.exchangeID, statusCode, err)
+		return newFailure(messageTransformReason(err), request.exchangeID, statusCode, err)
 	}
 	rawCapture := pipeline.captureMessageTransformStream(frozenRequest, transformer)
 	defer rawCapture.Discard()
@@ -2310,7 +2310,7 @@ func (pipeline *Pipeline) executeTransformedOriginalComplete(
 	)
 	if err != nil {
 		return newFailure(
-			ReasonMessageTransformFailed,
+			messageTransformReason(err),
 			request.exchangeID,
 			response.StatusCode,
 			err,
@@ -2452,7 +2452,7 @@ func (pipeline *Pipeline) executeTransformedOriginalStream(
 			)
 			if transformErr != nil {
 				return newFailure(
-					ReasonMessageTransformFailed,
+					messageTransformReason(transformErr),
 					request.exchangeID,
 					response.StatusCode,
 					transformErr,
@@ -2541,7 +2541,7 @@ func (pipeline *Pipeline) executeTransformedOriginalStream(
 	}
 	if err := transformer.Finish(); err != nil {
 		return newFailure(
-			ReasonMessageTransformFailed,
+			messageTransformReason(err),
 			request.exchangeID,
 			response.StatusCode,
 			err,
@@ -2962,7 +2962,7 @@ func (pipeline *Pipeline) executeStream(
 				downstream,
 				ledger,
 				newFailure(
-					ReasonMessageTransformFailed,
+					messageTransformReason(err),
 					request.exchangeID,
 					statusCode,
 					err,
@@ -3396,7 +3396,7 @@ func (pipeline *Pipeline) readProviderStream(
 				transformed, headerReady, transformErr := transformer.Feed(ctx, fragment)
 				if transformErr != nil {
 					return newFailure(
-						ReasonMessageTransformFailed,
+						messageTransformReason(transformErr),
 						request.exchangeID,
 						0,
 						transformErr,
@@ -3471,7 +3471,7 @@ func (pipeline *Pipeline) readProviderStream(
 	if transformer != nil {
 		if err := transformer.Finish(); err != nil {
 			return newFailure(
-				ReasonMessageTransformFailed,
+				messageTransformReason(err),
 				request.exchangeID,
 				0,
 				err,

@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/vibe-agi/vibermate/internal/activity"
 	"github.com/vibe-agi/vibermate/internal/captureassignment"
 	"github.com/vibe-agi/vibermate/internal/capturecontrol"
 	"github.com/vibe-agi/vibermate/internal/captureidentity"
@@ -60,6 +61,10 @@ type CaptureResponse struct {
 	// fills it, and it is omitted when there is no assignment or it could not
 	// be read.
 	Environment *CaptureEnvironmentResponse `json:"environment,omitempty"`
+	// Summary carries compact request outcome counts for the session list so
+	// rows can show attention cues without per-row requests. Omitted when the
+	// capture has no observed requests or counts could not be read.
+	Summary *activity.CaptureActivitySummary `json:"summary,omitempty"`
 }
 
 // CaptureEnvironmentResponse names the Environment revision a Capture's
@@ -239,7 +244,47 @@ func (handler *Handler) listCaptures(writer http.ResponseWriter, request *http.R
 		return
 	}
 	handler.markCaptureEnvironments(request.Context(), response.Items)
+	handler.markCaptureSummaries(request.Context(), response.Items)
 	writeJSON(writer, http.StatusOK, response)
+}
+
+type captureActivitySummaryReader interface {
+	SummarizeCaptures(context.Context, []captureidentity.Reference) (map[captureidentity.Reference]activity.CaptureActivitySummary, error)
+}
+
+// markCaptureSummaries annotates one page with compact per-session request
+// counts in a single batched read. Like markCaptureEnvironments, it is best
+// effort so a slow or failing observation read never blocks the session list.
+func (handler *Handler) markCaptureSummaries(parent context.Context, items []CaptureResponse) {
+	reader, ok := handler.activities.(captureActivitySummaryReader)
+	if !ok || len(items) == 0 {
+		return
+	}
+	references := make([]captureidentity.Reference, 0, len(items))
+	for _, item := range items {
+		reference := captureidentity.Reference{Kind: item.Kind, ID: item.ID}
+		if reference.Validate() == nil {
+			references = append(references, reference)
+		}
+	}
+	if len(references) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(parent, captureEnvironmentLookupTimeout)
+	defer cancel()
+	summaries, err := reader.SummarizeCaptures(ctx, references)
+	if err != nil {
+		return
+	}
+	for index := range items {
+		reference := captureidentity.Reference{Kind: items[index].Kind, ID: items[index].ID}
+		summary, exists := summaries[reference]
+		if !exists || (summary.Requests == 0 && summary.ApprovalsWaiting == 0) {
+			continue
+		}
+		copySummary := summary
+		items[index].Summary = &copySummary
+	}
 }
 
 // markCaptureEnvironments annotates one page with the Environment each Capture

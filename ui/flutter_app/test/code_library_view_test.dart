@@ -28,7 +28,7 @@ const _transformLabels = <String, String>{
   'agentIds': 'Hide agent IDs',
   'blockSecrets': 'Block secret leakage',
   'privateContacts': 'Hide email and private IP',
-  'turnTime': 'Show Turn time',
+  'turnTime': 'Show request time',
   'replyLanguage': 'Set default reply language',
   'workspaceRules': 'Apply Workspace rules',
   'responseModel': 'Show actual response model',
@@ -1027,7 +1027,7 @@ void main() {
       expect(find.text('Replace client metadata'), findsWidgets);
       expect(find.text('Block secret leakage'), findsWidgets);
       expect(find.text('Hide email and private IP'), findsWidgets);
-      expect(find.text('Show Turn time'), findsWidgets);
+      expect(find.text('Show request time'), findsWidgets);
       expect(find.text('Set default reply language'), findsWidgets);
       expect(find.text('Apply Workspace rules'), findsWidgets);
       expect(find.text('Show actual response model'), findsWidgets);
@@ -1062,7 +1062,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
 
-    await openStarter('Show Turn time');
+    await openStarter('Show request time');
     await tester.tap(
       find.byKey(const Key('environment-transform-tab-response-new-transform')),
     );
