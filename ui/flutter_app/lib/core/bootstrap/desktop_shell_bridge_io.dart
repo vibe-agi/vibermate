@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Link, Platform;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -8,15 +9,20 @@ import 'desktop_shell_bridge_contract.dart';
 
 final class PlatformDesktopShellBridge implements DesktopShellBridge {
   PlatformDesktopShellBridge({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(_channelName);
+    : _customChannel = channel != null,
+      _channel = channel ?? const MethodChannel(_channelName);
 
   static const _channelName = 'io.vibermate.desktop/shell';
 
+  final bool _customChannel;
   final MethodChannel _channel;
   ShellNavigationHandler? _navigationHandler;
 
   bool get _supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  bool get _inFlutterTest =>
+      !_customChannel && Platform.environment['FLUTTER_TEST'] == 'true';
 
   @override
   void setNavigationHandler(ShellNavigationHandler? handler) {
@@ -92,20 +98,38 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
 
   @override
   Future<String?> localTimeZone() async {
-    if (!_supported) return null;
-    try {
-      final zone = await _channel
-          .invokeMethod<String>('getLocalTimeZone')
-          .timeout(const Duration(milliseconds: 500));
-      final trimmed = zone?.trim();
-      return trimmed == null || trimmed.isEmpty ? null : trimmed;
-    } on MissingPluginException {
-      return null;
-    } on PlatformException {
-      return null;
-    } on TimeoutException {
-      return null;
+    if (_inFlutterTest) return null;
+    if (_supported) {
+      try {
+        final zone = await _channel
+            .invokeMethod<String>('getLocalTimeZone')
+            .timeout(const Duration(milliseconds: 500));
+        final trimmed = zone?.trim();
+        if (trimmed != null && trimmed.isNotEmpty) return trimmed;
+      } on MissingPluginException {
+        // Fall through to localtime symlink lookup.
+      } on PlatformException {
+        // Fall through to localtime symlink lookup.
+      } on TimeoutException {
+        // Fall through to localtime symlink lookup.
+      }
     }
+    return _readPosixLocalTimeZone();
+  }
+
+  static String? _readPosixLocalTimeZone() {
+    try {
+      final resolved = Link('/etc/localtime').resolveSymbolicLinksSync();
+      const marker = 'zoneinfo/';
+      final idx = resolved.indexOf(marker);
+      if (idx >= 0) {
+        final zone = resolved.substring(idx + marker.length).trim();
+        if (zone.isNotEmpty) return zone;
+      }
+    } catch (_) {
+      // Unreadable or non-POSIX host; caller falls back to UTC with notice.
+    }
+    return null;
   }
 
   @override
