@@ -470,6 +470,7 @@ void main() {
           const Key('account-cyber-refresh-account.blue'),
         );
         await tester.ensureVisible(refresh);
+        await tester.pump();
         await tester.tap(refresh);
         await tester.pump();
         expect(fallback, findsNothing);
@@ -777,6 +778,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.getSize(_control).height, lessThanOrEqualTo(36));
           await tester.ensureVisible(_control);
+          await tester.pump();
           await tester.tap(_control);
           await tester.pumpAndSettle();
           expect(find.byType(MenuItemButton), findsNWidgets(3));
@@ -800,6 +802,7 @@ ProviderAccount _account(WorkbenchController controller) =>
     controller.data!.accounts.singleWhere((a) => a.id == 'account.blue');
 Future<void> _choose(WidgetTester tester, String program) async {
   await tester.ensureVisible(_control);
+  await tester.pump();
   await tester.tap(_control);
   await tester.pumpAndSettle();
   final option = find.byKey(Key('account-cyber-option-account.blue-$program'));
@@ -922,6 +925,7 @@ Future<void> _expand(WidgetTester tester) async {
           .evaluate()
           .isEmpty) {
     await tester.ensureVisible(cyberToggle);
+    await tester.pump();
     await tester.tap(cyberToggle);
     await tester.pump();
   }

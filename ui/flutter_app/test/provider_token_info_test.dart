@@ -227,7 +227,10 @@ void main() {
           oauth: oauth,
         ),
       );
-      expect(find.text('Last refreshed'), findsOneWidget);
+      expect(
+        find.text(copy('provider_accounts.token.refreshed')),
+        findsOneWidget,
+      );
       expect(
         find.text(copy('provider_accounts.token.not_provided')),
         findsNothing,

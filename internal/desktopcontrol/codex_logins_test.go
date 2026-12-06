@@ -71,7 +71,7 @@ func TestCodexLoginControlUsesWriteSessionAndPersistsIndependentAccount(t *testi
 			defer value.Destroy()
 			view, err := runtime.ProviderAccounts().Create(ctx, provideraccount.CreateCommand{
 				ID: provideraccount.ID(target.ID), DisplayName: target.DisplayName,
-				UpstreamEndpointID: upstreamendpoint.ID(target.EndpointID), Unlinked: target.Unlinked,
+				UpstreamEndpointID: upstreamendpoint.ID(target.EndpointID), Unlinked: !target.LinkToEndpoint,
 				Driver: providerauth.CodexOAuthDriverRef(), Secret: value,
 			})
 			return view.Account.ID.String(), err

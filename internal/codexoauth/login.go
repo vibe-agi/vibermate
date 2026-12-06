@@ -40,7 +40,7 @@ type LoginAccount struct {
 	ID              string
 	EndpointID      string
 	DisplayName     string
-	Unlinked        bool
+	LinkToEndpoint  bool
 	Reauthorization *LoginReauthorization
 }
 

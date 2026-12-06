@@ -101,7 +101,7 @@ func (handler *Handler) startCodexLogin(w http.ResponseWriter, r *http.Request) 
 	}
 	fingerprint := sha256.Sum256(append([]byte(owner+"\x00"+r.URL.Path+"\x00"+r.Header.Get("If-Match")+"\x00"), body...))
 	response, err := handler.idempotent.execute(r.Context(), key, fingerprint, func() cachedResponse {
-		target := codexoauth.LoginAccount{Mode: input.Mode, ID: input.ID, EndpointID: endpointInput, DisplayName: strings.TrimSpace(name), Unlinked: unlinked}
+		target := codexoauth.LoginAccount{Mode: input.Mode, ID: input.ID, EndpointID: endpointInput, DisplayName: strings.TrimSpace(name), LinkToEndpoint: !unlinked}
 		if input.Mode == "reauthorize" {
 			view, err := handler.accounts.Get(r.Context(), accountID)
 			if err != nil {
