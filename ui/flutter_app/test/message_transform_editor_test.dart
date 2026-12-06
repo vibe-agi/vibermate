@@ -87,19 +87,19 @@ void main() {
     await tester.enterText(source, 'request.body += " ";');
     pending.complete(result);
     await tester.pumpAndSettle();
-    expect(find.text('Test passed'), findsNothing);
+    expect(find.text('No change to this request.'), findsNothing);
     pending = Completer<MessageTransformTestResult>();
     await tester.tap(run);
     pending.complete(result);
     await tester.pumpAndSettle();
-    expect(find.text('Test passed'), findsOneWidget);
+    expect(find.text('No change to this request.'), findsOneWidget);
     tester.widget<TextField>(source).controller!.selection =
         const TextSelection.collapsed(offset: 1);
     await tester.pump();
-    expect(find.text('Test passed'), findsOneWidget);
+    expect(find.text('No change to this request.'), findsOneWidget);
     await tester.enterText(source, 'request.body += "changed";');
     await tester.pump();
-    expect(find.text('Test passed'), findsNothing);
+    expect(find.text('No change to this request.'), findsNothing);
     expect(tester.takeException(), isNull);
   });
   testWidgets(
@@ -203,9 +203,9 @@ void main() {
       );
       expect(tester.getSize(dialog).width, 390);
       expect(find.text('隐藏本机身份'), findsOneWidget);
-      expect(find.text('基于 r3 的草稿 · Anthropic Messages'), findsOneWidget);
+      expect(find.text('基于版本 3 的草稿 · Anthropic Messages'), findsOneWidget);
       expect(find.text('消息变换'), findsNothing);
-      expect(find.text('同一轮次上下文'), findsOneWidget);
+      expect(find.text('共享上下文'), findsOneWidget);
       expect(
         find.byKey(const Key('environment-transform-sample-plan-a')),
         findsOneWidget,
@@ -233,6 +233,10 @@ void main() {
       expect(testedSample?.request.path, '/v1/messages');
       expect(testedSample?.runtime?.userName, 'example-user');
       expect(testedSample?.runtime?.workspaceLabel, 'example');
+      await tester.tap(
+        find.byKey(const Key('environment-transform-show-full-diff')),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const Key('environment-transform-request-diff')),
         findsOneWidget,
@@ -243,10 +247,10 @@ void main() {
       );
       expect(find.text('请求 · 修改前 → 修改后'), findsOneWidget);
       expect(find.text('响应 · 修改前 → 修改后'), findsOneWidget);
-      expect(find.textContaining('sample-client'), findsOneWidget);
-      expect(find.textContaining('sample-upstream'), findsOneWidget);
-      expect(find.textContaining('request-ok'), findsOneWidget);
-      expect(find.textContaining('response-ok'), findsOneWidget);
+      expect(find.textContaining('sample-client'), findsWidgets);
+      expect(find.textContaining('sample-upstream'), findsWidgets);
+      expect(find.textContaining('request-ok'), findsWidgets);
+      expect(find.textContaining('response-ok'), findsWidgets);
       expect(tester.takeException(), isNull);
 
       await tester.tap(
@@ -573,7 +577,7 @@ void main() {
       expect(testedSample?.request.body, contains('the real conversation'));
       expect(testedSample?.response.body, contains('the real answer'));
       expect(testedSample?.runtime?.userName, 'mira');
-      expect(find.text('Test passed'), findsOneWidget);
+      expect(find.text('No change to this request.'), findsOneWidget);
       expect(find.text('Sample Turn passed'), findsNothing);
       expect(tester.takeException(), isNull);
     },
@@ -629,14 +633,7 @@ void main() {
     expect(
       find.descendant(
         of: error,
-        matching: find.textContaining('message_transform_test_failed'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: error,
-        matching: find.textContaining('request · invalid JavaScript'),
+        matching: find.textContaining('Failed: request · invalid JavaScript'),
       ),
       findsOneWidget,
     );

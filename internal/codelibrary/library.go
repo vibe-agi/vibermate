@@ -138,8 +138,10 @@ type Catalog struct {
 type Repository interface {
 	CreateCollection(context.Context, Collection) error
 	WriteTransform(context.Context, Revision, TransformRevision) (CommitResult, error)
+	ArchiveTransform(context.Context, TransformID, Revision) (CommitResult, error)
 	LoadTransformRevision(context.Context, TransformID, Revision) (TransformRevision, bool, error)
 	WriteAccountSelector(context.Context, Revision, AccountSelectorRevision) (AccountSelectorCommitResult, error)
+	ArchiveAccountSelector(context.Context, AccountSelectorID, Revision) (AccountSelectorCommitResult, error)
 	LoadAccountSelectorRevision(context.Context, AccountSelectorID, Revision) (AccountSelectorRevision, bool, error)
 	LoadCurrent(context.Context) (Catalog, error)
 }
@@ -147,8 +149,10 @@ type Repository interface {
 type Controller interface {
 	CreateCollection(context.Context, CreateCollectionCommand) (Collection, error)
 	PublishTransform(context.Context, PublishTransformCommand) (TransformRevision, error)
+	ArchiveTransform(context.Context, TransformID, Revision) error
 	GetTransformRevision(context.Context, TransformID, Revision) (TransformRevision, error)
 	PublishAccountSelector(context.Context, PublishAccountSelectorCommand) (AccountSelectorRevision, error)
+	ArchiveAccountSelector(context.Context, AccountSelectorID, Revision) error
 	GetAccountSelectorRevision(context.Context, AccountSelectorID, Revision) (AccountSelectorRevision, error)
 	List(context.Context) (Catalog, error)
 }
@@ -230,6 +234,31 @@ func (manager *Manager) PublishTransform(
 	}
 }
 
+func (manager *Manager) ArchiveTransform(
+	ctx context.Context,
+	id TransformID,
+	expected Revision,
+) error {
+	if manager == nil || ctx == nil || !validID(string(id)) || expected == 0 || expected > MaxRevision {
+		return ErrInvalidLibrary
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result, err := manager.repository.ArchiveTransform(ctx, id, expected)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case CommitCommitted:
+		return nil
+	case CommitConflict:
+		return ErrRevisionConflict
+	default:
+		return ErrWriteNotCommitted
+	}
+}
+
 func (manager *Manager) GetTransformRevision(
 	ctx context.Context,
 	id TransformID,
@@ -291,6 +320,31 @@ func (manager *Manager) PublishAccountSelector(
 		return AccountSelectorRevision{}, ErrRevisionConflict
 	default:
 		return AccountSelectorRevision{}, ErrWriteNotCommitted
+	}
+}
+
+func (manager *Manager) ArchiveAccountSelector(
+	ctx context.Context,
+	id AccountSelectorID,
+	expected Revision,
+) error {
+	if manager == nil || ctx == nil || !validID(string(id)) || expected == 0 || expected > MaxRevision {
+		return ErrInvalidLibrary
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result, err := manager.repository.ArchiveAccountSelector(ctx, id, expected)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case CommitCommitted:
+		return nil
+	case CommitConflict:
+		return ErrRevisionConflict
+	default:
+		return ErrWriteNotCommitted
 	}
 }
 

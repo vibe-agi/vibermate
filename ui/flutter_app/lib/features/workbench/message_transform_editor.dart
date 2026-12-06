@@ -11,6 +11,8 @@ import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'code_library_view.dart';
+import 'raw_evidence_diff.dart';
+import 'script_settings_helper.dart';
 
 typedef MessageTransformTestCallback =
     Future<MessageTransformTestResult> Function({
@@ -204,7 +206,7 @@ final class _MessageTransformPipelineDialogState
               child: Row(
                 children: [
                   Icon(
-                    Icons.account_tree_outlined,
+                    Icons.data_object_rounded,
                     size: 19,
                     color: context.viberColors.route,
                   ),
@@ -273,9 +275,11 @@ final class _MessageTransformPipelineDialogState
         ),
       );
     }
+    final selectedIds = _selected.map((item) => item.id).toSet();
     final available = _catalog!.transforms
-        .where((candidate) => !_selected.contains(candidate))
+        .where((candidate) => !selectedIds.contains(candidate.id))
         .toList(growable: false);
+    final latestById = {for (final item in _catalog!.transforms) item.id: item};
     final showStarters =
         _catalog!.transforms.isEmpty && widget.publishStarter != null;
     final starters = showStarters
@@ -293,7 +297,12 @@ final class _MessageTransformPipelineDialogState
           _empty(context, copy('environment.transform.pipeline.empty'))
         else
           for (final (index, transform) in _selected.indexed)
-            _selectedRow(context, index, transform),
+            _selectedRow(
+              context,
+              index,
+              transform,
+              latest: latestById[transform.id],
+            ),
         const SizedBox(height: 16),
         Row(
           children: [
@@ -436,67 +445,85 @@ final class _MessageTransformPipelineDialogState
   Widget _selectedRow(
     BuildContext context,
     int index,
-    CodeLibraryTransformRevision transform,
-  ) => Container(
-    key: Key(
-      'environment-transform-pipeline-selected-${transform.id}-${transform.revision}',
-    ),
-    margin: const EdgeInsets.only(bottom: 5),
-    decoration: BoxDecoration(
-      border: Border.all(color: context.viberColors.divider),
-      borderRadius: ViberMetrics.controlRadius,
-    ),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 30,
-          child: Center(
-            child: Text(
-              '${index + 1}',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: context.viberColors.route,
+    CodeLibraryTransformRevision transform, {
+    CodeLibraryTransformRevision? latest,
+  }) {
+    final newer = latest != null && latest.revision > transform.revision
+        ? latest
+        : null;
+    return Container(
+      key: Key(
+        'environment-transform-pipeline-selected-${transform.id}-${transform.revision}',
+      ),
+      margin: const EdgeInsets.only(bottom: 5),
+      decoration: BoxDecoration(
+        border: Border.all(color: context.viberColors.divider),
+        borderRadius: ViberMetrics.controlRadius,
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Center(
+              child: Text(
+                '${index + 1}',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: context.viberColors.route,
+                ),
               ),
             ),
           ),
-        ),
-        Expanded(child: _transformLabel(context, transform)),
-        _iconButton(
-          key: Key(
-            'environment-transform-pipeline-up-${transform.id}-${transform.revision}',
+          Expanded(
+            child: _transformLabel(
+              context,
+              transform,
+              newerRevision: newer?.revision,
+            ),
           ),
-          tooltip: copy('environment.transform.pipeline.move_up'),
-          icon: Icons.arrow_upward_rounded,
-          onPressed: index == 0
-              ? null
-              : () => setState(() {
-                  final item = _selected.removeAt(index);
-                  _selected.insert(index - 1, item);
-                }),
-        ),
-        _iconButton(
-          key: Key(
-            'environment-transform-pipeline-down-${transform.id}-${transform.revision}',
+          if (newer != null)
+            TextButton(
+              key: Key('environment-transform-pipeline-update-${transform.id}'),
+              onPressed: () => setState(() => _selected[index] = newer),
+              child: Text(copy('environment.transform.pipeline.update')),
+            ),
+          _iconButton(
+            key: Key(
+              'environment-transform-pipeline-up-${transform.id}-${transform.revision}',
+            ),
+            tooltip: copy('environment.transform.pipeline.move_up'),
+            icon: Icons.arrow_upward_rounded,
+            onPressed: index == 0
+                ? null
+                : () => setState(() {
+                    final item = _selected.removeAt(index);
+                    _selected.insert(index - 1, item);
+                  }),
           ),
-          tooltip: copy('environment.transform.pipeline.move_down'),
-          icon: Icons.arrow_downward_rounded,
-          onPressed: index == _selected.length - 1
-              ? null
-              : () => setState(() {
-                  final item = _selected.removeAt(index);
-                  _selected.insert(index + 1, item);
-                }),
-        ),
-        _iconButton(
-          key: Key(
-            'environment-transform-pipeline-remove-${transform.id}-${transform.revision}',
+          _iconButton(
+            key: Key(
+              'environment-transform-pipeline-down-${transform.id}-${transform.revision}',
+            ),
+            tooltip: copy('environment.transform.pipeline.move_down'),
+            icon: Icons.arrow_downward_rounded,
+            onPressed: index == _selected.length - 1
+                ? null
+                : () => setState(() {
+                    final item = _selected.removeAt(index);
+                    _selected.insert(index + 1, item);
+                  }),
           ),
-          tooltip: copy('common.remove'),
-          icon: Icons.close_rounded,
-          onPressed: () => setState(() => _selected.removeAt(index)),
-        ),
-      ],
-    ),
-  );
+          _iconButton(
+            key: Key(
+              'environment-transform-pipeline-remove-${transform.id}-${transform.revision}',
+            ),
+            tooltip: copy('common.remove'),
+            icon: Icons.close_rounded,
+            onPressed: () => setState(() => _selected.removeAt(index)),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _availableRow(
     BuildContext context,
@@ -523,25 +550,56 @@ final class _MessageTransformPipelineDialogState
     ),
   );
 
+  String? _collectionDisplayName(String collectionId) {
+    final collections = _catalog?.collections ?? const [];
+    if (collections.length <= 1) return null;
+    return collections
+        .where((item) => item.id == collectionId)
+        .firstOrNull
+        ?.displayName;
+  }
+
   Widget _transformLabel(
     BuildContext context,
-    CodeLibraryTransformRevision transform,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 7),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(transform.displayName, overflow: TextOverflow.ellipsis),
-        Text(
-          '${transform.collectionId} · ${copy.format('common.revision.short', {'revision': transform.revision})}',
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted),
+    CodeLibraryTransformRevision transform, {
+    int? newerRevision,
+  }) {
+    final colors = context.viberColors;
+    final collectionName = _collectionDisplayName(transform.collectionId);
+    final versionText = newerRevision != null
+        ? copy.format('environment.transform.pipeline.outdated', {
+            'old': transform.revision,
+            'latest': newerRevision,
+          })
+        : copy.format('common.revision.short', {
+            'revision': transform.revision,
+          });
+    final secondLine = collectionName != null
+        ? '$collectionName · $versionText'
+        : versionText;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Tooltip(
+        message: transform.collectionId,
+        waitDuration: const Duration(milliseconds: 500),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(transform.displayName, overflow: TextOverflow.ellipsis),
+            Text(
+              secondLine,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: newerRevision != null
+                    ? colors.warning
+                    : colors.textMuted,
+              ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
 
   Widget _empty(BuildContext context, String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
@@ -586,10 +644,17 @@ final class MessageTransformEditorDialog extends StatefulWidget {
     this.baseRevision,
     this.onTestWireProtocolChanged,
     this.sampleForWireProtocol,
+    this.starterPolicyForProtocol,
     this.pickCapturedSample,
     this.initialSampleExchangeId,
+    this.initialSampleLabel,
+    this.formatCapturedSample,
     this.primaryActionLabel,
     this.headerDetail,
+    this.editableName = false,
+    this.collections = const [],
+    this.initialCollectionId,
+    this.onDraftMetadata,
     super.key,
   });
 
@@ -604,10 +669,18 @@ final class MessageTransformEditorDialog extends StatefulWidget {
   final ValueChanged<String>? onTestWireProtocolChanged;
   final MessageTransformTestSample Function(String wireProtocol)?
   sampleForWireProtocol;
+  final TrafficTransformPolicy Function(String wireProtocol)?
+  starterPolicyForProtocol;
   final CapturedMessageTransformSamplePicker? pickCapturedSample;
   final String? initialSampleExchangeId;
+  final String? initialSampleLabel;
+  final String Function(CapturedMessageTransformSample)? formatCapturedSample;
   final String? primaryActionLabel;
   final String? headerDetail;
+  final bool editableName;
+  final List<CodeLibraryCollection> collections;
+  final String? initialCollectionId;
+  final void Function(String displayName, String collectionId)? onDraftMetadata;
 
   @override
   State<MessageTransformEditorDialog> createState() =>
@@ -615,21 +688,122 @@ final class MessageTransformEditorDialog extends StatefulWidget {
 }
 
 final class _MessageTransformEditorDialogState
-    extends State<MessageTransformEditorDialog>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs;
+    extends State<MessageTransformEditorDialog> {
+  int _stageIndex = 0;
   late final JavaScriptEditingController _request;
   late final JavaScriptEditingController _response;
+  late final TextEditingController _nameController;
+  late String _collectionId;
   late String _wireProtocol;
   late MessageTransformTestSample? _sample;
   late String? _sampleExchangeId;
+  late String? _sampleLabel;
   final Map<String, MessageTransformTestSample?> _samplesByProtocol = {};
   final Map<String, String?> _sampleExchangeIdsByProtocol = {};
+  final Map<String, String?> _sampleLabelsByProtocol = {};
   MessageTransformTestResult? _result;
+  String? _testFailureMessage;
   bool _testing = false;
+  bool _allowClose = false;
+  bool _syncingForm = false;
+  bool _showSecretKey = false;
   String? _error;
   late (String, String) _lastSource;
+  late TrafficTransformPolicy _baselinePolicy;
   int _editRevision = 0;
+
+  // Settings form state (synced bidirectionally with `_request.text`).
+  HideAgentIdsSettings? _agentIdSettings;
+  ClientMetadataSettings? _clientMetadataSettings;
+  late final TextEditingController _agentKeyController;
+  late final TextEditingController _metaVersionController;
+  late final TextEditingController _metaInstallIdController;
+  late final TextEditingController _metaUserAgentController;
+
+  bool get _dirty =>
+      _request.text != _baselinePolicy.requestJavaScript ||
+      _response.text != _baselinePolicy.responseJavaScript;
+
+  String get _effectiveDisplayName {
+    if (widget.editableName) {
+      final trimmed = _nameController.text.trim();
+      if (trimmed.isNotEmpty) return trimmed;
+    }
+    return widget.displayName;
+  }
+
+  String? get _agentKeyBlockNotice {
+    final settings = _agentIdSettings;
+    if (settings == null) return null;
+    return switch (validateAgentIdKey(settings.key)) {
+      AgentIdKeyValidation.valid => null,
+      AgentIdKeyValidation.placeholder => copy(
+        'code_library.settings.secret_key.placeholder_notice',
+      ),
+      AgentIdKeyValidation.invalidCharactersOrLength => copy(
+        'code_library.settings.secret_key.validation',
+      ),
+    };
+  }
+
+  bool get _canSave {
+    if (_testing) return false;
+    if (_agentKeyBlockNotice != null) return false;
+    if (widget.editableName && _nameController.text.trim().isEmpty) {
+      return false;
+    }
+    return true;
+  }
+
+  void _syncSettingsFromSource() {
+    _agentIdSettings = parseHideAgentIdsSettings(_request.text);
+    if (_agentIdSettings case final s?) {
+      if (_agentKeyController.text != s.key) {
+        _agentKeyController.text = s.key;
+      }
+    }
+    _clientMetadataSettings = parseClientMetadataSettings(_request.text);
+    if (_clientMetadataSettings case final m?) {
+      if (m.version != null && _metaVersionController.text != m.version) {
+        _metaVersionController.text = m.version!;
+      }
+      if (m.installId != null && _metaInstallIdController.text != m.installId) {
+        _metaInstallIdController.text = m.installId!;
+      }
+      if (m.userAgent != null && _metaUserAgentController.text != m.userAgent) {
+        _metaUserAgentController.text = m.userAgent!;
+      }
+    }
+  }
+
+  void _writeRequestSource(String next) {
+    if (next == _request.text) return;
+    _syncingForm = true;
+    _request.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(
+        offset: math.min(
+          _request.selection.baseOffset.clamp(0, next.length),
+          next.length,
+        ),
+      ),
+    );
+    _syncingForm = false;
+  }
+
+  void _updateAgentIdSettings(HideAgentIdsSettings next) {
+    setState(() {
+      _agentIdSettings = next;
+    });
+    _writeRequestSource(applyHideAgentIdsSettings(_request.text, next));
+  }
+
+  void _updateClientMetadataSettings(ClientMetadataSettings next) {
+    setState(() {
+      _clientMetadataSettings = next;
+    });
+    _writeRequestSource(applyClientMetadataSettings(_request.text, next));
+  }
 
   void _sourceChanged() {
     final source = (_request.text, _response.text);
@@ -638,7 +812,11 @@ final class _MessageTransformEditorDialogState
       _lastSource = source;
       _editRevision++;
       _result = null;
+      _testFailureMessage = null;
       _error = null;
+      if (!_syncingForm) {
+        _syncSettingsFromSource();
+      }
     });
   }
 
@@ -647,81 +825,159 @@ final class _MessageTransformEditorDialogState
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 2, vsync: this);
+    _baselinePolicy = widget.initial;
     _request = JavaScriptEditingController(
       text: widget.initial.requestJavaScript,
     );
     _response = JavaScriptEditingController(
       text: widget.initial.responseJavaScript,
     );
+    _nameController = TextEditingController(text: widget.displayName)
+      ..addListener(() => setState(() {}));
+    _collectionId =
+        widget.initialCollectionId ??
+        widget.collections.firstOrNull?.id ??
+        'collection.default';
     _wireProtocol = widget.wireProtocol;
     _sample = _withDefaultRuntime(
       widget.initialSample ?? MessageTransformTestSample.example(_wireProtocol),
     );
     _sampleExchangeId = widget.initialSampleExchangeId;
+    _sampleLabel = widget.initialSampleLabel;
     _samplesByProtocol[_wireProtocol] = _sample;
     _sampleExchangeIdsByProtocol[_wireProtocol] = _sampleExchangeId;
+    _sampleLabelsByProtocol[_wireProtocol] = _sampleLabel;
     _lastSource = (_request.text, _response.text);
+    _agentKeyController = TextEditingController();
+    _metaVersionController = TextEditingController();
+    _metaInstallIdController = TextEditingController();
+    _metaUserAgentController = TextEditingController();
+    _syncSettingsFromSource();
     _request.addListener(_sourceChanged);
     _response.addListener(_sourceChanged);
   }
 
   @override
   void dispose() {
-    _tabs.dispose();
     _request.dispose();
     _response.dispose();
+    _nameController.dispose();
+    _agentKeyController.dispose();
+    _metaVersionController.dispose();
+    _metaInstallIdController.dispose();
+    _metaUserAgentController.dispose();
     super.dispose();
+  }
+
+  Future<void> _requestClose() async {
+    if (_dirty) {
+      await _handlePopInvoked(false);
+    } else {
+      await Navigator.of(context).maybePop();
+    }
+  }
+
+  Future<void> _handlePopInvoked(bool didPop) async {
+    if (didPop || !_dirty) return;
+    final discard = await confirmDiscardChanges(
+      context,
+      copy: copy,
+      name: _effectiveDisplayName,
+    );
+    if (discard && mounted) {
+      setState(() => _allowClose = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.escape): () =>
-            unawaited(Navigator.of(context).maybePop()),
-      },
-      child: Focus(
-        autofocus: true,
-        child: Scaffold(
-          key: const Key('message-transform-editor-page'),
-          backgroundColor: context.viberColors.canvas,
-          body: SafeArea(
-            child: SizedBox.expand(
+    final subtitle =
+        widget.headerDetail ??
+        '${widget.baseRevision == null ? copy('environment.transform.draft.new') : copy.format('environment.transform.draft.revision', {'revision': widget.baseRevision!})} · ${_protocolLabel(copy, _wireProtocol)}';
+    final keyNotice = _agentKeyBlockNotice;
+    return PopScope(
+      canPop: _allowClose || !_dirty,
+      onPopInvokedWithResult: (didPop, _) =>
+          unawaited(_handlePopInvoked(didPop)),
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.escape): () =>
+              unawaited(_requestClose()),
+        },
+        child: Focus(
+          autofocus: true,
+          child: KeyedSubtree(
+            key: const Key('message-transform-editor-page'),
+            child: ScriptEditorFrame(
               key: Key('environment-transform-dialog-${widget.planId}'),
-              child: Column(
+              icon: Icons.data_object_rounded,
+              title: _headerTitle(context),
+              subtitle: subtitle,
+              closeKey: Key('environment-transform-close-${widget.planId}'),
+              closeTooltip: copy('common.dismiss'),
+              onClose: () => unawaited(_requestClose()),
+              scopeStrip: _scope(context),
+              errorBanner: _error != null
+                  ? InlineNotice(
+                      key: Key('environment-transform-error-${widget.planId}'),
+                      message: _error!,
+                      error: true,
+                    )
+                  : null,
+              footerNotice: keyNotice != null
+                  ? InlineNotice(
+                      key: const Key('environment-transform-key-notice'),
+                      message: keyNotice,
+                      error: true,
+                    )
+                  : null,
+              body: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _header(context),
-                  const Divider(height: 1),
-                  _scope(context),
-                  TabBar(
-                    controller: _tabs,
-                    isScrollable: false,
-                    tabs: [
-                      Tab(
-                        key: Key(
-                          'environment-transform-tab-request-${widget.planId}',
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 320),
+                        child: CompactSegmentedControl<int>(
+                          expanded: true,
+                          selected: _stageIndex,
+                          segments: [
+                            CompactSegment(
+                              value: 0,
+                              key: Key(
+                                'environment-transform-tab-request-${widget.planId}',
+                              ),
+                              label: copy('environment.transform.request'),
+                            ),
+                            CompactSegment(
+                              value: 1,
+                              key: Key(
+                                'environment-transform-tab-response-${widget.planId}',
+                              ),
+                              label: copy('environment.transform.response'),
+                            ),
+                          ],
+                          onSelected: (value) =>
+                              setState(() => _stageIndex = value),
                         ),
-                        text: copy('environment.transform.request'),
                       ),
-                      Tab(
-                        key: Key(
-                          'environment-transform-tab-response-${widget.planId}',
-                        ),
-                        text: copy('environment.transform.response'),
-                      ),
-                    ],
+                    ),
                   ),
                   Expanded(
-                    child: TabBarView(
-                      controller: _tabs,
+                    child: IndexedStack(
+                      index: _stageIndex,
                       children: [
                         _ScriptPane(
                           planId: widget.planId,
                           stage: 'request',
                           controller: _request,
                           copy: copy,
+                          settingsForm: _buildSettingsForm(context),
                           suggestions: const [
                             'request.body',
                             'request.headers["x-name"]',
@@ -752,26 +1008,41 @@ final class _MessageTransformEditorDialogState
                       ],
                     ),
                   ),
-                  if (_result case final result?)
-                    _ResultPanel(result: result, copy: copy),
-                  if (_error case final error?)
-                    Container(
-                      key: Key('environment-transform-error-${widget.planId}'),
-                      color: context.viberColors.danger.withValues(alpha: 0.10),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      child: Text(
-                        error,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: context.viberColors.danger,
-                        ),
-                      ),
+                  if (_result != null || _testFailureMessage != null)
+                    _ResultPanel(
+                      planId: widget.planId,
+                      result: _result,
+                      failureMessage: _testFailureMessage,
+                      copy: copy,
                     ),
-                  const Divider(height: 1),
-                  _actions(context),
                 ],
+              ),
+              cancelButton: TextButton(
+                onPressed: _testing ? null : () => unawaited(_requestClose()),
+                child: Text(copy('common.cancel')),
+              ),
+              testControls: [
+                if (widget.onTestWireProtocolChanged != null)
+                  _TestProtocolMenu(
+                    planId: widget.planId,
+                    value: _wireProtocol,
+                    copy: copy,
+                    enabled: !_testing,
+                    onChanged: _selectTestWireProtocol,
+                  ),
+                OutlinedButton.icon(
+                  key: Key('environment-transform-test-${widget.planId}'),
+                  onPressed: _testing ? null : () => unawaited(_runTest()),
+                  icon: _testing
+                      ? const CompactProgressIndicator()
+                      : const Icon(Icons.play_arrow_rounded, size: 16),
+                  label: Text(copy('environment.transform.test')),
+                ),
+              ],
+              primaryButton: FilledButton(
+                key: Key('environment-transform-save-${widget.planId}'),
+                onPressed: _canSave ? _save : null,
+                child: Text(widget.primaryActionLabel ?? copy('common.save')),
               ),
             ),
           ),
@@ -780,59 +1051,358 @@ final class _MessageTransformEditorDialogState
     );
   }
 
-  Widget _header(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
-      child: Row(
-        children: [
-          Icon(
-            Icons.data_object_rounded,
-            size: 19,
-            color: context.viberColors.route,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  widget.displayName,
-                  key: Key('environment-transform-title-${widget.planId}'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.headlineSmall,
-                ),
-                Text(
-                  widget.headerDetail ??
-                      '${widget.baseRevision == null ? copy('environment.transform.draft.new') : copy.format('environment.transform.draft.revision', {'revision': widget.baseRevision!})} · ${_protocolLabel(copy, _wireProtocol)}',
-                  key: Key('environment-transform-subtitle-${widget.planId}'),
-                  maxLines: widget.headerDetail == null ? 1 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.viberColors.textMuted,
-                  ),
-                ),
-              ],
+  Widget _headerTitle(BuildContext context) {
+    if (!widget.editableName) {
+      return Text(
+        widget.displayName,
+        key: Key('environment-transform-title-${widget.planId}'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.headlineSmall,
+      );
+    }
+    final showCollection = widget.collections.length > 1;
+    final nameEmpty = _nameController.text.trim().isEmpty;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 280,
+          height: ViberMetrics.controlHeight,
+          child: TextField(
+            key: const Key('environment-transform-name-input'),
+            controller: _nameController,
+            style: Theme.of(context).textTheme.titleMedium,
+            decoration: InputDecoration(
+              hintText: nameEmpty
+                  ? copy('code_library.name.required')
+                  : copy('code_library.name'),
+              isDense: true,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 8,
+                vertical: 6,
+              ),
             ),
           ),
-          IconButton(
-            key: Key('environment-transform-close-${widget.planId}'),
-            tooltip: copy('common.dismiss'),
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close, size: 18),
+        ),
+        if (showCollection)
+          SizedBox(
+            width: 190,
+            child: CompactSelectField<String>(
+              key: const Key('environment-transform-collection-select'),
+              initialValue: _collectionId,
+              isExpanded: true,
+              items: [
+                for (final collection in widget.collections)
+                  DropdownMenuItem(
+                    value: collection.id,
+                    child: Text(
+                      collection.displayName,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (value) {
+                if (value != null) setState(() => _collectionId = value);
+              },
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget? _buildSettingsForm(BuildContext context) {
+    if (_agentIdSettings case final settings?) {
+      return _buildHideAgentIdsForm(context, settings);
+    }
+    if (_clientMetadataSettings case final settings?) {
+      return _buildClientMetadataForm(context, settings);
+    }
+    return null;
+  }
+
+  Widget _buildHideAgentIdsForm(
+    BuildContext context,
+    HideAgentIdsSettings settings,
+  ) {
+    final colors = context.viberColors;
+    final validation = validateAgentIdKey(settings.key);
+    final helperColor = validation == AgentIdKeyValidation.valid
+        ? colors.textMuted
+        : colors.danger;
+    final helperText = switch (validation) {
+      AgentIdKeyValidation.valid => copy(
+        'code_library.settings.secret_key.help',
+      ),
+      AgentIdKeyValidation.placeholder => copy(
+        'code_library.settings.secret_key.placeholder_notice',
+      ),
+      AgentIdKeyValidation.invalidCharactersOrLength => copy(
+        'code_library.settings.secret_key.validation',
+      ),
+    };
+    return Container(
+      key: const Key('script-settings-hide-agent-ids'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border.all(color: colors.dividerSoft),
+        borderRadius: ViberMetrics.surfaceRadius,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  copy('code_library.settings.secret_key'),
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('script-settings-generate-key'),
+                onPressed: () => unawaited(_confirmGenerateNewKey(settings)),
+                icon: const Icon(Icons.refresh_rounded, size: 14),
+                label: Text(copy('code_library.settings.secret_key.generate')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          TextField(
+            key: const Key('script-settings-secret-key'),
+            controller: _agentKeyController,
+            obscureText: !_showSecretKey,
+            style: monoStyle,
+            decoration: InputDecoration(
+              isDense: true,
+              suffixIcon: IconButton(
+                key: const Key('script-settings-secret-key-toggle'),
+                tooltip: copy(
+                  _showSecretKey
+                      ? 'code_library.settings.hide_key'
+                      : 'code_library.settings.show_key',
+                ),
+                onPressed: () =>
+                    setState(() => _showSecretKey = !_showSecretKey),
+                icon: Icon(
+                  _showSecretKey
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 16,
+                ),
+              ),
+            ),
+            onChanged: (value) =>
+                _updateAgentIdSettings(settings.copyWith(key: value)),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            helperText,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: helperColor),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              _switchItem(
+                context,
+                key: const Key('script-settings-switch-prompt-id'),
+                label: copy('code_library.settings.hide_prompt_id'),
+                value: settings.claudePromptId,
+                onChanged: (value) => _updateAgentIdSettings(
+                  settings.copyWith(claudePromptId: value),
+                ),
+              ),
+              _switchItem(
+                context,
+                key: const Key('script-settings-switch-device-id'),
+                label: copy('code_library.settings.hide_device_id'),
+                value: settings.claudeDeviceId,
+                onChanged: (value) => _updateAgentIdSettings(
+                  settings.copyWith(claudeDeviceId: value),
+                ),
+              ),
+              _switchItem(
+                context,
+                key: const Key('script-settings-switch-codex-id'),
+                label: copy('code_library.settings.hide_codex_id'),
+                value: settings.codexInstallationId,
+                onChanged: (value) => _updateAgentIdSettings(
+                  settings.copyWith(codexInstallationId: value),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
+  Future<void> _confirmGenerateNewKey(HideAgentIdsSettings settings) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const Key('script-settings-generate-key-confirm'),
+        title: Text(copy('code_library.settings.secret_key.generate_title')),
+        content: Text(
+          copy('code_library.settings.secret_key.generate_confirm'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(copy('common.cancel')),
+          ),
+          FilledButton(
+            key: const Key('script-settings-generate-key-ok'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(copy('common.continue')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final generated = generatePrivateAgentIdKey();
+    _agentKeyController.text = generated;
+    _updateAgentIdSettings(settings.copyWith(key: generated));
+  }
+
+  Widget _buildClientMetadataForm(
+    BuildContext context,
+    ClientMetadataSettings settings,
+  ) {
+    final colors = context.viberColors;
+    Widget row({
+      required String fieldKey,
+      required String label,
+      required String? currentValue,
+      required TextEditingController controller,
+      required ValueChanged<String?> onChanged,
+    }) {
+      final leaveUnchanged = currentValue == null;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 96,
+              child: Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            Expanded(
+              child: TextField(
+                key: Key('script-settings-meta-$fieldKey'),
+                controller: controller,
+                enabled: !leaveUnchanged,
+                style: monoStyle,
+                decoration: InputDecoration(
+                  isDense: true,
+                  hintText: leaveUnchanged
+                      ? copy('code_library.settings.leave_unchanged')
+                      : null,
+                ),
+                onChanged: onChanged,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              copy('code_library.settings.leave_unchanged'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+            ),
+            CompactSwitch(
+              switchKey: Key('script-settings-meta-unchanged-$fieldKey'),
+              value: leaveUnchanged,
+              onChanged: (unchanged) {
+                if (unchanged) {
+                  onChanged(null);
+                } else {
+                  onChanged(controller.text);
+                }
+              },
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      key: const Key('script-settings-client-metadata'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(10, 10, 10, 4),
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border.all(color: colors.dividerSoft),
+        borderRadius: ViberMetrics.surfaceRadius,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          row(
+            fieldKey: 'version',
+            label: copy('code_library.settings.client_version'),
+            currentValue: settings.version,
+            controller: _metaVersionController,
+            onChanged: (v) => _updateClientMetadataSettings(
+              settings.copyWith(version: () => v),
+            ),
+          ),
+          row(
+            fieldKey: 'install-id',
+            label: copy('code_library.settings.client_install_id'),
+            currentValue: settings.installId,
+            controller: _metaInstallIdController,
+            onChanged: (v) => _updateClientMetadataSettings(
+              settings.copyWith(installId: () => v),
+            ),
+          ),
+          row(
+            fieldKey: 'user-agent',
+            label: copy('code_library.settings.client_user_agent'),
+            currentValue: settings.userAgent,
+            controller: _metaUserAgentController,
+            onChanged: (v) => _updateClientMetadataSettings(
+              settings.copyWith(userAgent: () => v),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _switchItem(
+    BuildContext context, {
+    required Key key,
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      CompactSwitch(switchKey: key, value: value, onChanged: onChanged),
+      const SizedBox(width: 4),
+      Text(label, style: Theme.of(context).textTheme.bodySmall),
+    ],
+  );
+
   Widget _scope(BuildContext context) {
     return Container(
+      width: double.infinity,
       color: context.viberColors.selection.withValues(alpha: 0.48),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       child: Wrap(
-        spacing: 12,
-        runSpacing: 3,
+        spacing: 10,
+        runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(
@@ -842,18 +1412,17 @@ final class _MessageTransformEditorDialogState
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.link_rounded,
-                size: 13,
-                color: context.viberColors.route,
-              ),
-              const SizedBox(width: 4),
               Text(
                 copy('environment.transform.context'),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: context.viberColors.route,
-                  fontWeight: FontWeight.w600,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textMuted,
                 ),
+              ),
+              ContextHelpButton(
+                title: copy('environment.transform.context'),
+                message: copy('environment.transform.context.help'),
+                copy: copy,
+                compact: true,
               ),
             ],
           ),
@@ -889,7 +1458,13 @@ final class _MessageTransformEditorDialogState
         initial: current,
         initialWireProtocol: _wireProtocol,
         initialExchangeId: _sampleExchangeId,
+        initialSampleLabel: _sampleLabel,
+        builtInSampleForProtocol: (protocol) => _withDefaultRuntime(
+          widget.sampleForWireProtocol?.call(protocol) ??
+              MessageTransformTestSample.example(protocol),
+        ),
         pickCapturedSample: widget.pickCapturedSample,
+        formatCapturedSample: widget.formatCapturedSample,
         copy: copy,
       ),
     );
@@ -898,59 +1473,25 @@ final class _MessageTransformEditorDialogState
         _wireProtocol = edited.wireProtocol;
         _sample = edited.sample;
         _sampleExchangeId = edited.exchangeId;
+        _sampleLabel = edited.sampleLabel;
         _samplesByProtocol[_wireProtocol] = _sample;
         _sampleExchangeIdsByProtocol[_wireProtocol] = _sampleExchangeId;
+        _sampleLabelsByProtocol[_wireProtocol] = _sampleLabel;
         _result = null;
+        _testFailureMessage = null;
         _error = null;
       });
       widget.onTestWireProtocolChanged?.call(_wireProtocol);
     }
   }
 
-  Widget _actions(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Wrap(
-        alignment: WrapAlignment.end,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          TextButton(
-            onPressed: _testing ? null : () => Navigator.of(context).pop(),
-            child: Text(copy('common.cancel')),
-          ),
-          if (widget.onTestWireProtocolChanged != null)
-            _TestProtocolMenu(
-              planId: widget.planId,
-              value: _wireProtocol,
-              copy: copy,
-              enabled: !_testing,
-              onChanged: _selectTestWireProtocol,
-            ),
-          OutlinedButton.icon(
-            key: Key('environment-transform-test-${widget.planId}'),
-            onPressed: _testing ? null : () => unawaited(_runTest()),
-            icon: _testing
-                ? const CompactProgressIndicator()
-                : const Icon(Icons.play_arrow_rounded, size: 16),
-            label: Text(copy('environment.transform.test')),
-          ),
-          FilledButton(
-            key: Key('environment-transform-save-${widget.planId}'),
-            onPressed: _testing ? null : _save,
-            child: Text(widget.primaryActionLabel ?? copy('common.save')),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _selectTestWireProtocol(String value) {
     if (value == _wireProtocol) return;
+    final swapStarterCode = !_dirty && widget.starterPolicyForProtocol != null;
     setState(() {
       _samplesByProtocol[_wireProtocol] = _sample;
       _sampleExchangeIdsByProtocol[_wireProtocol] = _sampleExchangeId;
+      _sampleLabelsByProtocol[_wireProtocol] = _sampleLabel;
       _wireProtocol = value;
       _sample =
           _samplesByProtocol[value] ??
@@ -959,7 +1500,19 @@ final class _MessageTransformEditorDialogState
                 MessageTransformTestSample.example(value),
           );
       _sampleExchangeId = _sampleExchangeIdsByProtocol[value];
+      _sampleLabel = _sampleLabelsByProtocol[value];
+      if (swapStarterCode) {
+        final nextPolicy = widget.starterPolicyForProtocol!(value);
+        _baselinePolicy = nextPolicy;
+        _syncingForm = true;
+        _request.text = nextPolicy.requestJavaScript;
+        _response.text = nextPolicy.responseJavaScript;
+        _lastSource = (_request.text, _response.text);
+        _syncingForm = false;
+        _syncSettingsFromSource();
+      }
       _result = null;
+      _testFailureMessage = null;
       _error = null;
     });
     widget.onTestWireProtocolChanged?.call(value);
@@ -974,6 +1527,7 @@ final class _MessageTransformEditorDialogState
     } on ControlContractException {
       setState(() {
         _result = null;
+        _testFailureMessage = null;
         _error = copy('environment.transform.invalid');
       });
       return null;
@@ -987,6 +1541,7 @@ final class _MessageTransformEditorDialogState
     setState(() {
       _testing = true;
       _result = null;
+      _testFailureMessage = null;
       _error = null;
     });
     try {
@@ -999,24 +1554,29 @@ final class _MessageTransformEditorDialogState
       setState(() => _result = result);
     } on Object catch (error) {
       if (!mounted || revision != _editRevision) return;
-      setState(() => _error = _testError(error));
+      if (error is ControlProblem &&
+          error.reasonCode == 'message_transform_test_failed') {
+        final detail = error.detail?.trim();
+        setState(() {
+          _testFailureMessage = detail != null && detail.isNotEmpty
+              ? detail
+              : copy('environment.transform.test.failed');
+        });
+      } else {
+        setState(() => _error = copy('environment.transform.test.unavailable'));
+      }
     } finally {
       if (mounted) setState(() => _testing = false);
     }
   }
 
-  String _testError(Object error) {
-    if (error is ControlProblem &&
-        error.reasonCode == 'message_transform_test_failed') {
-      final detail = error.detail?.trim();
-      return '${copy('environment.transform.test.failed')}\n${error.reasonCode}${detail == null || detail.isEmpty ? '' : ' · $detail'}';
-    }
-    return copy('environment.transform.test.unavailable');
-  }
-
   void _save() {
+    if (!_canSave) return;
     final policy = _policy();
-    if (policy != null) Navigator.of(context).pop(policy);
+    if (policy == null) return;
+    widget.onDraftMetadata?.call(_effectiveDisplayName, _collectionId);
+    _allowClose = true;
+    Navigator.of(context).pop(policy);
   }
 }
 
@@ -1036,56 +1596,57 @@ final class _TestProtocolMenu extends StatelessWidget {
   final ValueChanged<String> onChanged;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    key: Key('environment-transform-test-format-$planId'),
-    height: ViberMetrics.controlHeight,
-    child: PopupMenuButton<String>(
-      initialValue: value,
-      enabled: enabled,
-      tooltip: copy('code_library.test_protocol.detail'),
-      onSelected: onChanged,
-      itemBuilder: (context) => const [
-        PopupMenuItem(
-          value: 'anthropic_messages',
-          child: Text('Anthropic Messages'),
-        ),
-        PopupMenuItem(
-          value: 'openai_responses',
-          child: Text('OpenAI Responses'),
-        ),
-        PopupMenuItem(value: 'openai_chat', child: Text('OpenAI Chat')),
-      ],
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9),
-        decoration: BoxDecoration(
-          color: context.viberColors.input,
-          border: Border.all(color: context.viberColors.divider),
-          borderRadius: ViberMetrics.controlRadius,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.science_outlined,
-              size: 14,
-              color: context.viberColors.textMuted,
-            ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                '${copy('code_library.test_protocol')} · ${_protocolLabel(copy, value)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.labelLarge,
+  Widget build(BuildContext context) {
+    final items = [
+      DropdownMenuItem(
+        value: 'anthropic_messages',
+        child: Text(copy('environment.transform.protocol.claude')),
+      ),
+      DropdownMenuItem(
+        value: 'openai_responses',
+        child: Text(copy('environment.transform.protocol.codex')),
+      ),
+      DropdownMenuItem(
+        value: 'openai_chat',
+        child: Text(copy('environment.transform.protocol.chat')),
+      ),
+    ];
+    return Tooltip(
+      message: copy('code_library.test_protocol.detail'),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 210, maxWidth: 292),
+        child: CompactSelectField<String>(
+          key: Key('environment-transform-test-format-$planId'),
+          initialValue: value,
+          isExpanded: true,
+          items: items,
+          selectedItemBuilder: (context, selectedItem) => Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.science_outlined,
+                size: 13,
+                color: context.viberColors.textMuted,
               ),
-            ),
-            const SizedBox(width: 6),
-            const Icon(Icons.arrow_drop_down_rounded, size: 17),
-          ],
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  '${copy('code_library.test_protocol')} · ${_protocolLabel(copy, selectedItem.value ?? value)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+          onChanged: enabled
+              ? (next) {
+                  if (next != null) onChanged(next);
+                }
+              : null,
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 MessageTransformTestSample _withDefaultRuntime(
@@ -1105,7 +1666,10 @@ final class _MessageTransformSampleDialog extends StatefulWidget {
     required this.initial,
     required this.initialWireProtocol,
     required this.initialExchangeId,
+    required this.initialSampleLabel,
+    required this.builtInSampleForProtocol,
     required this.pickCapturedSample,
+    required this.formatCapturedSample,
     required this.copy,
   });
 
@@ -1113,7 +1677,11 @@ final class _MessageTransformSampleDialog extends StatefulWidget {
   final MessageTransformTestSample initial;
   final String initialWireProtocol;
   final String? initialExchangeId;
+  final String? initialSampleLabel;
+  final MessageTransformTestSample Function(String wireProtocol)
+  builtInSampleForProtocol;
   final CapturedMessageTransformSamplePicker? pickCapturedSample;
+  final String Function(CapturedMessageTransformSample)? formatCapturedSample;
   final AppCopy copy;
 
   @override
@@ -1123,6 +1691,7 @@ final class _MessageTransformSampleDialog extends StatefulWidget {
 
 final class _MessageTransformSampleDialogState
     extends State<_MessageTransformSampleDialog> {
+  int _tabIndex = 0;
   late final TextEditingController _requestHeaders;
   late final TextEditingController _requestBody;
   late final TextEditingController _responseHeaders;
@@ -1141,6 +1710,7 @@ final class _MessageTransformSampleDialogState
   late String _path;
   late String _wireProtocol;
   late String? _exchangeId;
+  late String? _sampleLabel;
   late bool _streaming;
   bool _loadingCaptured = false;
   bool _invalid = false;
@@ -1154,6 +1724,7 @@ final class _MessageTransformSampleDialogState
     _path = widget.initial.request.path;
     _wireProtocol = widget.initialWireProtocol;
     _exchangeId = widget.initialExchangeId;
+    _sampleLabel = widget.initialSampleLabel;
     const encoder = JsonEncoder.withIndent('  ');
     _requestHeaders = TextEditingController(
       text: encoder.convert(widget.initial.request.headers),
@@ -1206,6 +1777,16 @@ final class _MessageTransformSampleDialogState
   @override
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
+    final isCaptured = _exchangeId != null;
+    final sourceCaption = isCaptured
+        ? (_sampleLabel ??
+              copy
+                  .format('environment.transform.sample.source.captured', {
+                    'source': _exchangeId!,
+                    'time': '',
+                  })
+                  .replaceAll(RegExp(r'\s*·\s*$'), ''))
+        : copy('environment.transform.sample.source.built_in');
     return Dialog(
       insetPadding: const EdgeInsets.all(24),
       clipBehavior: Clip.antiAlias,
@@ -1213,149 +1794,198 @@ final class _MessageTransformSampleDialogState
         key: Key('environment-transform-sample-dialog-${widget.planId}'),
         width: math.max(280, math.min(720, viewport.width - 48)),
         height: math.max(420, math.min(620, viewport.height - 48)),
-        child: DefaultTabController(
-          length: 3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-                child: Row(
-                  children: [
-                    const Icon(Icons.science_outlined, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            copy('environment.transform.sample.title'),
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          Text(
-                            copy('environment.transform.sample.local_detail'),
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: context.viberColors.textMuted,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: copy('common.dismiss'),
-                      onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Container(
-                key: const Key('environment-transform-sample-source'),
-                color: context.viberColors.panelRaised.withValues(alpha: 0.5),
-                padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
-                child: Row(
-                  children: [
-                    Icon(
-                      _exchangeId == null
-                          ? Icons.auto_awesome_outlined
-                          : Icons.history_rounded,
-                      size: 15,
-                      color: context.viberColors.textMuted,
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        _exchangeId == null
-                            ? copy(
-                                'environment.transform.sample.source.built_in',
-                              )
-                            : copy.format(
-                                'environment.transform.sample.source.captured',
-                                {'exchange': _exchangeId!},
-                              ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                    if (widget.pickCapturedSample != null)
-                      TextButton.icon(
-                        key: const Key(
-                          'environment-transform-sample-pick-captured',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+              child: Row(
+                children: [
+                  const Icon(Icons.science_outlined, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          copy('environment.transform.sample.title'),
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                        onPressed: _loadingCaptured
-                            ? null
-                            : () => unawaited(_pickCaptured()),
-                        icon: _loadingCaptured
-                            ? const CompactProgressIndicator()
-                            : const Icon(Icons.history_rounded, size: 15),
-                        label: Text(
-                          copy('environment.transform.sample.pick_captured'),
+                        Text(
+                          copy('environment.transform.sample.local_detail'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: context.viberColors.textMuted),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              TabBar(
-                tabs: [
-                  Tab(
-                    key: const Key('environment-transform-sample-tab-request'),
-                    text: copy('environment.transform.request'),
+                      ],
+                    ),
                   ),
-                  Tab(
-                    key: const Key('environment-transform-sample-tab-response'),
-                    text: copy('environment.transform.response'),
-                  ),
-                  Tab(
-                    key: const Key('environment-transform-sample-tab-runtime'),
-                    text: copy('environment.transform.sample.runtime'),
+                  IconButton(
+                    tooltip: copy('common.dismiss'),
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, size: 18),
                   ),
                 ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _requestPane(context),
-                    _responsePane(context),
-                    _runtimePane(context),
+            ),
+            const Divider(height: 1),
+            Container(
+              key: const Key('environment-transform-sample-source'),
+              color: context.viberColors.panelRaised.withValues(alpha: 0.5),
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (widget.pickCapturedSample != null) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 320),
+                              child: CompactSegmentedControl<bool>(
+                                expanded: true,
+                                selected: isCaptured,
+                                segments: [
+                                  CompactSegment(
+                                    value: false,
+                                    key: const Key(
+                                      'environment-transform-sample-use-builtin',
+                                    ),
+                                    label: copy(
+                                      'environment.transform.sample.source.built_in_short',
+                                    ),
+                                  ),
+                                  CompactSegment(
+                                    value: true,
+                                    key: const Key(
+                                      'environment-transform-sample-pick-captured',
+                                    ),
+                                    label: copy(
+                                      'environment.transform.sample.source.real_short',
+                                    ),
+                                  ),
+                                ],
+                                onSelected: _loadingCaptured
+                                    ? null
+                                    : (useReal) {
+                                        if (!useReal) {
+                                          _restoreBuiltIn();
+                                        } else {
+                                          unawaited(_pickCaptured());
+                                        }
+                                      },
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_loadingCaptured) ...[
+                          const SizedBox(width: 8),
+                          const CompactProgressIndicator(),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                   ],
-                ),
-              ),
-              if (_invalid)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: Text(
-                    copy('environment.transform.sample.invalid'),
+                  Text(
+                    sourceCaption,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.viberColors.danger,
+                      color: context.viberColors.textMuted,
                     ),
                   ),
-                ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      child: Text(copy('common.cancel')),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      key: const Key('environment-transform-sample-save'),
-                      onPressed: _save,
-                      child: Text(copy('environment.transform.sample.save')),
-                    ),
-                  ],
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 420),
+                  child: CompactSegmentedControl<int>(
+                    expanded: true,
+                    selected: _tabIndex,
+                    segments: [
+                      CompactSegment(
+                        value: 0,
+                        key: const Key(
+                          'environment-transform-sample-tab-request',
+                        ),
+                        label: copy('environment.transform.request'),
+                      ),
+                      CompactSegment(
+                        value: 1,
+                        key: const Key(
+                          'environment-transform-sample-tab-response',
+                        ),
+                        label: copy('environment.transform.response'),
+                      ),
+                      CompactSegment(
+                        value: 2,
+                        key: const Key(
+                          'environment-transform-sample-tab-runtime',
+                        ),
+                        label: copy('environment.transform.sample.runtime'),
+                      ),
+                    ],
+                    onSelected: (value) => setState(() => _tabIndex = value),
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _tabIndex,
+                children: [
+                  _requestPane(context),
+                  _responsePane(context),
+                  _runtimePane(context),
+                ],
+              ),
+            ),
+            if (_invalid)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Text(
+                  copy('environment.transform.sample.invalid'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.danger,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(copy('common.cancel')),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    key: const Key('environment-transform-sample-save'),
+                    onPressed: _save,
+                    child: Text(copy('environment.transform.sample.save')),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
+  }
+
+  void _restoreBuiltIn() {
+    _replace(widget.builtInSampleForProtocol(_wireProtocol));
+    setState(() {
+      _exchangeId = null;
+      _sampleLabel = null;
+      _invalid = false;
+    });
   }
 
   Widget _requestPane(BuildContext context) => ListView(
@@ -1543,6 +2173,7 @@ final class _MessageTransformSampleDialogState
       setState(() {
         _wireProtocol = captured.wireProtocol;
         _exchangeId = captured.exchangeId;
+        _sampleLabel = widget.formatCapturedSample?.call(captured);
         _invalid = false;
       });
     } finally {
@@ -1605,6 +2236,7 @@ final class _MessageTransformSampleDialogState
           sample: sample,
           wireProtocol: _wireProtocol,
           exchangeId: _exchangeId,
+          sampleLabel: _sampleLabel,
         ),
       );
     } on Object {
@@ -1618,11 +2250,13 @@ final class _MessageTransformSampleEdit {
     required this.sample,
     required this.wireProtocol,
     required this.exchangeId,
+    this.sampleLabel,
   });
 
   final MessageTransformTestSample sample;
   final String wireProtocol;
   final String? exchangeId;
+  final String? sampleLabel;
 }
 
 final class _ScriptPane extends StatefulWidget {
@@ -1632,6 +2266,7 @@ final class _ScriptPane extends StatefulWidget {
     required this.controller,
     required this.copy,
     required this.suggestions,
+    this.settingsForm,
   });
 
   final String planId;
@@ -1639,6 +2274,7 @@ final class _ScriptPane extends StatefulWidget {
   final JavaScriptEditingController controller;
   final AppCopy copy;
   final List<String> suggestions;
+  final Widget? settingsForm;
 
   @override
   State<_ScriptPane> createState() => _ScriptPaneState();
@@ -1662,11 +2298,76 @@ final class _ScriptPaneState extends State<_ScriptPane> {
   @override
   Widget build(BuildContext context) {
     final copy = widget.copy;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    final byteLength = utf8.encode(widget.controller.text).length;
+    const limitBytes = 65536;
+    final showSize = byteLength >= (limitBytes * 0.75);
+    final sizeWarning = byteLength >= (limitBytes * 0.90);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact =
+            widget.settingsForm != null || constraints.maxHeight < 260;
+        final editorBox = DecoratedBox(
+          decoration: BoxDecoration(
+            color: context.viberColors.input,
+            border: Border.all(color: context.viberColors.divider),
+            borderRadius: ViberMetrics.controlRadius,
+          ),
+          child: TextField(
+            key: Key('environment-transform-${widget.stage}-${widget.planId}'),
+            controller: widget.controller,
+            expands: true,
+            minLines: null,
+            maxLines: null,
+            keyboardType: TextInputType.multiline,
+            textAlignVertical: TextAlignVertical.top,
+            style: const TextStyle(
+              fontFamily: 'Menlo',
+              fontSize: 12,
+              height: 1.45,
+            ),
+            decoration: InputDecoration(
+              border: InputBorder.none,
+              contentPadding: const EdgeInsets.all(10),
+              hintText: copy('environment.transform.editor.hint'),
+            ),
+          ),
+        );
+        final footer = Row(
+          children: [
+            Icon(
+              Icons.shield_outlined,
+              size: 12,
+              color: context.viberColors.textFaint,
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                copy('environment.transform.sandbox'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textFaint,
+                ),
+              ),
+            ),
+            if (showSize) ...[
+              const SizedBox(width: 12),
+              Text(
+                copy.format('code_library.script_size_kb', {
+                  'used': (byteLength / 1024).ceil(),
+                }),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: sizeWarning
+                      ? context.viberColors.warning
+                      : context.viberColors.textFaint,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        );
+        final headerWidgets = <Widget>[
+          ?widget.settingsForm,
           Text(
             copy('environment.transform.${widget.stage}.detail'),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -1697,106 +2398,205 @@ final class _ScriptPaneState extends State<_ScriptPane> {
             ),
           ),
           const SizedBox(height: 7),
-          Expanded(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: context.viberColors.input,
-                border: Border.all(color: context.viberColors.divider),
-                borderRadius: ViberMetrics.controlRadius,
-              ),
-              child: TextField(
-                key: Key(
-                  'environment-transform-${widget.stage}-${widget.planId}',
+        ];
+        if (compact) {
+          return SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...headerWidgets,
+                SizedBox(
+                  height: math.max(180, constraints.maxHeight - 240),
+                  child: editorBox,
                 ),
-                controller: widget.controller,
-                expands: true,
-                minLines: null,
-                maxLines: null,
-                keyboardType: TextInputType.multiline,
-                textAlignVertical: TextAlignVertical.top,
-                style: const TextStyle(
-                  fontFamily: 'Menlo',
-                  fontSize: 12,
-                  height: 1.45,
-                ),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  contentPadding: const EdgeInsets.all(10),
-                  hintText: copy('environment.transform.editor.hint'),
-                ),
-              ),
+                const SizedBox(height: 4),
+                footer,
+              ],
             ),
-          ),
-          const SizedBox(height: 4),
-          Row(
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(
-                Icons.lock_outline,
-                size: 12,
-                color: context.viberColors.textFaint,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  copy('environment.transform.sandbox'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.viberColors.textFaint,
-                  ),
-                ),
-              ),
-              Text(
-                copy.format('environment.transform.bytes', {
-                  'count': utf8.encode(widget.controller.text).length,
-                }),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.viberColors.textFaint,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
+              ...headerWidgets,
+              Expanded(child: editorBox),
+              const SizedBox(height: 4),
+              footer,
             ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
 
 final class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({required this.result, required this.copy});
+  const _ResultPanel({
+    required this.planId,
+    required this.result,
+    required this.failureMessage,
+    required this.copy,
+  });
 
-  final MessageTransformTestResult result;
+  final String planId;
+  final MessageTransformTestResult? result;
+  final String? failureMessage;
   final AppCopy copy;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    if (failureMessage != null) {
+      return Container(
+        key: Key('environment-transform-error-$planId'),
+        decoration: BoxDecoration(
+          color: colors.warning.withValues(alpha: 0.10),
+          border: Border(
+            top: BorderSide(color: colors.divider),
+            left: BorderSide(color: colors.warning, width: 2),
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, size: 15, color: colors.warning),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                copy.format('environment.transform.test.failed_message', {
+                  'message': failureMessage!,
+                }),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: colors.warning,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final testResult = result!;
+    if (testResult.isBlocked) {
+      final reason = (testResult.reason ?? '').trim();
+      return Container(
+        key: const Key('environment-transform-test-result'),
+        decoration: BoxDecoration(
+          color: colors.danger.withValues(alpha: 0.09),
+          border: Border(
+            top: BorderSide(color: colors.divider),
+            left: BorderSide(color: colors.danger, width: 2),
+          ),
+        ),
+        padding: const EdgeInsets.fromLTRB(12, 9, 12, 9),
+        child: Row(
+          children: [
+            Icon(Icons.block_rounded, size: 15, color: colors.danger),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                copy.format('environment.transform.test.blocked', {
+                  'reason': reason.isEmpty ? 'blocked' : reason,
+                }),
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                  color: colors.danger,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final reqChanges = diffMessageTransformPayloads(
+      beforeHeaders: testResult.requestBefore.headers,
+      beforeBody: testResult.requestBefore.body,
+      afterHeaders: testResult.requestAfter.headers,
+      afterBody: testResult.requestAfter.body,
+    );
+    final resChanges = diffMessageTransformPayloads(
+      beforeHeaders: testResult.responseBefore.headers,
+      beforeBody: testResult.responseBefore.body,
+      afterHeaders: testResult.responseAfter.headers,
+      afterBody: testResult.responseAfter.body,
+    );
+    final reqChanged =
+        reqChanges.isNotEmpty ||
+        !_sameSnapshot(
+          _requestSnapshot(testResult.requestBefore),
+          _requestSnapshot(testResult.requestAfter),
+        );
+    final resChanged =
+        resChanges.isNotEmpty ||
+        !_sameSnapshot(
+          _responseSnapshot(testResult.responseBefore),
+          _responseSnapshot(testResult.responseAfter),
+        );
+    final anyChanged = reqChanged || resChanged;
+
+    final Color tone = anyChanged ? colors.route : colors.textMuted;
+    final IconData icon = anyChanged
+        ? Icons.check_circle_outline
+        : Icons.remove_circle_outline;
+    final String headline;
+    if (!anyChanged) {
+      headline = copy('environment.transform.test.no_change');
+    } else if (reqChanged && resChanged) {
+      headline = copy.format('environment.transform.test.changed_both', {
+        'requestCount': reqChanges.isEmpty ? 1 : reqChanges.length,
+        'responseCount': resChanges.isEmpty ? 1 : resChanges.length,
+      });
+    } else if (reqChanged) {
+      final count = reqChanges.isEmpty ? 1 : reqChanges.length;
+      headline = count == 1
+          ? copy('environment.transform.test.changed_one')
+          : copy.format('environment.transform.test.changed', {'count': count});
+    } else {
+      final count = resChanges.isEmpty ? 1 : resChanges.length;
+      headline = copy.format('environment.transform.test.changed_response', {
+        'count': count,
+      });
+    }
+
+    final previewChanges = [
+      ...reqChanges.take(4),
+      if (reqChanges.length < 4) ...resChanges.take(4 - reqChanges.length),
+    ];
+
     return LayoutBuilder(
       builder: (context, panelConstraints) => Container(
         key: const Key('environment-transform-test-result'),
         constraints: BoxConstraints(
-          maxHeight: panelConstraints.maxWidth < 560 ? 160 : 240,
+          maxHeight: panelConstraints.maxWidth < 560 ? 200 : 280,
         ),
         decoration: BoxDecoration(
-          color: context.viberColors.verified.withValues(alpha: 0.07),
-          border: Border(top: BorderSide(color: context.viberColors.divider)),
+          color: tone.withValues(alpha: anyChanged ? 0.07 : 0.04),
+          border: Border(
+            top: BorderSide(color: colors.divider),
+            left: BorderSide(color: tone, width: 2),
+          ),
         ),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
           child: LayoutBuilder(
             builder: (context, constraints) {
               final request = _ResultDiff(
                 key: const Key('environment-transform-request-diff'),
                 title: copy('environment.transform.diff.request'),
-                before: _requestSnapshot(result.requestBefore),
-                after: _requestSnapshot(result.requestAfter),
+                before: _requestSnapshot(testResult.requestBefore),
+                after: _requestSnapshot(testResult.requestAfter),
                 unchangedLabel: copy('environment.transform.diff.unchanged'),
               );
               final response = _ResultDiff(
                 key: const Key('environment-transform-response-diff'),
                 title: copy('environment.transform.diff.response'),
-                before: _responseSnapshot(result.responseBefore),
-                after: _responseSnapshot(result.responseAfter),
+                before: _responseSnapshot(testResult.responseBefore),
+                after: _responseSnapshot(testResult.responseAfter),
                 unchangedLabel: copy('environment.transform.diff.unchanged'),
               );
               return Column(
@@ -1804,37 +2604,63 @@ final class _ResultPanel extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        Icons.check_circle_outline,
-                        size: 14,
-                        color: context.viberColors.verified,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        copy('environment.transform.test.passed'),
-                        style: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(
-                              color: context.viberColors.verified,
-                              fontWeight: FontWeight.w600,
-                            ),
+                      Icon(icon, size: 15, color: tone),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          headline,
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: tone,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  if (constraints.maxWidth >= 560)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: request),
-                        const SizedBox(width: 8),
-                        Expanded(child: response),
-                      ],
-                    )
-                  else ...[
-                    request,
-                    const SizedBox(height: 6),
-                    response,
+                  if (previewChanges.isNotEmpty) ...[
+                    const SizedBox(height: 5),
+                    for (final change in previewChanges)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 2),
+                        child: Text(
+                          '${change.path}: ${formatTrimmedChangeSnippet(change.before, change.after)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: monoStyle.copyWith(
+                            fontSize: 11,
+                            color: colors.textMuted,
+                          ),
+                        ),
+                      ),
                   ],
+                  const SizedBox(height: 2),
+                  CompactDisclosure(
+                    toggleKey: const Key(
+                      'environment-transform-show-full-diff',
+                    ),
+                    label: copy('environment.transform.test.show_full_diff'),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: constraints.maxWidth >= 560
+                          ? Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: request),
+                                const SizedBox(width: 8),
+                                Expanded(child: response),
+                              ],
+                            )
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                request,
+                                const SizedBox(height: 6),
+                                response,
+                              ],
+                            ),
+                    ),
+                  ),
                 ],
               );
             },
@@ -1843,6 +2669,14 @@ final class _ResultPanel extends StatelessWidget {
       ),
     );
   }
+}
+
+bool _sameSnapshot(List<String> left, List<String> right) {
+  if (left.length != right.length) return false;
+  for (var i = 0; i < left.length; i++) {
+    if (left[i] != right[i]) return false;
+  }
+  return true;
 }
 
 final class _ResultDiff extends StatelessWidget {
@@ -2021,7 +2855,7 @@ TextSpan javaScriptTextSpan(
         : token.startsWith('"') ||
               token.startsWith("'") ||
               token.startsWith('`')
-        ? TextStyle(color: palette.verified)
+        ? TextStyle(color: palette.textMuted)
         : const {
             'request',
             'response',
@@ -2032,7 +2866,7 @@ TextSpan javaScriptTextSpan(
             'JSON',
           }.contains(token)
         ? TextStyle(color: palette.route, fontWeight: FontWeight.w600)
-        : TextStyle(color: palette.warning, fontWeight: FontWeight.w600);
+        : TextStyle(color: palette.text, fontWeight: FontWeight.w600);
     spans.add(TextSpan(text: token, style: tokenStyle));
     offset = match.end;
   }

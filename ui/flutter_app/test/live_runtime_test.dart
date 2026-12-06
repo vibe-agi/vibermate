@@ -589,14 +589,13 @@ void main() {
                 );
               case 'blockSecrets':
                 expect(result.requestAfter.body, result.requestBefore.body);
-                await expectLater(
-                  api.testMessageTransform(
-                    wireProtocol: protocol.key,
-                    policy: policy,
-                    sample: _secretSample(protocol.key),
-                  ),
-                  throwsA(isA<ControlProblem>()),
+                final blocked = await api.testMessageTransform(
+                  wireProtocol: protocol.key,
+                  policy: policy,
+                  sample: _secretSample(protocol.key),
                 );
+                expect(blocked.isBlocked, isTrue);
+                expect(blocked.reason, 'secret-detected');
               case 'privateContacts':
                 expect(
                   result.requestAfter.body,

@@ -21,6 +21,7 @@ import 'deletion_dialog.dart';
 import 'evidence_search_dialog.dart';
 import 'request_path_summary.dart';
 import 'session_ledger.dart';
+import 'session_title_helper.dart';
 import 'settings_view.dart' show rootCAErrorMessage;
 import 'setup_guide.dart';
 import 'usage_dashboard_view.dart' show usageCostLabel;
@@ -2406,48 +2407,7 @@ String _captureConversationTitle(
   AppCopy copy,
   ConversationSummary conversation,
   int index,
-) {
-  final displayName = conversation.conversation.displayName?.trim();
-  final identity = conversation.conversation.clientIdentity;
-  final actorLabel = identity?.actorLabel?.trim();
-  final actorId = identity?.actorId?.trim();
-  return switch (conversation.conversation.kind) {
-    'main' => copy('capture.conversation_main'),
-    'agent'
-        when identity?.actorIsSubagent == true &&
-            actorLabel != null &&
-            actorLabel.isNotEmpty =>
-      copy.format('capture.showing.subagent', {'name': actorLabel}),
-    'agent' when actorLabel != null && actorLabel.isNotEmpty => actorLabel,
-    'agent'
-        when displayName != null &&
-            displayName.isNotEmpty &&
-            displayName != actorId =>
-      displayName,
-    'agent'
-        when identity?.actorIsSubagent == true &&
-            actorId != null &&
-            actorId.isNotEmpty =>
-      'subagent · ${_compactNativeIdentity(actorId)}',
-    'agent' when actorId != null && actorId.isNotEmpty =>
-      '${identity?.client ?? 'agent'} · ${_compactNativeIdentity(actorId)}',
-    'isolated_subagent' => copy.format('capture.conversation_subagent', {
-      'time': TimeFormat(copy).compact(conversation.firstObservedAt),
-    }),
-    'pending_exchange' => copy.format('capture.conversation_pending', {
-      'time': TimeFormat(
-        copy,
-      ).compact(conversation.firstObservedAt, seconds: true),
-    }),
-    'isolated_exchange' => copy.format('capture.conversation_exchange', {
-      'time': TimeFormat(
-        copy,
-      ).compact(conversation.firstObservedAt, seconds: true),
-    }),
-    _ when displayName != null && displayName.isNotEmpty => displayName,
-    _ => copy.format('capture.conversation_numbered', {'number': index + 1}),
-  };
-}
+) => captureConversationTitle(copy, conversation, index);
 
 String _captureConversationTooltip(
   AppCopy copy,
@@ -2482,11 +2442,6 @@ String _captureConversationTooltip(
     );
   }
   return lines.join('\n');
-}
-
-String _compactNativeIdentity(String value) {
-  if (value.length <= 14) return value;
-  return '${value.substring(0, 8)}…${value.substring(value.length - 4)}';
 }
 
 IconData _captureConversationIcon(ConversationSummary conversation) =>

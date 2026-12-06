@@ -14,7 +14,7 @@ import (
 
 // Execute the actual raw JavaScript literals shipped by the Flutter starters,
 // not a separately maintained JavaScript implementation of their behavior.
-func annotationStarter(t *testing.T, name string, index int) messagetransform.Policy {
+func annotationStarter(t *testing.T, name string) messagetransform.Policy {
 	t.Helper()
 	data, err := os.ReadFile("../../ui/flutter_app/lib/features/workbench/code_library_view.dart")
 	if err != nil {
@@ -23,21 +23,21 @@ func annotationStarter(t *testing.T, name string, index int) messagetransform.Po
 	source := string(data)
 	raw := regexp.MustCompile(`(?s)r'''(.*?)'''`)
 	guardAt := strings.Index(source, "const _responseAnnotationRequest =")
-	starterAt := strings.Index(source, "String "+name+"(")
+	starterAt := strings.Index(source, "const "+name+" =")
 	if guardAt < 0 || starterAt < 0 {
 		t.Fatal("annotation starter was not found")
 	}
 	guard := raw.FindStringSubmatch(source[guardAt:])
-	scripts := raw.FindAllStringSubmatch(source[starterAt:], 3)
-	if len(guard) != 2 || len(scripts) != 3 {
+	script := raw.FindStringSubmatch(source[starterAt:])
+	if len(guard) != 2 || len(script) != 2 {
 		t.Fatal("annotation literal contract changed")
 	}
-	return messagetransform.Policy{RequestJavaScript: guard[1], ResponseJavaScript: "if (context.vibermateStructuredOutput === false) {\n" + scripts[index][1] + "\n}"}
+	return messagetransform.Policy{RequestJavaScript: guard[1], ResponseJavaScript: "if (context.vibermateStructuredOutput === false) {\n" + script[1] + "\n}"}
 }
 
 func TestAnnotationStarterWithoutRequestGuardDoesNotDecorate(t *testing.T) {
-	for _, name := range []string{"_turnTimeStarter", "_responseModelStarter"} {
-		policy := annotationStarter(t, name, 0)
+	for _, name := range []string{"_turnTimeStarterUnified", "_responseModelStarterUnified"} {
+		policy := annotationStarter(t, name)
 		policy.RequestJavaScript = ""
 		result, err := runMessageTransformSample(context.Background(), MessageTransformTestInput{WireProtocol: transformProtocolOpenAIResponses, Policy: policy})
 		if err != nil {
@@ -51,8 +51,8 @@ func TestAnnotationStarterWithoutRequestGuardDoesNotDecorate(t *testing.T) {
 
 func TestAnnotationStartersLeaveStructuredResultsUntouched(t *testing.T) {
 	protocols := []string{transformProtocolOpenAIResponses, transformProtocolOpenAIChat, transformProtocolAnthropicMessages}
-	for _, name := range []string{"_turnTimeStarter", "_responseModelStarter"} {
-		for index, protocol := range protocols {
+	for _, name := range []string{"_turnTimeStarterUnified", "_responseModelStarterUnified"} {
+		for _, protocol := range protocols {
 			for _, format := range []string{"absent", "text", "json_schema", "json_object", "future_format"} {
 				for _, streaming := range []bool{false, true} {
 					t.Run(fmt.Sprintf("%s/%s/%s/stream=%t", name, protocol, format, streaming), func(t *testing.T) {
@@ -93,7 +93,7 @@ func TestAnnotationStartersLeaveStructuredResultsUntouched(t *testing.T) {
 							response.Body = append(response.Body, []byte("data: "+event+"\n\n")...)
 						}
 						result, err := runMessageTransformSample(context.Background(), MessageTransformTestInput{
-							WireProtocol: protocol, Policy: annotationStarter(t, name, index),
+							WireProtocol: protocol, Policy: annotationStarter(t, name),
 							Sample: &MessageTransformTestSample{
 								Request:  MessageTransformTestRequest{Method: request.Method, Path: request.Path, Headers: request.Headers, Body: string(request.Body)},
 								Response: MessageTransformTestResponse{StatusCode: response.StatusCode, Headers: response.Headers, Streaming: streaming, Body: string(response.Body)},

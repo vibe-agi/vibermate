@@ -142,7 +142,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tested?.request.body, request);
       expect(tested?.response.body, response);
-      expect(find.text('Test passed'), findsOneWidget);
+      expect(find.text('No change to this request.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

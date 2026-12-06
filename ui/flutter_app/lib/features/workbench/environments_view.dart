@@ -48,12 +48,44 @@ final class EnvironmentsView extends StatefulWidget {
 final class _EnvironmentsViewState extends State<EnvironmentsView> {
   bool _masterVisible = true;
   double _masterWidth = ViberMetrics.masterPaneWidth;
+  bool _openingPendingEdit = false;
 
   WorkbenchController get controller => widget.controller;
   AppCopy get copy => widget.copy;
 
+  void _consumePendingRoutingEditIfAny(BuildContext context) {
+    if (_openingPendingEdit || controller.pendingRoutingEdit == null) return;
+    _openingPendingEdit = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _openingPendingEdit = false;
+      if (!mounted) return;
+      final pending = controller.takePendingRoutingEdit();
+      if (pending == null) return;
+      if (pending.createNew) {
+        _openNewEditor(
+          context,
+          initialName: pending.initialName,
+          initialClientEndpoints: pending.clientEndpoints,
+          openReviewImmediately: pending.openReviewImmediately,
+        );
+        return;
+      }
+      final env = (controller.data?.environments ?? const [])
+          .where((e) => e.id == pending.environmentId)
+          .firstOrNull;
+      if (env == null || env.systemOwned) return;
+      _openEditor(
+        context,
+        env,
+        initialClientEndpoints: pending.clientEndpoints,
+        openReviewImmediately: pending.openReviewImmediately,
+      );
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
+    _consumePendingRoutingEditIfAny(context);
     final environments =
         controller.data?.environments ?? const <EnvironmentRecord>[];
     return Column(
@@ -242,6 +274,8 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
     BuildContext context,
     EnvironmentRecord environment, {
     (String, String, String)? initialDefaultSwitch,
+    List<EnvironmentClientEndpoint>? initialClientEndpoints,
+    bool openReviewImmediately = false,
   }) {
     controller.clearEnvironmentReview();
     unawaited(
@@ -252,19 +286,31 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
             environment: environment,
             copy: copy,
             initialDefaultSwitch: initialDefaultSwitch,
+            initialClientEndpoints: initialClientEndpoints,
+            openReviewImmediately: openReviewImmediately,
           ),
         ),
       ),
     );
   }
 
-  void _openNewEditor(BuildContext context) {
+  void _openNewEditor(
+    BuildContext context, {
+    String? initialName,
+    List<EnvironmentClientEndpoint>? initialClientEndpoints,
+    bool openReviewImmediately = false,
+  }) {
     controller.clearEnvironmentReview();
     unawaited(
       Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (context) =>
-              _NewEnvironmentDialog(controller: controller, copy: copy),
+          builder: (context) => _NewEnvironmentDialog(
+            controller: controller,
+            copy: copy,
+            initialName: initialName,
+            initialClientEndpoints: initialClientEndpoints,
+            openReviewImmediately: openReviewImmediately,
+          ),
         ),
       ),
     );
@@ -2731,10 +2777,19 @@ String _endpointsSignature(List<EnvironmentClientEndpoint> list) =>
     jsonEncode([for (final item in list) item.toJson()]);
 
 final class _NewEnvironmentDialog extends StatefulWidget {
-  const _NewEnvironmentDialog({required this.controller, required this.copy});
+  const _NewEnvironmentDialog({
+    required this.controller,
+    required this.copy,
+    this.initialName,
+    this.initialClientEndpoints,
+    this.openReviewImmediately = false,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final String? initialName;
+  final List<EnvironmentClientEndpoint>? initialClientEndpoints;
+  final bool openReviewImmediately;
 
   @override
   State<_NewEnvironmentDialog> createState() => _NewEnvironmentDialogState();
@@ -2778,9 +2833,22 @@ final class _NewEnvironmentDialogState extends State<_NewEnvironmentDialog> {
   void initState() {
     super.initState();
     _retention = TextEditingController(text: '30');
+    if (widget.initialName != null && widget.initialName!.isNotEmpty) {
+      _name.text = widget.initialName!;
+      final slug = _environmentSlug(widget.initialName!);
+      _id.text = slug.isEmpty ? _fallbackId : slug;
+    }
+    if (widget.initialClientEndpoints != null) {
+      _clientEndpoints = widget.initialClientEndpoints!;
+    }
     _name.addListener(_onFieldChanged);
     _id.addListener(_onFieldChanged);
     _retention.addListener(_onFieldChanged);
+    if (widget.openReviewImmediately) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_review());
+      });
+    }
   }
 
   void _onFieldChanged() {
@@ -3561,12 +3629,16 @@ final class _EnvironmentEditorDialog extends StatefulWidget {
     required this.environment,
     required this.copy,
     this.initialDefaultSwitch,
+    this.initialClientEndpoints,
+    this.openReviewImmediately = false,
   });
 
   final WorkbenchController controller;
   final EnvironmentRecord environment;
   final AppCopy copy;
   final (String, String, String)? initialDefaultSwitch;
+  final List<EnvironmentClientEndpoint>? initialClientEndpoints;
+  final bool openReviewImmediately;
 
   @override
   State<_EnvironmentEditorDialog> createState() =>
@@ -3634,7 +3706,8 @@ final class _EnvironmentEditorDialogState
     _launchEnvironment = environment.launchEnvironment;
     _captureScope = environment.captureScope;
     _baseEndpointsSignature = _endpointsSignature(environment.clientEndpoints);
-    _clientEndpoints = environment.clientEndpoints;
+    _clientEndpoints =
+        widget.initialClientEndpoints ?? environment.clientEndpoints;
     if (widget.initialDefaultSwitch case (
       final clientEndpointId,
       final protocolPlanId,
@@ -3649,6 +3722,11 @@ final class _EnvironmentEditorDialogState
     }
     _name.addListener(_onFieldChanged);
     _retention.addListener(_onFieldChanged);
+    if (widget.openReviewImmediately) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_review());
+      });
+    }
   }
 
   void _onFieldChanged() {

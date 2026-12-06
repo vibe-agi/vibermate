@@ -137,15 +137,17 @@ void main() {
 
     final usedBy = find.byKey(const Key('code-library-used-by'));
     expect(usedBy, findsOneWidget);
-    final text = tester
-        .widget<Text>(find.descendant(of: usedBy, matching: find.byType(Text)))
-        .textSpan!
-        .toPlainText();
-    expect(text, contains('Used by'));
+    final texts = tester
+        .widgetList<Text>(
+          find.descendant(of: usedBy, matching: find.byType(Text)),
+        )
+        .map((w) => w.data ?? w.textSpan?.toPlainText() ?? '')
+        .join(' ');
+    expect(texts, contains('Runs in'));
     // Routing sets appear by their display name; the built-in one is
     // localized, the others keep their stored name.
     expect(
-      text,
+      texts,
       contains(
         environmentDisplayName(
           running,
@@ -153,7 +155,7 @@ void main() {
         ),
       ),
     );
-    expect(text, contains('client flows'));
+    expect(texts, contains('On in'));
 
     // What it did to recent requests, counted per request.
     await tester.ensureVisible(find.byKey(const Key('code-library-activity')));

@@ -4,11 +4,13 @@
 (function () {
   "use strict";
 
+  // settings:begin
   const replacement = {
     version: "0.0.0",
     installId: "00000000-0000-4000-8000-000000000001",
     userAgent: "vibermate-client/0.0.0"
   };
+  // settings:end
 
   // 只匹配完整头名。不同客户端不一定使用这些头；未知字段不会被猜测性改写。
   const versionHeaders = ["version", "x-client-version", "x-app-version", "x-codex-version"];

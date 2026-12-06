@@ -93,12 +93,51 @@ func (repository *memoryRepository) WriteTransform(
 	if actual != expected {
 		return CommitResult{Outcome: CommitConflict, ActualRevision: actual}, nil
 	}
+	if expected == 0 && len(repository.revisions[candidate.ID]) > 0 {
+		return CommitResult{Outcome: CommitConflict, ActualRevision: actual}, nil
+	}
 	if repository.revisions[candidate.ID] == nil {
 		repository.revisions[candidate.ID] = map[Revision]TransformRevision{}
 	}
 	repository.revisions[candidate.ID][candidate.Revision] = candidate
 	repository.current[candidate.ID] = candidate.Revision
 	return CommitResult{Outcome: CommitCommitted, Revision: candidate}, nil
+}
+
+func (repository *memoryRepository) ArchiveTransform(
+	_ context.Context,
+	id TransformID,
+	expected Revision,
+) (CommitResult, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	actual := repository.current[id]
+	if actual == 0 {
+		return CommitResult{}, ErrTransformNotFound
+	}
+	if actual != expected {
+		return CommitResult{Outcome: CommitConflict, ActualRevision: actual}, nil
+	}
+	repository.current[id] = 0
+	return CommitResult{Outcome: CommitCommitted}, nil
+}
+
+func (repository *memoryRepository) ArchiveAccountSelector(
+	_ context.Context,
+	id AccountSelectorID,
+	expected Revision,
+) (AccountSelectorCommitResult, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	actual := repository.selectorCurrent[id]
+	if actual == 0 {
+		return AccountSelectorCommitResult{}, ErrSelectorNotFound
+	}
+	if actual != expected {
+		return AccountSelectorCommitResult{Outcome: CommitConflict, ActualRevision: actual}, nil
+	}
+	repository.selectorCurrent[id] = 0
+	return AccountSelectorCommitResult{Outcome: CommitCommitted}, nil
 }
 
 func (repository *memoryRepository) LoadTransformRevision(
@@ -120,9 +159,15 @@ func (repository *memoryRepository) LoadCurrent(context.Context) (Catalog, error
 		catalog.Collections = append(catalog.Collections, collection)
 	}
 	for id, revision := range repository.current {
+		if revision == 0 {
+			continue
+		}
 		catalog.Transforms = append(catalog.Transforms, repository.revisions[id][revision])
 	}
 	for id, revision := range repository.selectorCurrent {
+		if revision == 0 {
+			continue
+		}
 		catalog.AccountSelectors = append(
 			catalog.AccountSelectors,
 			repository.selectorRevisions[id][revision],
