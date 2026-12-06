@@ -697,7 +697,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.section, WorkbenchSection.networkExits);
       final readsBeforeExitRefresh = api.egressProfileReads;
-      await controller.refresh();
+      await controller.refresh(manual: true);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(api.egressProfileReads, greaterThan(readsBeforeExitRefresh));

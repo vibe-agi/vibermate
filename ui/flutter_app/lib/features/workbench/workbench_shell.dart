@@ -209,7 +209,8 @@ final class _WorkbenchShellState extends State<WorkbenchShell> {
               child: Actions(
                 actions: {
                   _RefreshIntent: CallbackAction<_RefreshIntent>(
-                    onInvoke: (_) => unawaited(controller.refresh()),
+                    onInvoke: (_) =>
+                        unawaited(controller.refresh(manual: true)),
                   ),
                   _SearchIntent: CallbackAction<_SearchIntent>(
                     onInvoke: (_) {
@@ -314,7 +315,7 @@ final class _WorkbenchShellState extends State<WorkbenchShell> {
             'time': timeText,
           }),
           actionLabel: copy('status.attention.retry_now'),
-          onAction: () => unawaited(controller.refresh()),
+          onAction: () => unawaited(controller.refresh(manual: true)),
           secondaryActionLabel:
               controller.connectionStaleLong && controller.canRestartRuntime
               ? copy('status.attention.restart_runtime')
@@ -335,7 +336,7 @@ final class _WorkbenchShellState extends State<WorkbenchShell> {
             'time': timeText,
           }),
           actionLabel: copy('status.attention.retry_now'),
-          onAction: () => unawaited(controller.refresh()),
+          onAction: () => unawaited(controller.refresh(manual: true)),
           technicalDetails: failure.diagnostic ?? copy(failure.messageKey),
           technicalDetailsLabel: copy('common.technical_details'),
         ),
@@ -372,7 +373,7 @@ final class _WorkbenchShellState extends State<WorkbenchShell> {
               : copy('common.retry'),
           onAction: controller.canRestartRuntime
               ? () => unawaited(_confirmAndRestartRuntime(copy))
-              : () => unawaited(controller.refresh()),
+              : () => unawaited(controller.refresh(manual: true)),
           secondaryActionLabel: copy('status.attention.open_storage'),
           onSecondaryAction: controller.openStorageSettings,
           technicalDetails: technical,
@@ -399,7 +400,7 @@ final class _WorkbenchShellState extends State<WorkbenchShell> {
               : copy('common.retry'),
           onAction: controller.canRestartRuntime
               ? () => unawaited(_confirmAndRestartRuntime(copy))
-              : () => unawaited(controller.refresh()),
+              : () => unawaited(controller.refresh(manual: true)),
           technicalDetails: _runtimeStateLabel(copy, status.state),
           technicalDetailsLabel: copy('common.technical_details'),
         ),
@@ -1822,7 +1823,7 @@ final class _RuntimeStatusRow extends StatelessWidget {
           key: const Key('workbench-manual-refresh'),
           onPressed: controller.manualRefreshInFlight
               ? null
-              : () => unawaited(controller.refresh()),
+              : () => unawaited(controller.refresh(manual: true)),
           icon: refreshIcon,
           constraints: const BoxConstraints.tightFor(
             width: ViberMetrics.controlHeight,

@@ -2670,7 +2670,7 @@ final class WorkbenchController extends ChangeNotifier
 
   Future<void> refresh({
     bool selectDefaults = false,
-    bool manual = true,
+    bool manual = false,
   }) async {
     await _refreshDashboard(selectDefaults: selectDefaults, manual: manual);
   }
