@@ -3,6 +3,7 @@ package loopbackproxy
 import (
 	"context"
 
+	"github.com/vibe-agi/vibermate/internal/connectionevent"
 	"github.com/vibe-agi/vibermate/internal/connectionpolicy"
 	"github.com/vibe-agi/vibermate/internal/toolapproval"
 )
@@ -35,7 +36,8 @@ type askResolution struct {
 func (handler *Handler) resolveAsk(
 	ctx context.Context,
 	outcome connectionpolicy.Outcome,
-	ingressID string,
+	source connectionevent.Source,
+	sessionKey string,
 	host string,
 	port uint16,
 ) askResolution {
@@ -44,9 +46,11 @@ func (handler *Handler) resolveAsk(
 		return askResolution{outcome: outcome, reason: ReasonAskUnavailable}
 	}
 	answer, _ := handler.approvals.AskNetwork(ctx, toolapproval.NetworkAskRequest{
-		IngressID: ingressID,
-		Host:      host,
-		Port:      port,
+		IngressID:   source.IngressID,
+		SourceLabel: source.Label,
+		SessionKey:  sessionKey,
+		Host:        host,
+		Port:        port,
 	})
 	if answer.Allowed {
 		outcome.Decision = connectionpolicy.DecisionAllow

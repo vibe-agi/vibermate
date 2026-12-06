@@ -746,7 +746,7 @@ void main() {
     await tester.pump();
     expect(find.text('actual native text'), findsOneWidget);
     expect(find.byType(Image), findsOneWidget);
-    expect(find.text("Client's existing login"), findsWidgets);
+    expect(find.text("Uses the agent's own sign-in"), findsWidgets);
     expect(find.text('User'), findsNothing);
     expect(find.text('Agent'), findsNothing);
     expect(tester.takeException(), isNull);

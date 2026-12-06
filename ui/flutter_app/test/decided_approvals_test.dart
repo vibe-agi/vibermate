@@ -108,16 +108,55 @@ void main() {
         find.textContaining('Allowed once · registry.npmjs.org:443'),
         findsOneWidget,
       );
-      // A remembered refusal reads differently from a one-off.
+      // A remembered block reads differently from a one-off.
       expect(
-        find.textContaining('Always refused · telemetry.example.net:443'),
+        find.textContaining('Always blocked · telemetry.example.net:443'),
         findsOneWidget,
       );
       expect(find.textContaining('decided by a person'), findsNWidgets(2));
-      // An expired question was decided by nobody.
-      expect(find.textContaining('Expired · pypi.org:443'), findsOneWidget);
+      // An expired network question states it was blocked with no answer in time.
+      expect(
+        find.textContaining('Blocked: no answer in time · pypi.org:443'),
+        findsOneWidget,
+      );
       expect(find.textContaining('nobody answered in time'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('deciding an approval adds it to Decided recently immediately', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const ViberMateApp(previewMode: true, preferChinese: false),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('workbench-tab-network')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(
+        const Key('approval-approval-network-github-allow-once-request'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Allowed github.com:443 once.'), findsOneWidget);
+    final decidedHeader = find.byKey(const Key('approvals-decided'));
+    await tester.dragUntilVisible(
+      decidedHeader,
+      find.byType(ListView).last,
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Allowed once · github.com:443'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 }

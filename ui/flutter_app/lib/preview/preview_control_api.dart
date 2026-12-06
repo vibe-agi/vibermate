@@ -94,26 +94,160 @@ final class PreviewControlApi
     String part, {
     String? cursor,
   }) => throw UnsupportedError('No native content in preview');
+  bool _nativeApprovalResolved = false;
+
+  NativeApproval _buildPreviewNativeApproval({String state = 'pending'}) {
+    final expiresAt = DateTime.now()
+        .toUtc()
+        .add(const Duration(minutes: 8))
+        .toIso8601String();
+    final map = <String, Object?>{
+      'id': 'a' * 32,
+      'operationId': 'b' * 32,
+      'captureKey': 'managed_run:run-2',
+      'environment': {'id': 'work', 'revision': 1, 'digest': '1' * 64},
+      'revision': state == 'pending' ? 1 : 2,
+      'state': state,
+      'expiresAt': expiresAt,
+      'bindingDigest': '2' * 64,
+      'previewState': state == 'pending' ? 'available' : 'unavailable',
+      'credentialOwner': 'original_client',
+      if (state == 'pending')
+        'preview': {
+          'truncated': false,
+          'intents': [
+            {
+              'toolName': 'read_file',
+              'action': 'tool_call',
+              'target': 'https://mcp.workspace.example',
+              'truncated': false,
+              'arguments': {
+                'path': 'internal/toolapproval/authority.go',
+                'start_line': 120,
+                'end_line': 210,
+                'encoding': 'utf-8',
+                'include_line_numbers': true,
+                'workspace': 'vibermate',
+                'reason': 'Inspect approval wait handling before editing',
+              },
+            },
+          ],
+        },
+    };
+    return NativeApproval.fromJson(map, 'managed_run:run-2');
+  }
+
   @override
   Future<NativeApprovalPage> nativeApprovals(
     String captureKey, {
     String cursor = '',
     int limit = 50,
-  }) async => NativeApprovalPage(const [], '');
+  }) async {
+    _requireOpen();
+    if (!_seedConfiguration ||
+        _nativeApprovalResolved ||
+        captureKey != 'managed_run:run-2' ||
+        cursor.isNotEmpty) {
+      return const NativeApprovalPage([], '');
+    }
+    return NativeApprovalPage([_buildPreviewNativeApproval()], '');
+  }
+
   @override
-  Future<NativeApproval> nativeApproval(String captureKey, String approvalId) =>
-      throw UnsupportedError('No native approvals in preview');
+  Future<NativeApproval> nativeApproval(
+    String captureKey,
+    String approvalId,
+  ) async {
+    _requireOpen();
+    if (!_seedConfiguration ||
+        captureKey != 'managed_run:run-2' ||
+        approvalId != 'a' * 32) {
+      throw const ControlProblem(
+        status: 404,
+        reasonCode: 'approval_not_found',
+        messageKey: 'error.approval_not_found',
+      );
+    }
+    return _buildPreviewNativeApproval(
+      state: _nativeApprovalResolved ? 'allowed' : 'pending',
+    );
+  }
+
   @override
   Future<NativeSessionApprovalPage> nativeApprovalsAcrossSessions({
     String cursor = '',
     int limit = 50,
-  }) async => const NativeSessionApprovalPage([], '');
+  }) async {
+    _requireOpen();
+    if (!_seedConfiguration || _nativeApprovalResolved || cursor.isNotEmpty) {
+      return const NativeSessionApprovalPage([], '');
+    }
+    final approval = _buildPreviewNativeApproval();
+    final sessionApproval = NativeSessionApproval.fromJson({
+      'captureDisplayName': 'Codex',
+      'approval': {
+        'id': approval.id,
+        'operationId': approval.operationId,
+        'captureKey': approval.captureKey,
+        'environment': {
+          'id': approval.environment.id,
+          'revision': approval.environment.revision,
+          'digest': approval.environment.digest,
+        },
+        'revision': approval.revision,
+        'state': approval.state,
+        'expiresAt': approval.expiresAt.toIso8601String(),
+        'bindingDigest': approval.bindingDigest,
+        'previewState': approval.previewState,
+        'credentialOwner': approval.credentialOwner,
+        'preview': {
+          'truncated': false,
+          'intents': [
+            {
+              'toolName': 'read_file',
+              'action': 'tool_call',
+              'target': 'https://mcp.workspace.example',
+              'truncated': false,
+              'arguments': {
+                'path': 'internal/toolapproval/authority.go',
+                'start_line': 120,
+                'end_line': 210,
+                'encoding': 'utf-8',
+                'include_line_numbers': true,
+                'workspace': 'vibermate',
+                'reason': 'Inspect approval wait handling before editing',
+              },
+            },
+          ],
+        },
+      },
+    });
+    return NativeSessionApprovalPage([sessionApproval], '');
+  }
+
   @override
   Future<NativeApproval> decideNativeApproval(
     String captureKey,
     NativeApproval approval,
     NativeDecision decision,
-  ) => throw UnsupportedError('No native approvals in preview');
+  ) async {
+    _requireOpen();
+    if (!_seedConfiguration ||
+        _nativeApprovalResolved ||
+        captureKey != 'managed_run:run-2' ||
+        approval.id != 'a' * 32) {
+      throw const ControlProblem(
+        status: 409,
+        reasonCode: 'revision_conflict',
+        messageKey: 'error.revision_conflict',
+      );
+    }
+    _nativeApprovalResolved = true;
+    return _buildPreviewNativeApproval(
+      state: decision == NativeDecision.allowOnce ? 'allowed' : 'denied',
+    );
+  }
+
   RuntimeUsageCollection _usageCollection = RuntimeUsageCollection(
     enabled: true,
     retentionDays: 365,
@@ -965,6 +1099,14 @@ final class PreviewControlApi
         host: 'github.com',
         port: null,
       ),
+      ConnectionRule(
+        id: 'remembered.telemetry443preview01',
+        priority: 100,
+        decision: 'deny',
+        match: 'exact_host_port',
+        host: 'telemetry.example.net',
+        port: 443,
+      ),
     ],
     mode: 'ask_unknown',
   );
@@ -1030,8 +1172,10 @@ final class PreviewControlApi
     routeId: null,
     routeRevision: null,
     target: const ApprovalTarget(host: 'github.com', port: 443),
-    subjectRefs: const ['connection-preview-1', 'connection-preview-2'],
-    subjectLabels: const ['Claude Code · vibermate', 'Codex · gateway'],
+    subjectRefs: const ['github.com:443'],
+    subjectLabels: const ['github.com'],
+    sourceLabels: const ['Claude Code', 'Codex'],
+    sessionKeys: const ['managed_run:run-1', 'managed_run:run-2'],
     requestCount: 3,
     waiterCount: 2,
     choices: const [
@@ -1073,18 +1217,24 @@ final class PreviewControlApi
       sourceConfidence: 'verified',
       environmentId: index < 12 ? 'work' : 'research',
       environmentName: index < 12 ? 'Work' : 'Research',
-      requestedHost: switch (index % 4) {
-        0 => 'api.anthropic.com',
-        1 => 'api.openai.com',
-        2 => 'github.com',
-        _ => 'tokyo.orbitrelay.example',
-      },
-      observedSni: index % 4 == 2 ? 'github.com' : null,
+      requestedHost: index == 7
+          ? 'github.com'
+          : switch (index % 4) {
+              0 => 'api.anthropic.com',
+              1 => 'api.openai.com',
+              2 => 'github.com',
+              _ => 'tokyo.orbitrelay.example',
+            },
+      observedSni: index == 7 || index % 4 == 2 ? 'github.com' : null,
       routeHost: null,
       ip: '203.0.113.${index + 10}',
       port: 443,
       decision: index == 7 ? 'ask' : 'allow',
-      ruleId: index == 7 ? 'review-source-control' : 'allow-anthropic',
+      ruleId: index == 7 || index % 4 == 2
+          ? 'review-source-control'
+          : index % 4 == 0
+          ? 'allow-anthropic'
+          : 'mode.monitor',
       egressScope: 'network',
       egressSource: 'network_rule',
       decryption: index % 5 == 0 ? 'blind' : 'mitm',
@@ -1093,8 +1243,8 @@ final class PreviewControlApi
           : index < 3
           ? 'connected'
           : 'closed',
-      bytesUp: 640 + index * 71,
-      bytesDown: 2048 + index * 139,
+      bytesUp: index == 7 ? 0 : 640 + index * 71,
+      bytesDown: index == 7 ? 0 : 2048 + index * 139,
       // Connections 1..18 stay within the last hour so today's egress attempts
       // and session requests that reference them remain consistent; 19..27 are
       // unreferenced earlier-day connections (over 24 h back in every time zone)
@@ -1102,12 +1252,12 @@ final class PreviewControlApi
       startedAt: index < 18
           ? _now.subtract(Duration(minutes: index * 3 + 1))
           : _now.subtract(Duration(hours: 26, minutes: (index - 18) * 7 + 1)),
-      endedAt: index < 3
+      endedAt: index < 3 || index == 7
           ? null
           : index < 18
           ? _now.subtract(Duration(minutes: index * 3))
           : _now.subtract(Duration(hours: 26, minutes: (index - 18) * 7)),
-      outcome: index < 3 ? null : 'completed',
+      outcome: index < 3 || index == 7 ? null : 'completed',
       errorClass: null,
     ),
   );
@@ -5242,6 +5392,8 @@ final class PreviewControlApi
       target: approval.target,
       subjectRefs: approval.subjectRefs,
       subjectLabels: approval.subjectLabels,
+      sourceLabels: approval.sourceLabels,
+      sessionKeys: approval.sessionKeys,
       requestCount: approval.requestCount,
       waiterCount: approval.waiterCount,
       choices: approval.choices,
@@ -5252,6 +5404,31 @@ final class PreviewControlApi
       decisionScope: choice.scope,
       terminalReason: choice.decision == 'deny' ? 'user_denied' : null,
     );
+    if (choice.scope == 'host_port' && approval.target != null) {
+      final target = approval.target!;
+      final decision = choice.decision == 'deny' ? 'deny' : 'allow';
+      final remembered = ConnectionRule(
+        id: 'remembered.${approval.id.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '')}',
+        priority: 100,
+        decision: decision,
+        match: 'exact_host_port',
+        host: target.host,
+        port: target.port,
+      );
+      final updatedRules = [
+        for (final rule in _rules.rules)
+          if (!(rule.match == 'exact_host_port' &&
+              rule.host == target.host &&
+              rule.port == target.port))
+            rule,
+        remembered,
+      ];
+      _rules = ConnectionRuleSet(
+        revision: _rules.revision + 1,
+        rules: List.unmodifiable(updatedRules),
+        mode: _rules.mode,
+      );
+    }
     return _approval;
   }
 

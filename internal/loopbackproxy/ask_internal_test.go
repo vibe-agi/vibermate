@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/vibe-agi/vibermate/internal/connectionevent"
 	"github.com/vibe-agi/vibermate/internal/connectionpolicy"
 	"github.com/vibe-agi/vibermate/internal/toolapproval"
 )
@@ -79,7 +80,8 @@ func TestNoAskFailureProducesAnAllow(t *testing.T) {
 			resolution := failure.handler.resolveAsk(
 				context.Background(),
 				askingOutcome(),
-				"run-1",
+				connectionevent.Source{IngressID: "run-1"},
+				"",
 				"api.example.com",
 				443,
 			)
@@ -105,7 +107,8 @@ func TestAnAnsweredAskStillNamesTheRuleThatAsked(t *testing.T) {
 	resolution := handler.resolveAsk(
 		context.Background(),
 		askingOutcome(),
-		"run-1",
+		connectionevent.Source{IngressID: "run-1"},
+		"",
 		"api.example.com",
 		443,
 	)
@@ -131,14 +134,17 @@ func TestAnAskCarriesOnlyTheTargetAndTheIngress(t *testing.T) {
 	handler.resolveAsk(
 		context.Background(),
 		askingOutcome(),
-		"run-7",
+		connectionevent.Source{IngressID: "run-7", Label: "Claude Code"},
+		"managed_run:run-7",
 		"api.example.com",
 		8443,
 	)
 	if stub.asked != (toolapproval.NetworkAskRequest{
-		IngressID: "run-7",
-		Host:      "api.example.com",
-		Port:      8443,
+		IngressID:   "run-7",
+		SourceLabel: "Claude Code",
+		SessionKey:  "managed_run:run-7",
+		Host:        "api.example.com",
+		Port:        8443,
 	}) {
 		t.Fatalf("asked = %+v", stub.asked)
 	}

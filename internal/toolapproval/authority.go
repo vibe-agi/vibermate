@@ -131,11 +131,14 @@ type Authority struct {
 	closing bool
 	active  int
 	waiters *waiterRegistry
-	// ephemeralSubjectLabels contains no-store display evidence, such as the
-	// exact artifact path evaluated for a recognized-client launch. Durable
-	// records keep only safe labels; this map exists for the current process and
-	// is cleared as soon as the pending question terminates.
+	// ephemeralSubjectLabels, ephemeralSourceLabels, and ephemeralSessionKeys
+	// contain no-store live display evidence (such as the artifact path for a
+	// client-root ask, or the asking programs and sessions for a network ask).
+	// Durable records keep only safe labels; these maps exist for the current
+	// process and are cleared as soon as the pending question terminates.
 	ephemeralSubjectLabels map[string][]string
+	ephemeralSourceLabels  map[string][]string
+	ephemeralSessionKeys   map[string][]string
 	changed                chan struct{}
 }
 
@@ -162,6 +165,8 @@ func New(ctx context.Context, options Options) (*Authority, error) {
 		recovery:               recovery,
 		waiters:                newWaiterRegistry(),
 		ephemeralSubjectLabels: make(map[string][]string),
+		ephemeralSourceLabels:  make(map[string][]string),
+		ephemeralSessionKeys:   make(map[string][]string),
 		changed:                make(chan struct{}),
 	}, nil
 }
@@ -432,6 +437,8 @@ func (authority *Authority) Shutdown(ctx context.Context) error {
 	}
 	authority.mu.Lock()
 	clear(authority.ephemeralSubjectLabels)
+	clear(authority.ephemeralSourceLabels)
+	clear(authority.ephemeralSessionKeys)
 	authority.notifyLocked()
 	for authority.active != 0 {
 		changed := authority.changed
@@ -510,12 +517,49 @@ func (authority *Authority) rememberEphemeralSubjectLabels(
 	authority.mu.Unlock()
 }
 
+func (authority *Authority) rememberEphemeralAskContext(
+	approvalID string,
+	sourceLabel string,
+	sessionKey string,
+) {
+	if authority == nil || approvalID == "" {
+		return
+	}
+	sourceValid := validateIdentity("approval source label", sourceLabel) == nil
+	sessionValid := validateIdentity("approval session key", sessionKey) == nil
+	if !sourceValid && !sessionValid {
+		return
+	}
+	authority.mu.Lock()
+	if sourceValid {
+		if authority.ephemeralSourceLabels == nil {
+			authority.ephemeralSourceLabels = make(map[string][]string)
+		}
+		existing := authority.ephemeralSourceLabels[approvalID]
+		if len(existing) < MaxToolIntents && !slices.Contains(existing, sourceLabel) {
+			authority.ephemeralSourceLabels[approvalID] = append(existing, sourceLabel)
+		}
+	}
+	if sessionValid {
+		if authority.ephemeralSessionKeys == nil {
+			authority.ephemeralSessionKeys = make(map[string][]string)
+		}
+		existing := authority.ephemeralSessionKeys[approvalID]
+		if len(existing) < MaxToolIntents && !slices.Contains(existing, sessionKey) {
+			authority.ephemeralSessionKeys[approvalID] = append(existing, sessionKey)
+		}
+	}
+	authority.mu.Unlock()
+}
+
 func (authority *Authority) forgetEphemeralSubjectLabels(approvalID string) {
 	if authority == nil || approvalID == "" {
 		return
 	}
 	authority.mu.Lock()
 	delete(authority.ephemeralSubjectLabels, approvalID)
+	delete(authority.ephemeralSourceLabels, approvalID)
+	delete(authority.ephemeralSessionKeys, approvalID)
 	authority.mu.Unlock()
 }
 
@@ -526,9 +570,17 @@ func (authority *Authority) viewOf(record Record) View {
 	}
 	authority.mu.Lock()
 	labels := slices.Clone(authority.ephemeralSubjectLabels[record.ID])
+	sources := slices.Clone(authority.ephemeralSourceLabels[record.ID])
+	sessions := slices.Clone(authority.ephemeralSessionKeys[record.ID])
 	authority.mu.Unlock()
 	if len(labels) == len(view.SubjectRefs) {
 		view.SubjectLabels = labels
+	}
+	if len(sources) > 0 {
+		view.SourceLabels = sources
+	}
+	if len(sessions) > 0 {
+		view.SessionKeys = sessions
 	}
 	return view
 }

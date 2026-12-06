@@ -559,7 +559,7 @@ func (handler *Handler) ServeHTTP(
 	if cleartextForward {
 		policyHost, policyPort := policyTarget(request, true)
 		outcome, denialReason := handler.decideConnection(
-			request.Context(), source.IngressID, policyHost, policyPort,
+			request.Context(), source, capture.Key(), policyHost, policyPort,
 		)
 		if outcome.Decision != connectionpolicy.DecisionAllow {
 			if handler.denyConnection(request.Context(), audit, source, denialReason) != nil {
@@ -681,7 +681,7 @@ func (handler *Handler) ServeHTTP(
 	binding := connectionLease.Binding()
 	policyHost, policyPort := policyTarget(request, false)
 	outcome, denialReason := handler.decideConnection(
-		request.Context(), source.IngressID, policyHost, policyPort,
+		request.Context(), source, capture.Key(), policyHost, policyPort,
 	)
 	if outcome.Decision != connectionpolicy.DecisionAllow {
 		if handler.denyConnection(request.Context(), audit, source, denialReason) != nil {
@@ -1605,7 +1605,8 @@ func (handler *Handler) rules() connectionpolicy.RuleSet {
 
 func (handler *Handler) decideConnection(
 	ctx context.Context,
-	ingressID string,
+	source connectionevent.Source,
+	sessionKey string,
 	host string,
 	port uint16,
 ) (connectionpolicy.Outcome, ReasonCode) {
@@ -1614,7 +1615,7 @@ func (handler *Handler) decideConnection(
 	if outcome.Decision != connectionpolicy.DecisionAsk {
 		return outcome, reason
 	}
-	resolution := handler.resolveAsk(ctx, outcome, ingressID, host, port)
+	resolution := handler.resolveAsk(ctx, outcome, source, sessionKey, host, port)
 	if resolution.reason != "" {
 		reason = resolution.reason
 	}

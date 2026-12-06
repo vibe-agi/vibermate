@@ -19,12 +19,15 @@ type NetworkAskOutcome struct {
 }
 
 // NetworkAskRequest is one connection waiting on a person. It carries the
-// target and the ingress that asked, and nothing else: a connection that has
-// not been dialled has no path, header, body, or credential to describe.
+// target, the ingress that asked, and optional live attribution (source label
+// and session key), and nothing else: a connection that has not been dialled
+// has no path, header, body, or credential to describe.
 type NetworkAskRequest struct {
-	IngressID string
-	Host      string
-	Port      uint16
+	IngressID   string
+	SourceLabel string
+	SessionKey  string
+	Host        string
+	Port        uint16
 }
 
 func (request NetworkAskRequest) validate() error {
@@ -81,7 +84,10 @@ func (authority *Authority) AskNetwork(
 		// A held connection can wait out the installation's full budget: it
 		// is already open and nothing else is blocked behind this answer.
 		authority.config.DecisionTimeout,
-		nil,
+		ephemeralAskEvidence{
+			sourceLabel: strings.TrimSpace(request.SourceLabel),
+			sessionKey:  strings.TrimSpace(request.SessionKey),
+		},
 		func(identifier string, now time.Time) Record {
 			return Record{
 				ID:            identifier,
@@ -108,6 +114,12 @@ func (authority *Authority) AskNetwork(
 	return denied(reason), nil
 }
 
+type ephemeralAskEvidence struct {
+	subjectLabels []string
+	sourceLabel   string
+	sessionKey    string
+}
+
 // awaitDecision is the waiting itself, shared by every kind that blocks a
 // caller on a person. It was extracted rather than copied because the parts
 // that are easy to get subtly wrong — publishing an entry before its record is
@@ -128,7 +140,7 @@ func (authority *Authority) awaitDecision(
 	ctx context.Context,
 	aggregateKey string,
 	budget time.Duration,
-	ephemeralSubjectLabels []string,
+	ephemeral ephemeralAskEvidence,
 	build func(identifier string, now time.Time) Record,
 ) (bool, string, error) {
 	operation := ctx
@@ -157,7 +169,12 @@ func (authority *Authority) awaitDecision(
 	waitingOn := entry.recordID
 	authority.rememberEphemeralSubjectLabels(
 		waitingOn,
-		ephemeralSubjectLabels,
+		ephemeral.subjectLabels,
+	)
+	authority.rememberEphemeralAskContext(
+		waitingOn,
+		ephemeral.sourceLabel,
+		ephemeral.sessionKey,
 	)
 	// Waiting is bounded from the moment the caller arrives, including the
 	// wait for the question itself to become durable.
