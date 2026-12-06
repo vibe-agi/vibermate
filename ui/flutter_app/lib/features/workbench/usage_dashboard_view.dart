@@ -2767,9 +2767,11 @@ final class _UsageGroupTableState extends State<UsageGroupTable> {
       children: [
         Row(
           children: [
-            Text(
-              copy('usage.breakdown.title'),
-              style: Theme.of(context).textTheme.titleMedium,
+            Flexible(
+              child: Text(
+                copy('usage.breakdown.title'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
             ),
             if (!widget.modelsOnly && _groupBy == 'project') ...[
               const SizedBox(width: 4),
