@@ -1486,7 +1486,7 @@ final class _NavItemState extends State<_NavItem> {
             ? TooltipTriggerMode.manual
             : null,
         child: Semantics(
-          label: semanticLabel,
+          label: tooltipText,
           selected: widget.selected,
           button: true,
           excludeSemantics: true,

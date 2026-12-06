@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -355,7 +356,12 @@ void main() {
       );
       expect(find.text('Needs attention'), findsOneWidget);
       expect(find.text('Open storage settings'), findsOneWidget);
-      expect(find.text('Restart Runtime'), findsOneWidget);
+      if (kIsWeb) {
+        expect(find.text('Restart Runtime'), findsNothing);
+        expect(find.text('Retry'), findsOneWidget);
+      } else {
+        expect(find.text('Restart Runtime'), findsOneWidget);
+      }
 
       // Expanding `+more` reveals recording failure and waiting approvals.
       await tester.tap(find.byKey(const Key('attention-slot-toggle-more')));
@@ -366,20 +372,22 @@ void main() {
       );
       expect(find.byKey(const Key('approval-attention-slot')), findsOneWidget);
 
-      // Clicking Restart Runtime asks for confirmation first and explains
-      // impact on running agents.
-      await tester.tap(find.text('Restart Runtime'));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('restart-runtime-confirm-dialog')),
-        findsOneWidget,
-      );
-      expect(find.text('Restart ViberMate Runtime?'), findsOneWidget);
-      expect(restarted, isFalse);
+      if (!kIsWeb) {
+        // Clicking Restart Runtime asks for confirmation first and explains
+        // impact on running agents.
+        await tester.tap(find.text('Restart Runtime'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('restart-runtime-confirm-dialog')),
+          findsOneWidget,
+        );
+        expect(find.text('Restart ViberMate Runtime?'), findsOneWidget);
+        expect(restarted, isFalse);
 
-      await tester.tap(find.byKey(const Key('restart-runtime-confirm')));
-      await tester.pumpAndSettle();
-      expect(restarted, isTrue);
+        await tester.tap(find.byKey(const Key('restart-runtime-confirm')));
+        await tester.pumpAndSettle();
+        expect(restarted, isTrue);
+      }
 
       // Open storage settings navigates to Settings › Safety and data.
       await tester.tap(find.text('Open storage settings'));
@@ -478,7 +486,10 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       await tester.pump();
       expect(controller.connectionStaleLong, isTrue);
-      expect(find.text('Restart Runtime'), findsOneWidget);
+      expect(
+        find.text('Restart Runtime'),
+        kIsWeb ? findsNothing : findsOneWidget,
+      );
 
       // Recover and confirm staleness clears.
       api.failStatus = false;

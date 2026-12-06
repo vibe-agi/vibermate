@@ -1627,7 +1627,7 @@ final class _OriginalDestinationRow extends StatelessWidget {
 /// scripts, where it is sent, the account, and the network exit.
 /// Larger text needs proportionally more room.
 bool _fullPathTable(BuildContext context, double width) =>
-    width >= MediaQuery.textScalerOf(context).scale(14) / 14 * 660;
+    width >= MediaQuery.textScalerOf(context).scale(14) / 14 * 620;
 
 final class _PathAgentCell extends StatelessWidget {
   const _PathAgentCell({
