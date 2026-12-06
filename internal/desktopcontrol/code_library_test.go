@@ -130,6 +130,60 @@ func TestCodeLibraryPublishesImmutableAccountSelectorRevisions(t *testing.T) {
 	historical := environmentRequest(t, application, http.MethodGet,
 		"/api/v1/code-library/account-selectors/workspace/revisions/1", 0, "", nil)
 	assertAccountSelectorRevision(t, historical, 1, "selection.accountId = accounts[0].id;")
+
+	// Archiving hides the script from the library list while keeping historical revisions resolvable.
+	deleted := environmentRequest(t, application, http.MethodDelete,
+		"/api/v1/code-library/account-selectors/workspace", 2, "delete-selector-0001", nil)
+	var outcome desktopcontrol.DeletionResponse
+	if deleted.Code != http.StatusOK || json.Unmarshal(deleted.Body.Bytes(), &outcome) != nil || !outcome.Deleted {
+		t.Fatalf("delete selector status=%d outcome=%+v body=%s", deleted.Code, outcome, deleted.Body.Bytes())
+	}
+	afterDelete := environmentRequest(t, application, http.MethodGet, "/api/v1/code-library", 0, "", nil)
+	var afterListed struct {
+		AccountSelectors []struct {
+			ID string `json:"id"`
+		} `json:"accountSelectors"`
+	}
+	if afterDelete.Code != http.StatusOK || json.Unmarshal(afterDelete.Body.Bytes(), &afterListed) != nil ||
+		len(afterListed.AccountSelectors) != 0 {
+		t.Fatalf("after delete catalog status=%d listed=%+v", afterDelete.Code, afterListed)
+	}
+	stillReadable := environmentRequest(t, application, http.MethodGet,
+		"/api/v1/code-library/account-selectors/workspace/revisions/1", 0, "", nil)
+	assertAccountSelectorRevision(t, stillReadable, 1, "selection.accountId = accounts[0].id;")
+}
+
+func TestMessageTransformTestReturnsStructuredBlockedOutcome(t *testing.T) {
+	t.Parallel()
+	runtime := startRuntime(t)
+	defer shutdownRuntime(t, runtime)
+	application, err := desktopcontrol.New(desktopcontrol.Options{
+		Readiness: readyState(true), Status: runtime, Environments: runtime.Environments(),
+		Assignments: runtime.CaptureAssignments(), Activities: runtime.Activities(), Contents: runtime.ExchangeContents(),
+		Connections: runtime.ConnectionEvents(), Egress: runtime.EgressAttempts(),
+		Approvals: runtime.ToolApprovals(), Endpoints: runtime.UpstreamEndpoints(), Accounts: runtime.ProviderAccounts(),
+		CodeLibrary: runtime.CodeLibrary(), Offline: runtime, Clock: desktopcontrol.SystemClock{},
+		ManualCaptures: runtime.ManualCaptures(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := environmentRequest(t, application, http.MethodPost,
+		"/api/v1/message-transforms/actions/test", 0, "",
+		[]byte(`{
+			"wireProtocol":"anthropic_messages",
+			"policy":{"requestJavaScript":"runtime.block(\"secret-detected\");"}
+		}`))
+	if response.Code != http.StatusOK {
+		t.Fatalf("blocked transform test status=%d body=%s", response.Code, response.Body.Bytes())
+	}
+	var result desktopcontrol.MessageTransformTestResult
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatalf("decode result: %v", err)
+	}
+	if result.Outcome != "blocked" || result.Reason != "secret-detected" || result.Stage != "request" {
+		t.Fatalf("got outcome=%q reason=%q stage=%q", result.Outcome, result.Reason, result.Stage)
+	}
 }
 
 func assertTransformRevision(t *testing.T, response interface {

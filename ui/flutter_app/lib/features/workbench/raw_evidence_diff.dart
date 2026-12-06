@@ -349,3 +349,93 @@ String _truncate(String value) => value.length <= _maximumDisplayedValue
 
 String _pointer(String value) =>
     value.replaceAll('~', '~0').replaceAll('/', '~1');
+
+/// Computes structured header and JSON/text body changes between a before and
+/// after message transform test payload so Scripts' test result panel and
+/// Sessions' Compare dialog share one format.
+List<RawEvidenceChange> diffMessageTransformPayloads({
+  required Map<String, List<String>> beforeHeaders,
+  required String beforeBody,
+  required Map<String, List<String>> afterHeaders,
+  required String afterBody,
+}) {
+  final changes = <RawEvidenceChange>[];
+  Map<String, List<String>> normalize(Map<String, List<String>> source) => {
+    for (final entry in source.entries)
+      entry.key.toLowerCase(): List<String>.unmodifiable(entry.value),
+  };
+  _diffFields(
+    '/headers',
+    normalize(beforeHeaders),
+    normalize(afterHeaders),
+    changes,
+  );
+  if (beforeBody != afterBody) {
+    Object? leftJson;
+    Object? rightJson;
+    var parsedBoth = false;
+    try {
+      leftJson = jsonDecode(beforeBody);
+      rightJson = jsonDecode(afterBody);
+      parsedBoth = true;
+    } catch (_) {
+      parsedBoth = false;
+    }
+    if (parsedBoth) {
+      _diffJSON('', leftJson, rightJson, changes);
+    } else {
+      changes.add(
+        RawEvidenceChange(
+          kind: RawEvidenceChangeKind.changed,
+          path: '/body',
+          before: _truncate(beforeBody),
+          after: _truncate(afterBody),
+        ),
+      );
+    }
+  }
+  return List.unmodifiable(changes);
+}
+
+/// Formats a before → after value pair with shared prefix and suffix trimmed
+/// so long prompt/body strings highlight the exact substring that changed.
+String formatTrimmedChangeSnippet(
+  String? before,
+  String? after, {
+  int maxSegment = 48,
+}) {
+  final left = _stripOuterQuotes(before ?? '');
+  final right = _stripOuterQuotes(after ?? '');
+  if (before == null) return '+ ${_clipSegment(right, maxSegment)}';
+  if (after == null) return '− ${_clipSegment(left, maxSegment)}';
+  if (left.length <= maxSegment && right.length <= maxSegment) {
+    return '$left → $right';
+  }
+  var prefix = 0;
+  final minLen = left.length < right.length ? left.length : right.length;
+  while (prefix < minLen &&
+      left.codeUnitAt(prefix) == right.codeUnitAt(prefix)) {
+    prefix++;
+  }
+  var suffix = 0;
+  while (suffix < minLen - prefix &&
+      left.codeUnitAt(left.length - 1 - suffix) ==
+          right.codeUnitAt(right.length - 1 - suffix)) {
+    suffix++;
+  }
+  final leftCore = left.substring(prefix, left.length - suffix);
+  final rightCore = right.substring(prefix, right.length - suffix);
+  final lead = prefix > 0 ? '…' : '';
+  final tail = suffix > 0 ? '…' : '';
+  return '$lead${_clipSegment(leftCore, maxSegment)}$tail → $lead${_clipSegment(rightCore, maxSegment)}$tail';
+}
+
+String _stripOuterQuotes(String value) {
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value.substring(1, value.length - 1);
+  }
+  return value;
+}
+
+String _clipSegment(String value, int maxLen) =>
+    value.length <= maxLen ? value : '${value.substring(0, maxLen)}…';

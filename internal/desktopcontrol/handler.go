@@ -501,6 +501,7 @@ func New(options Options) (*Handler, error) {
 		handler.mux.HandleFunc("GET /api/v1/code-library", handler.listCodeLibrary)
 		handler.mux.HandleFunc("POST /api/v1/code-library/collections", handler.createCodeLibraryCollection)
 		handler.mux.HandleFunc("PUT /api/v1/code-library/transforms/{transformId}", handler.publishCodeLibraryTransform)
+		handler.mux.HandleFunc("DELETE /api/v1/code-library/transforms/{transformId}", handler.deleteCodeLibraryTransform)
 		handler.mux.HandleFunc(
 			"GET /api/v1/code-library/transforms/{transformId}/revisions/{transformRevision}",
 			handler.getCodeLibraryTransformRevision,
@@ -508,6 +509,10 @@ func New(options Options) (*Handler, error) {
 		handler.mux.HandleFunc(
 			"PUT /api/v1/code-library/account-selectors/{selectorId}",
 			handler.publishCodeLibraryAccountSelector,
+		)
+		handler.mux.HandleFunc(
+			"DELETE /api/v1/code-library/account-selectors/{selectorId}",
+			handler.deleteCodeLibraryAccountSelector,
 		)
 		handler.mux.HandleFunc(
 			"GET /api/v1/code-library/account-selectors/{selectorId}/revisions/{selectorRevision}",

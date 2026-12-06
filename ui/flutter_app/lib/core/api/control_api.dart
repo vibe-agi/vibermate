@@ -167,6 +167,11 @@ abstract interface class ControlApi {
     int revision,
   );
 
+  Future<DeletionOutcome> deleteCodeLibraryTransform({
+    required String id,
+    required int expectedRevision,
+  });
+
   Future<CodeLibraryAccountSelectorRevision> publishCodeLibraryAccountSelector({
     required String id,
     required int expectedRevision,
@@ -179,6 +184,11 @@ abstract interface class ControlApi {
     String id,
     int revision,
   );
+
+  Future<DeletionOutcome> deleteCodeLibraryAccountSelector({
+    required String id,
+    required int expectedRevision,
+  });
 
   Future<EgressProfileCatalog> egressProfiles();
 
@@ -1307,6 +1317,46 @@ final class HttpControlApi
         '/api/v1/code-library/transforms/${Uri.encodeComponent(id)}/revisions/$revision',
       ),
       'codeLibraryTransformRevision',
+    );
+  }
+
+  @override
+  Future<DeletionOutcome> deleteCodeLibraryTransform({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    if (expectedRevision < 1) {
+      throw const ControlContractException(
+        'Code Library expected revision is invalid',
+      );
+    }
+    return DeletionOutcome.fromJson(
+      await _mutation(
+        'DELETE',
+        '/api/v1/code-library/transforms/${Uri.encodeComponent(id)}',
+        expectedRevision: expectedRevision,
+      ),
+      'codeLibraryTransformDelete',
+    );
+  }
+
+  @override
+  Future<DeletionOutcome> deleteCodeLibraryAccountSelector({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    if (expectedRevision < 1) {
+      throw const ControlContractException(
+        'Code Library expected revision is invalid',
+      );
+    }
+    return DeletionOutcome.fromJson(
+      await _mutation(
+        'DELETE',
+        '/api/v1/code-library/account-selectors/${Uri.encodeComponent(id)}',
+        expectedRevision: expectedRevision,
+      ),
+      'codeLibraryAccountSelectorDelete',
     );
   }
 

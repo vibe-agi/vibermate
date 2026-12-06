@@ -10,6 +10,7 @@ import 'package:vibermate_app/core/i18n/app_copy.dart';
 import 'package:vibermate_app/features/workbench/account_selector_editor.dart';
 import 'package:vibermate_app/features/workbench/built_in_script_templates.g.dart';
 import 'package:vibermate_app/features/workbench/code_library_view.dart';
+import 'package:vibermate_app/features/workbench/script_settings_helper.dart';
 import 'package:vibermate_app/features/workbench/workbench_controller.dart';
 import 'package:vibermate_app/preview/preview_control_api.dart';
 import 'package:vibermate_app/preview/preview_terminal_command.dart';
@@ -17,9 +18,9 @@ import 'package:vibermate_app/preview/preview_terminal_command.dart';
 import 'code_library_contract.dart';
 
 const _protocolLabels = <String, String>{
-  'anthropic_messages': 'Anthropic Messages',
-  'openai_responses': 'OpenAI Responses',
-  'openai_chat': 'OpenAI Chat',
+  'anthropic_messages': 'Claude Code · Anthropic Messages',
+  'openai_responses': 'Codex · OpenAI Responses',
+  'openai_chat': 'OpenAI Chat · Chat Completions',
 };
 
 const _transformLabels = <String, String>{
@@ -85,7 +86,10 @@ void main() {
             find.byKey(const Key('code-library-transform-starter')),
           );
           await tester.pumpAndSettle();
-          await tester.tap(find.text(_transformLabels[starter.key]!).last);
+          final starterOption = find.text(_transformLabels[starter.key]!).last;
+          await tester.ensureVisible(starterOption);
+          await tester.pumpAndSettle();
+          await tester.tap(starterOption);
           await tester.pumpAndSettle();
           await tester.tap(
             find.byKey(const Key('code-library-transform-next')),
@@ -97,7 +101,18 @@ void main() {
               const Key('environment-transform-request-new-transform'),
             ),
           );
-          expect(request.controller?.text, protocol.value.request);
+          if (starter.key == 'agentIds') {
+            expect(
+              stripScriptSettingsBlock(request.controller!.text),
+              stripScriptSettingsBlock(protocol.value.request),
+            );
+            expect(
+              usesPublicAgentIdPlaceholder(request.controller!.text),
+              isFalse,
+            );
+          } else {
+            expect(request.controller?.text, protocol.value.request);
+          }
           await tester.tap(
             find.byKey(
               const Key('environment-transform-tab-response-new-transform'),
@@ -165,23 +180,20 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.textContaining('Nothing is changed automatically'),
+        find.textContaining('Nothing changes automatically'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('code-library-template-compare')));
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('code-library-template-diff')),
-        findsOneWidget,
-      );
+      final diff = find.byKey(const Key('code-library-template-diff'));
+      expect(diff, findsOneWidget);
       expect(
         find.descendant(
-          of: find.byKey(const Key('code-library-template-request-current')),
+          of: diff,
           matching: find.textContaining('// local change'),
         ),
         findsOneWidget,
       );
-      final diff = find.byKey(const Key('code-library-template-diff'));
       await tester.tap(
         find.descendant(of: diff, matching: find.text('Response')),
       );
@@ -218,7 +230,10 @@ void main() {
         published.policy.requestJavaScript,
         builtInHideLocalIdentityRequest,
       );
-      expect(find.textContaining('Matches tested template'), findsOneWidget);
+      expect(
+        find.textContaining('Same as the tested built-in'),
+        findsOneWidget,
+      );
       expect(
         find.byKey(const Key('code-library-template-compare')),
         findsNothing,
@@ -233,23 +248,23 @@ void main() {
     (
       language: AppLanguage.english,
       title: 'Scripts',
-      transforms: 'Message transforms',
-      selectors: 'Account selection rules',
-      createTransform: 'New message transform',
-      createSelector: 'New account selection rule',
+      transforms: 'Message scripts',
+      selectors: 'Account rules',
+      createTransform: 'New message script',
+      createSelector: 'New account rule',
       viewCode: 'View code',
-      createFromExample: 'Create from example',
+      createFromExample: 'Create and publish',
       dismiss: 'Close',
     ),
     (
       language: AppLanguage.simplifiedChinese,
       title: '脚本库',
-      transforms: '消息变换',
-      selectors: '账号选择规则',
-      createTransform: '新建消息变换',
-      createSelector: '新建账号选择规则',
+      transforms: '消息脚本',
+      selectors: '账号规则',
+      createTransform: '新建消息脚本',
+      createSelector: '新建账号规则',
       viewCode: '查看代码',
-      createFromExample: '以此新建',
+      createFromExample: '新建并发布',
       dismiss: '关闭',
     ),
   ]) {
@@ -384,32 +399,15 @@ void main() {
         actions.take(3).map((finder) => tester.getTopLeft(finder).dy).toSet(),
         hasLength(1),
       );
-
-      final source = find.byKey(
-        const Key('code-library-starter-source-localIdentity'),
-      );
-      expect(source, findsOneWidget);
-      expect(
-        find.descendant(of: source, matching: find.byType(SelectionArea)),
-        findsOneWidget,
-      );
-      final richText = tester.widget<RichText>(
-        find.descendant(of: source, matching: find.byType(RichText)),
-      );
-      expect(richText.text.toPlainText(), localIdentityContract.request);
-      expect(richText.overflow, TextOverflow.clip);
-      final colors = <Color>{};
-      richText.text.visitChildren((span) {
-        if (span.style?.color case final color?) colors.add(color);
-        return true;
-      });
-      expect(colors.length, greaterThanOrEqualTo(3));
+      expect(find.text('Privacy'), findsOneWidget);
+      expect(find.text('Reply helpers'), findsOneWidget);
+      expect(find.text('/Users/alice → /__vmi1_home__'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
   testWidgets(
-    'account-selection cards expose exact selectable highlighted source',
+    'account-selection cards explain when to use them and open the rule editor',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(1180, 760));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -440,20 +438,20 @@ void main() {
         find.byKey(const Key('code-library-selector-starter-loginUser')),
         findsOneWidget,
       );
-      for (final contract in accountSelectorSourceContracts.entries) {
-        final source = find.byKey(
-          Key('code-library-selector-starter-source-${contract.key}'),
-        );
-        expect(source, findsOneWidget);
-        expect(
-          find.descendant(of: source, matching: find.byType(SelectionArea)),
-          findsOneWidget,
-        );
-        final richText = tester.widget<RichText>(
-          find.descendant(of: source, matching: find.byType(RichText)),
-        );
-        expect(richText.text.toPlainText(), contract.value);
-      }
+      expect(find.text('Pick an account per person'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('code-library-selector-starter-loginUser')),
+      );
+      await tester.pumpAndSettle();
+      final editor = tester.widget<TextField>(
+        find.byKey(
+          const Key('account-selector-source-starter-preview-loginUser'),
+        ),
+      );
+      expect(
+        editor.controller?.text,
+        accountSelectorSourceContracts['loginUser'],
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -507,33 +505,39 @@ void main() {
         find.byKey(const Key('code-library-starter-localIdentity')),
       );
       await tester.pumpAndSettle();
+      final request = tester.widget<TextField>(
+        find.byKey(
+          const Key(
+            'environment-transform-request-starter-preview-localIdentity',
+          ),
+        ),
+      );
+      expect(request.controller?.text, localIdentityContract.request);
+      await tester.tap(
+        find.byKey(
+          const Key(
+            'environment-transform-tab-response-starter-preview-localIdentity',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final response = tester.widget<TextField>(
+        find.byKey(
+          const Key(
+            'environment-transform-response-starter-preview-localIdentity',
+          ),
+        ),
+      );
+      expect(response.controller?.text, localIdentityContract.response);
+
       await tester.tap(
         find.byKey(
           const Key('environment-transform-save-starter-preview-localIdentity'),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('code-library-transform-next')));
-      await tester.pumpAndSettle();
-
-      final request = tester.widget<TextField>(
-        find.byKey(const Key('environment-transform-request-new-transform')),
-      );
-      expect(request.controller?.text, localIdentityContract.request);
-      await tester.tap(
-        find.byKey(
-          const Key('environment-transform-tab-response-new-transform'),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final response = tester.widget<TextField>(
-        find.byKey(const Key('environment-transform-response-new-transform')),
-      );
-      expect(response.controller?.text, localIdentityContract.response);
-
-      await tester.tap(
-        find.byKey(const Key('environment-transform-save-new-transform')),
-      );
+      // Dismiss the post-publish Turn on dialog.
+      await tester.tap(find.byKey(const Key('code-library-turn-on-not-now')));
       await tester.pumpAndSettle();
 
       final published = (await api.codeLibrary()).transforms.single;
@@ -544,6 +548,10 @@ void main() {
         localIdentityContract.response,
       );
       expect(reopened.policy, published.policy);
+
+      // Expand the collapsed code panel in the detail view.
+      await tester.tap(find.byKey(const Key('code-library-show-code')));
+      await tester.pumpAndSettle();
 
       final readOnlyRequest = tester
           .widgetList<SelectableText>(find.byType(SelectableText))
@@ -605,7 +613,6 @@ void main() {
       find.byKey(const Key('code-library-starter-replyLanguage')),
       findsOneWidget,
     );
-    expect(find.textContaining('ViberMate local identity v1'), findsOneWidget);
     expect((await api.codeLibrary()).transforms, isEmpty);
 
     await tester.tap(find.byKey(const Key('code-library-starter-blank')));
@@ -614,7 +621,7 @@ void main() {
       find.byKey(const Key('code-library-starter-preview-blank')),
       findsNothing,
     );
-    expect(find.text('New message transform'), findsOneWidget);
+    expect(find.text('New message script'), findsOneWidget);
     expect(
       find.byKey(const Key('code-library-transform-name')),
       findsOneWidget,
@@ -635,12 +642,6 @@ void main() {
         const Key(
           'environment-transform-request-starter-preview-localIdentity',
         ),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.text(
-        'Try this built-in code locally. Edits and test results are discarded unless you create a copy.',
       ),
       findsOneWidget,
     );
@@ -693,17 +694,22 @@ void main() {
       ),
       '${localIdentityContract.request}\n// local experiment',
     );
+    await tester.pump();
     expect(
       find.byKey(
         const Key('environment-transform-test-starter-preview-localIdentity'),
       ),
       findsOneWidget,
     );
-    expect(find.byKey(const Key('code-library-transform-name')), findsNothing);
     expect((await api.codeLibrary()).transforms, isEmpty);
 
+    // Dirty close prompts discard confirmation.
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('discard-changes-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('discard-changes-discard')));
+    await tester.pumpAndSettle();
+
     await tester.tap(
       find.byKey(const Key('code-library-starter-localIdentity')),
     );
@@ -724,39 +730,24 @@ void main() {
       ),
       '${localIdentityContract.request}\n// local experiment',
     );
+    await tester.pump();
+    // One-step Create and publish publishes directly and opens Turn on.
     await tester.tap(
       find.byKey(
         const Key('environment-transform-save-starter-preview-localIdentity'),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('New collection'), findsNothing);
     expect(
-      find.byKey(const Key('code-library-transform-protocol')),
-      findsNothing,
-    );
-    expect(
-      find.byKey(const Key('code-library-transform-starter')),
-      findsNothing,
-    );
-
-    final name = tester.widget<TextField>(
-      find.byKey(const Key('code-library-transform-name')),
-    );
-    expect(name.controller?.text, 'Hide local identity');
-    await tester.tap(find.byKey(const Key('code-library-transform-next')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('message-transform-editor-page')),
+      find.byKey(const Key('code-library-turn-on-dialog')),
       findsOneWidget,
     );
-    expect(find.text('Create and publish'), findsOneWidget);
-    expect(find.byType(Dialog), findsNothing);
-    final request = tester.widget<TextField>(
-      find.byKey(const Key('environment-transform-request-new-transform')),
-    );
-    expect(request.controller?.text, contains('user.homeDirectory'));
-    expect(request.controller?.text, contains('// local experiment'));
+    await tester.tap(find.byKey(const Key('code-library-turn-on-not-now')));
+    await tester.pumpAndSettle();
+    final published = (await api.codeLibrary()).transforms.single;
+    expect(published.displayName, 'Hide local identity');
+    expect(published.policy.requestJavaScript, contains('user.homeDirectory'));
+    expect(published.policy.requestJavaScript, contains('// local experiment'));
     expect(tester.takeException(), isNull);
   });
 
@@ -812,7 +803,14 @@ void main() {
       expect(find.text('Choose a real conversation record'), findsOneWidget);
       await tester.tap(find.byKey(const Key('code-library-sample-capture')));
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Codex').first);
+      await tester.tap(
+        find
+            .descendant(
+              of: find.byType(MenuItemButton),
+              matching: find.textContaining('Codex'),
+            )
+            .first,
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(
@@ -824,7 +822,7 @@ void main() {
         find.byKey(const Key('code-library-captured-exchange-picker')),
         findsNothing,
       );
-      expect(find.textContaining('run-2-exchange-24'), findsOneWidget);
+      expect(find.textContaining('From a real request'), findsOneWidget);
       expect(
         tester
             .widget<TextField>(
@@ -911,16 +909,17 @@ void main() {
       find.byKey(const Key('code-library-captured-sample')),
       findsOneWidget,
     );
-    expect(find.textContaining('exchange-private-sample'), findsOneWidget);
+    expect(find.textContaining('From a real request'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('code-library-add')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('New message transform'));
+    await tester.tap(find.text('New message script'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('code-library-transform-name')),
       'Home redaction',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('code-library-transform-next')));
     await tester.pumpAndSettle();
     expect(
@@ -934,6 +933,9 @@ void main() {
     await tester.tap(
       find.byKey(const Key('environment-transform-save-new-transform')),
     );
+    await tester.pumpAndSettle();
+    // Dismiss Turn on dialog after publishing.
+    await tester.tap(find.byKey(const Key('code-library-turn-on-not-now')));
     await tester.pumpAndSettle();
 
     final first = (await api.codeLibrary()).transforms.single;
@@ -949,7 +951,7 @@ void main() {
 
     await tester.tap(editAction);
     await tester.pumpAndSettle();
-    expect(find.text('Publish new revision'), findsOneWidget);
+    expect(find.text('Publish new version'), findsOneWidget);
     final testFormat = find.byKey(
       Key('environment-transform-test-format-${first.id}'),
     );
@@ -1013,9 +1015,9 @@ void main() {
     Future<void> openStarter(String label) async {
       await tester.tap(find.byKey(const Key('code-library-add')));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('New message transform'));
+      await tester.tap(find.text('New message script'));
       await tester.pumpAndSettle();
-      expect(find.text('Starter protocol'), findsOneWidget);
+      expect(find.text('Agent request format'), findsOneWidget);
       await tester.enterText(
         find.byKey(const Key('code-library-transform-name')),
         label,
@@ -1031,7 +1033,10 @@ void main() {
       expect(find.text('Set default reply language'), findsWidgets);
       expect(find.text('Apply Workspace rules'), findsWidgets);
       expect(find.text('Show actual response model'), findsWidgets);
-      await tester.tap(find.text(label).last);
+      final option = find.text(label).last;
+      await tester.ensureVisible(option);
+      await tester.pumpAndSettle();
+      await tester.tap(option);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('code-library-transform-next')));
       await tester.pumpAndSettle();
@@ -1289,14 +1294,14 @@ selection.accountId = accountByLogin[runtime.login.username];''',
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'initial library layout');
 
-    await tester.tap(find.text('Account selection rules'));
+    await tester.tap(find.text('Account rules'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'selector starter layout');
     expect(
       find.byKey(const Key('code-library-selector-starter-loginUser')),
       findsOneWidget,
     );
-    expect(find.textContaining('runtime.login.username'), findsOneWidget);
+    expect(find.text('Pick an account per person'), findsOneWidget);
 
     final loginStarter = find.byKey(
       const Key('code-library-selector-starter-loginUser'),
@@ -1361,7 +1366,7 @@ selection.accountId = accountByLogin[runtime.login.username];''',
     await tester.tap(find.byKey(const Key('code-library-selector-edit')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'revision editor layout');
-    expect(find.text('Publish new revision'), findsOneWidget);
+    expect(find.text('Publish new version'), findsOneWidget);
     await tester.enterText(
       find.byKey(Key('account-selector-source-${first.id}')),
       'selection.accountId = accounts[accounts.length - 1].id;',

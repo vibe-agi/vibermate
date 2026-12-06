@@ -42,8 +42,11 @@ const agentIdsContract = (request: builtInHideAgentIdsRequest, response: '');
 const blockSecretsContract = (
   request: r'''const privateKey = /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/;
 const commonKey = /\b(?:sk-ant-[A-Za-z0-9_-]{16,}|sk-proj-[A-Za-z0-9_-]{16,}|sk-[A-Za-z0-9_-]{20,}|github_pat_[A-Za-z0-9_]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{16,}|AKIA[A-Z0-9]{16})\b/;
-if (privateKey.test(request.body) || commonKey.test(request.body)) {
-  throw new Error("Request blocked because it contains a private key or access token");
+if (privateKey.test(request.body)) {
+  runtime.block("private-key");
+}
+if (commonKey.test(request.body)) {
+  runtime.block("secret-detected");
 }''',
   response: '',
 );
@@ -111,233 +114,187 @@ const _unguardedTransformSourceContracts =
         'openai_chat': privateContactsContract,
       },
       'turnTime': {
-        'anthropic_messages': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-if (response.streaming && !context.turnTimeShown && payload.type === "content_block_delta" && payload.delta && payload.delta.type === "text_delta") {
-  const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
-  payload.delta.text = runtime.annotations.create("turn-time", label) + "\n" + payload.delta.text;
-  context.turnTimeShown = true;
-} else if (!response.streaming && Array.isArray(payload.content)) {
-  payload.content.unshift({
-    type: "text",
-    text: runtime.annotations.create("turn-time", runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "")),
-  });
-}
-response.body = JSON.stringify(payload);''',
-        ),
-        'openai_responses': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-if (response.streaming && !context.turnTimeShown && payload.type === "response.output_text.delta" && typeof payload.delta === "string") {
-  const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
-  payload.delta = runtime.annotations.create("turn-time", label) + "\n" + payload.delta;
-  context.turnTimeShown = true;
-} else if (!response.streaming && Array.isArray(payload.output)) {
-  for (let outputIndex = 0; outputIndex < payload.output.length; outputIndex += 1) {
-    const item = payload.output[outputIndex];
+        'anthropic_messages': _turnTimeUnifiedContract,
+        'openai_responses': _turnTimeUnifiedContract,
+        'openai_chat': _turnTimeUnifiedContract,
+      },
+      'replyLanguage': {
+        'anthropic_messages': _replyLanguageUnifiedContract,
+        'openai_responses': _replyLanguageUnifiedContract,
+        'openai_chat': _replyLanguageUnifiedContract,
+      },
+      'workspaceRules': {
+        'anthropic_messages': _workspaceRulesUnifiedContract,
+        'openai_responses': _workspaceRulesUnifiedContract,
+        'openai_chat': _workspaceRulesUnifiedContract,
+      },
+      'responseModel': {
+        'anthropic_messages': _responseModelUnifiedContract,
+        'openai_responses': _responseModelUnifiedContract,
+        'openai_chat': _responseModelUnifiedContract,
+      },
+    };
+
+const _turnTimeUnifiedContract = (
+  request: '',
+  response: r'''const payload = JSON.parse(response.body);
+const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
+const note = runtime.annotations.create("turn-time", label);
+if (response.streaming) {
+  if (!context.turnTimeShown) {
+    if (payload.type === "response.output_text.delta" && typeof payload.delta === "string") {
+      payload.delta = note + "\n" + payload.delta;
+      context.turnTimeShown = true;
+    } else if (payload.type === "content_block_delta" && payload.delta && payload.delta.type === "text_delta" && typeof payload.delta.text === "string") {
+      payload.delta.text = note + "\n" + payload.delta.text;
+      context.turnTimeShown = true;
+    } else if (Array.isArray(payload.choices) && payload.choices[0] && payload.choices[0].delta && typeof payload.choices[0].delta.content === "string") {
+      payload.choices[0].delta.content = note + "\n" + payload.choices[0].delta.content;
+      context.turnTimeShown = true;
+    }
+  }
+} else if (Array.isArray(payload.output)) {
+  for (let i = 0; i < payload.output.length; i += 1) {
+    const item = payload.output[i];
     if (!Array.isArray(item.content)) continue;
-    for (let contentIndex = 0; contentIndex < item.content.length; contentIndex += 1) {
-      const part = item.content[contentIndex];
-      if (part.type === "output_text" && typeof part.text === "string") {
-        const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
-        part.text = runtime.annotations.create("turn-time", label) + "\n" + part.text;
-        outputIndex = payload.output.length;
+    for (let j = 0; j < item.content.length; j += 1) {
+      if (item.content[j].type === "output_text" && typeof item.content[j].text === "string") {
+        item.content[j].text = note + "\n" + item.content[j].text;
+        i = payload.output.length;
         break;
       }
     }
   }
+} else if (Array.isArray(payload.content)) {
+  payload.content.unshift({ type: "text", text: note });
+} else if (Array.isArray(payload.choices) && payload.choices[0] && payload.choices[0].message && typeof payload.choices[0].message.content === "string") {
+  payload.choices[0].message.content = note + "\n" + payload.choices[0].message.content;
 }
 response.body = JSON.stringify(payload);''',
-        ),
-        'openai_chat': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-const choice = Array.isArray(payload.choices) ? payload.choices[0] : undefined;
-if (response.streaming && !context.turnTimeShown && choice && choice.delta && typeof choice.delta.content === "string") {
-  const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
-  choice.delta.content = runtime.annotations.create("turn-time", label) + "\n" + choice.delta.content;
-  context.turnTimeShown = true;
-} else if (!response.streaming && choice && choice.message && typeof choice.message.content === "string") {
-  const label = runtime.turn.startedAt + (runtime.device.timeZone ? " · " + runtime.device.timeZone : "");
-  choice.message.content = runtime.annotations.create("turn-time", label) + "\n" + choice.message.content;
-}
-response.body = JSON.stringify(payload);''',
-        ),
-      },
-      'replyLanguage': {
-        'anthropic_messages': (
-          request: r'''const payload = JSON.parse(request.body);
+);
+
+const _replyLanguageUnifiedContract = (
+  request: r'''const payload = JSON.parse(request.body);
 const guidance = "Reply in Simplified Chinese unless the user explicitly requests another language.";
-if (typeof payload.system === "string") {
-  payload.system += "\n\n" + guidance;
-} else if (Array.isArray(payload.system)) {
-  payload.system.push({type: "text", text: guidance});
-} else {
-  payload.system = guidance;
-}
-request.body = JSON.stringify(payload);''',
-          response: '',
-        ),
-        'openai_responses': (
-          request: r'''const payload = JSON.parse(request.body);
-const guidance = "Reply in Simplified Chinese unless the user explicitly requests another language.";
-payload.instructions = typeof payload.instructions === "string"
-  ? payload.instructions + "\n\n" + guidance
-  : guidance;
-request.body = JSON.stringify(payload);''',
-          response: '',
-        ),
-        'openai_chat': (
-          request: r'''const payload = JSON.parse(request.body);
-const guidance = "Reply in Simplified Chinese unless the user explicitly requests another language.";
-let message;
-if (Array.isArray(payload.messages)) {
-  for (let index = 0; index < payload.messages.length; index += 1) {
-    const candidate = payload.messages[index];
-    if (candidate.role === "developer" || candidate.role === "system") {
-      message = candidate;
-      break;
-    }
-  }
-}
-if (message && typeof message.content === "string") {
-  message.content += "\n\n" + guidance;
-} else {
-  if (!Array.isArray(payload.messages)) payload.messages = [];
-  payload.messages.unshift({role: "developer", content: guidance});
-}
-request.body = JSON.stringify(payload);''',
-          response: '',
-        ),
-      },
-      'workspaceRules': {
-        'anthropic_messages': (
-          request: r'''const payload = JSON.parse(request.body);
-const rules = {
-  "example": "Treat workspace details as confidential and do not repeat secrets.",
-  "work": "Treat workspace details as confidential and do not repeat secrets.",
-  "personal": "Prefer concise answers and explain destructive steps before running them.",
-};
-const guidance = rules[runtime.workspace.label];
-if (guidance) {
-  if (typeof payload.system === "string") {
-    payload.system += "\n\n" + guidance;
-  } else if (Array.isArray(payload.system)) {
-    payload.system.push({type: "text", text: guidance});
-  } else {
-    payload.system = guidance;
-  }
-  request.body = JSON.stringify(payload);
-}''',
-          response: '',
-        ),
-        'openai_responses': (
-          request: r'''const payload = JSON.parse(request.body);
-const rules = {
-  "example": "Treat workspace details as confidential and do not repeat secrets.",
-  "work": "Treat workspace details as confidential and do not repeat secrets.",
-  "personal": "Prefer concise answers and explain destructive steps before running them.",
-};
-const guidance = rules[runtime.workspace.label];
-if (guidance) {
+if ("input" in payload || "instructions" in payload) {
   payload.instructions = typeof payload.instructions === "string"
     ? payload.instructions + "\n\n" + guidance
     : guidance;
-  request.body = JSON.stringify(payload);
-}''',
-          response: '',
-        ),
-        'openai_chat': (
-          request: r'''const payload = JSON.parse(request.body);
-const rules = {
-  "example": "Treat workspace details as confidential and do not repeat secrets.",
-  "work": "Treat workspace details as confidential and do not repeat secrets.",
-  "personal": "Prefer concise answers and explain destructive steps before running them.",
-};
-const guidance = rules[runtime.workspace.label];
-if (guidance) {
+} else if ("system" in payload || request.path.indexOf("/messages") !== -1) {
+  if (typeof payload.system === "string") {
+    payload.system += "\n\n" + guidance;
+  } else if (Array.isArray(payload.system)) {
+    payload.system.push({ type: "text", text: guidance });
+  } else {
+    payload.system = guidance;
+  }
+} else {
+  if (!Array.isArray(payload.messages)) payload.messages = [];
   let message;
-  if (Array.isArray(payload.messages)) {
-    for (let index = 0; index < payload.messages.length; index += 1) {
-      const candidate = payload.messages[index];
-      if (candidate.role === "developer" || candidate.role === "system") {
-        message = candidate;
-        break;
-      }
+  for (let i = 0; i < payload.messages.length; i += 1) {
+    if (payload.messages[i].role === "developer" || payload.messages[i].role === "system") {
+      message = payload.messages[i];
+      break;
     }
   }
   if (message && typeof message.content === "string") {
     message.content += "\n\n" + guidance;
   } else {
-    if (!Array.isArray(payload.messages)) payload.messages = [];
-    payload.messages.unshift({role: "developer", content: guidance});
+    payload.messages.unshift({ role: "developer", content: guidance });
   }
-  request.body = JSON.stringify(payload);
-}''',
-          response: '',
-        ),
-      },
-      'responseModel': {
-        'anthropic_messages': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-if (payload.type === "message_start" && payload.message && typeof payload.message.model === "string") {
-  context.responseModel = payload.message.model;
 }
-if (!response.streaming && typeof payload.model === "string") context.responseModel = payload.model;
-if (response.streaming && !context.responseModelShown && context.responseModel && payload.type === "content_block_delta" && payload.delta && payload.delta.type === "text_delta") {
-  payload.delta.text = runtime.annotations.create("response-model", context.responseModel) + "\n" + payload.delta.text;
-  context.responseModelShown = true;
-} else if (!response.streaming && context.responseModel && Array.isArray(payload.content)) {
-  payload.content.unshift({
-    type: "text",
-    text: runtime.annotations.create("response-model", context.responseModel),
-  });
-}
-response.body = JSON.stringify(payload);''',
-        ),
-        'openai_responses': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-if (typeof payload.model === "string") context.responseModel = payload.model;
-if (payload.response && typeof payload.response.model === "string") {
-  context.responseModel = payload.response.model;
-}
-if (response.streaming && !context.responseModelShown && context.responseModel && payload.type === "response.output_text.delta" && typeof payload.delta === "string") {
-  payload.delta = runtime.annotations.create("response-model", context.responseModel) + "\n" + payload.delta;
-  context.responseModelShown = true;
-} else if (!response.streaming && context.responseModel && Array.isArray(payload.output)) {
-  for (let outputIndex = 0; outputIndex < payload.output.length; outputIndex += 1) {
-    const item = payload.output[outputIndex];
-    if (!Array.isArray(item.content)) continue;
-    for (let contentIndex = 0; contentIndex < item.content.length; contentIndex += 1) {
-      const part = item.content[contentIndex];
-      if (part.type === "output_text" && typeof part.text === "string") {
-        part.text = runtime.annotations.create("response-model", context.responseModel) + "\n" + part.text;
-        outputIndex = payload.output.length;
+request.body = JSON.stringify(payload);''',
+  response: '',
+);
+
+const _workspaceRulesUnifiedContract = (
+  request: r'''const payload = JSON.parse(request.body);
+const rules = {
+  "example": "Treat workspace details as confidential and do not repeat secrets.",
+  "work": "Treat workspace details as confidential and do not repeat secrets.",
+  "personal": "Prefer concise answers and explain destructive steps before running them.",
+};
+const guidance = rules[runtime.workspace.label];
+if (guidance) {
+  if ("input" in payload || "instructions" in payload) {
+    payload.instructions = typeof payload.instructions === "string"
+      ? payload.instructions + "\n\n" + guidance
+      : guidance;
+  } else if ("system" in payload || request.path.indexOf("/messages") !== -1) {
+    if (typeof payload.system === "string") {
+      payload.system += "\n\n" + guidance;
+    } else if (Array.isArray(payload.system)) {
+      payload.system.push({ type: "text", text: guidance });
+    } else {
+      payload.system = guidance;
+    }
+  } else {
+    if (!Array.isArray(payload.messages)) payload.messages = [];
+    let message;
+    for (let i = 0; i < payload.messages.length; i += 1) {
+      if (payload.messages[i].role === "developer" || payload.messages[i].role === "system") {
+        message = payload.messages[i];
         break;
       }
     }
+    if (message && typeof message.content === "string") {
+      message.content += "\n\n" + guidance;
+    } else {
+      payload.messages.unshift({ role: "developer", content: guidance });
+    }
+  }
+  request.body = JSON.stringify(payload);
+}''',
+  response: '',
+);
+
+const _responseModelUnifiedContract = (
+  request: '',
+  response: r'''const payload = JSON.parse(response.body);
+if (payload.type === "message_start" && payload.message && typeof payload.message.model === "string") {
+  context.responseModel = payload.message.model;
+}
+if (payload.response && typeof payload.response.model === "string") {
+  context.responseModel = payload.response.model;
+}
+if (typeof payload.model === "string") {
+  context.responseModel = payload.model;
+}
+if (context.responseModel) {
+  const note = runtime.annotations.create("response-model", context.responseModel);
+  if (response.streaming) {
+    if (!context.responseModelShown) {
+      if (payload.type === "response.output_text.delta" && typeof payload.delta === "string") {
+        payload.delta = note + "\n" + payload.delta;
+        context.responseModelShown = true;
+      } else if (payload.type === "content_block_delta" && payload.delta && payload.delta.type === "text_delta" && typeof payload.delta.text === "string") {
+        payload.delta.text = note + "\n" + payload.delta.text;
+        context.responseModelShown = true;
+      } else if (Array.isArray(payload.choices) && payload.choices[0] && payload.choices[0].delta && typeof payload.choices[0].delta.content === "string") {
+        payload.choices[0].delta.content = note + "\n" + payload.choices[0].delta.content;
+        context.responseModelShown = true;
+      }
+    }
+  } else if (Array.isArray(payload.output)) {
+    for (let i = 0; i < payload.output.length; i += 1) {
+      const item = payload.output[i];
+      if (!Array.isArray(item.content)) continue;
+      for (let j = 0; j < item.content.length; j += 1) {
+        if (item.content[j].type === "output_text" && typeof item.content[j].text === "string") {
+          item.content[j].text = note + "\n" + item.content[j].text;
+          i = payload.output.length;
+          break;
+        }
+      }
+    }
+  } else if (Array.isArray(payload.content)) {
+    payload.content.unshift({ type: "text", text: note });
+  } else if (Array.isArray(payload.choices) && payload.choices[0] && payload.choices[0].message && typeof payload.choices[0].message.content === "string") {
+    payload.choices[0].message.content = note + "\n" + payload.choices[0].message.content;
   }
 }
 response.body = JSON.stringify(payload);''',
-        ),
-        'openai_chat': (
-          request: '',
-          response: r'''const payload = JSON.parse(response.body);
-if (typeof payload.model === "string") context.responseModel = payload.model;
-const choice = Array.isArray(payload.choices) ? payload.choices[0] : undefined;
-if (response.streaming && !context.responseModelShown && context.responseModel && choice && choice.delta && typeof choice.delta.content === "string") {
-  choice.delta.content = runtime.annotations.create("response-model", context.responseModel) + "\n" + choice.delta.content;
-  context.responseModelShown = true;
-} else if (!response.streaming && context.responseModel && choice && choice.message && typeof choice.message.content === "string") {
-  choice.message.content = runtime.annotations.create("response-model", context.responseModel) + "\n" + choice.message.content;
-}
-response.body = JSON.stringify(payload);''',
-        ),
-      },
-    };
+);
 
 const accountSelectorSourceContracts = <String, String>{
   'loginUser': r'''const accountByLogin = {

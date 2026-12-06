@@ -2,6 +2,7 @@ package desktopcontrol
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"github.com/vibe-agi/vibermate/internal/accountselector"
 	"github.com/vibe-agi/vibermate/internal/codelibrary"
 	"github.com/vibe-agi/vibermate/internal/messagetransform"
+	"github.com/vibe-agi/vibermate/internal/resourcedeletion"
 )
 
 type CodeLibraryCollectionResponse struct {
@@ -228,6 +230,130 @@ func (handler *Handler) getCodeLibraryAccountSelectorRevision(writer http.Respon
 		return
 	}
 	writeJSON(writer, http.StatusOK, codeLibraryAccountSelectorResponseOf(selector))
+}
+
+func (handler *Handler) deleteCodeLibraryTransform(writer http.ResponseWriter, request *http.Request) {
+	if handler.codeLibrary == nil || handler.environments == nil {
+		writeProblem(writer, http.StatusServiceUnavailable, ReasonRuntimeUnavailable)
+		return
+	}
+	id, idErr := codelibrary.NewTransformID(request.PathValue("transformId"))
+	expected, key, headerErr := mutationHeaders(request)
+	if idErr != nil || headerErr != nil || expected == 0 || !emptyBody(request.Body) || request.URL.RawQuery != "" {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	handler.respondToDeletion(writer, request, key, expected, func() cachedResponse {
+		holders, err := handler.transformHolders(request.Context(), id.String())
+		if err != nil {
+			return problemResponse(classifyEnvironmentError(err))
+		}
+		if len(holders) > 0 {
+			refused, refuseErr := resourcedeletion.Refused(holders)
+			if refuseErr != nil {
+				return problemResponse(problemSpec{status: http.StatusInternalServerError, reason: ReasonRuntimeUnavailable})
+			}
+			return jsonResponse(http.StatusOK, deletionResponseOf(refused, nil))
+		}
+		if err := handler.codeLibrary.ArchiveTransform(request.Context(), id, codelibrary.Revision(expected)); err != nil {
+			return problemResponse(classifyCodeLibraryError(err))
+		}
+		return jsonResponse(http.StatusOK, deletionResponseOf(resourcedeletion.Completed(), nil))
+	})
+}
+
+func (handler *Handler) deleteCodeLibraryAccountSelector(writer http.ResponseWriter, request *http.Request) {
+	if handler.codeLibrary == nil || handler.environments == nil {
+		writeProblem(writer, http.StatusServiceUnavailable, ReasonRuntimeUnavailable)
+		return
+	}
+	id, idErr := codelibrary.NewAccountSelectorID(request.PathValue("selectorId"))
+	expected, key, headerErr := mutationHeaders(request)
+	if idErr != nil || headerErr != nil || expected == 0 || !emptyBody(request.Body) || request.URL.RawQuery != "" {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	handler.respondToDeletion(writer, request, key, expected, func() cachedResponse {
+		holders, err := handler.accountSelectorHolders(request.Context(), id.String())
+		if err != nil {
+			return problemResponse(classifyEnvironmentError(err))
+		}
+		if len(holders) > 0 {
+			refused, refuseErr := resourcedeletion.Refused(holders)
+			if refuseErr != nil {
+				return problemResponse(problemSpec{status: http.StatusInternalServerError, reason: ReasonRuntimeUnavailable})
+			}
+			return jsonResponse(http.StatusOK, deletionResponseOf(refused, nil))
+		}
+		if err := handler.codeLibrary.ArchiveAccountSelector(request.Context(), id, codelibrary.Revision(expected)); err != nil {
+			return problemResponse(classifyCodeLibraryError(err))
+		}
+		return jsonResponse(http.StatusOK, deletionResponseOf(resourcedeletion.Completed(), nil))
+	})
+}
+
+func (handler *Handler) transformHolders(
+	ctx context.Context,
+	transformID string,
+) ([]resourcedeletion.Holder, error) {
+	snapshots, err := handler.environments.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	holders := make([]resourcedeletion.Holder, 0)
+	for _, snapshot := range snapshots {
+		aggregate := snapshot.Aggregate()
+		for _, clientEndpoint := range aggregate.ClientEndpoints {
+			for _, plan := range clientEndpoint.ProtocolPlans {
+				for _, transform := range plan.Transforms {
+					if transform.ID.String() != transformID {
+						continue
+					}
+					holders = append(holders, resourcedeletion.Holder{
+						Kind:   resourcedeletion.KindEnvironmentRoute,
+						ID:     aggregate.ID.String() + "/" + string(plan.ID),
+						Label:  aggregate.Name,
+						Detail: string(plan.ID),
+					})
+					break
+				}
+			}
+		}
+	}
+	return holders, nil
+}
+
+func (handler *Handler) accountSelectorHolders(
+	ctx context.Context,
+	selectorID string,
+) ([]resourcedeletion.Holder, error) {
+	snapshots, err := handler.environments.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	holders := make([]resourcedeletion.Holder, 0)
+	for _, snapshot := range snapshots {
+		aggregate := snapshot.Aggregate()
+		for _, clientEndpoint := range aggregate.ClientEndpoints {
+			for _, plan := range clientEndpoint.ProtocolPlans {
+				if plan.Destination.Upstream == nil {
+					continue
+				}
+				for _, route := range plan.Destination.Upstream.Routes {
+					if route.AccountPolicy.Selector == nil || route.AccountPolicy.Selector.ID.String() != selectorID {
+						continue
+					}
+					holders = append(holders, resourcedeletion.Holder{
+						Kind:   resourcedeletion.KindEnvironmentRoute,
+						ID:     aggregate.ID.String() + "/" + string(route.ID),
+						Label:  aggregate.Name,
+						Detail: string(route.ID),
+					})
+				}
+			}
+		}
+	}
+	return holders, nil
 }
 
 func codeLibraryFingerprint(request *http.Request, expected uint64, body []byte) [sha256.Size]byte {

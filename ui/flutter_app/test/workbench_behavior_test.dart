@@ -3148,7 +3148,7 @@ void main() {
         find.byKey(const Key('code-library-captured-sample')),
         findsOneWidget,
       );
-      expect(find.textContaining('run-1-exchange-222'), findsOneWidget);
+      expect(find.textContaining('From a real request'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -5493,9 +5493,7 @@ void main() {
       );
       await tester.tap(initialAccount);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('JavaScript rule · Workspace account · v1').last,
-      );
+      await tester.tap(find.text('Account rule · Workspace account · v1').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('route-account-scope-apply')));
       await tester.pumpAndSettle();
@@ -5525,9 +5523,7 @@ void main() {
       await tester.ensureVisible(fixed);
       await tester.tap(fixed);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('JavaScript rule · Workspace account · v1').last,
-      );
+      await tester.tap(find.text('Account rule · Workspace account · v1').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('route-account-scope-apply')));
       await tester.pumpAndSettle();

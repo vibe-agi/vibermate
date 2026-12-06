@@ -5,6 +5,7 @@
 (function () {
   "use strict";
 
+  // settings:begin
   // Stand-ins are derived from this text. Before publishing, replace it with
   // 16 to 256 printable ASCII characters of your own: anyone who knows an
   // original ID and this text can recognise its stand-in.
@@ -20,6 +21,7 @@
     // installation_id in Codex's client_metadata and X-Codex-Turn-Metadata
     codexInstallationId: true
   };
+  // settings:end
 
   if (typeof key !== "string" || key.length < 16 || key.length > 256 || /[^\x20-\x7e]/.test(key)) {
     throw new Error("agent IDs: the key must be 16 to 256 printable ASCII characters");

@@ -60,6 +60,9 @@ type MessageTransformTestRuntime struct {
 
 type MessageTransformTestResult struct {
 	WireProtocol   string                       `json:"wireProtocol"`
+	Outcome        string                       `json:"outcome,omitempty"`
+	Reason         string                       `json:"reason,omitempty"`
+	Stage          string                       `json:"stage,omitempty"`
 	RequestBefore  MessageTransformTestRequest  `json:"requestBefore"`
 	RequestAfter   MessageTransformTestRequest  `json:"requestAfter"`
 	ResponseBefore MessageTransformTestResponse `json:"responseBefore"`
@@ -148,6 +151,19 @@ func runMessageTransformSample(
 	}
 	requestOutput, err := turn.ApplyRequest(ctx, request)
 	if err != nil {
+		if errors.Is(err, messagetransform.ErrBlocked) {
+			reason := blockedReasonFromOutcomes(turn.Outcomes(), messagetransform.StageRequest)
+			return MessageTransformTestResult{
+				WireProtocol:   input.WireProtocol,
+				Outcome:        string(messagetransform.OutcomeBlocked),
+				Reason:         reason,
+				Stage:          messagetransform.StageRequest,
+				RequestBefore:  messageTransformTestRequest(request),
+				RequestAfter:   messageTransformTestRequest(request),
+				ResponseBefore: messageTransformTestResponse(response),
+				ResponseAfter:  messageTransformTestResponse(response),
+			}, nil
+		}
 		return MessageTransformTestResult{}, err
 	}
 	if _, err := messagetransform.RequestUserAgentOverride(request.Headers, requestOutput.Headers); err != nil {
@@ -155,15 +171,45 @@ func runMessageTransformSample(
 	}
 	responseOutput, err := applyMessageTransformTestResponse(ctx, turn, response)
 	if err != nil {
+		if errors.Is(err, messagetransform.ErrBlocked) {
+			reason := blockedReasonFromOutcomes(turn.Outcomes(), messagetransform.StageResponse)
+			return MessageTransformTestResult{
+				WireProtocol:   input.WireProtocol,
+				Outcome:        string(messagetransform.OutcomeBlocked),
+				Reason:         reason,
+				Stage:          messagetransform.StageResponse,
+				RequestBefore:  messageTransformTestRequest(request),
+				RequestAfter:   messageTransformTestRequest(requestOutput),
+				ResponseBefore: messageTransformTestResponse(response),
+				ResponseAfter:  messageTransformTestResponse(response),
+			}, nil
+		}
 		return MessageTransformTestResult{}, err
+	}
+	outcome := string(messagetransform.OutcomeUnchanged)
+	for _, stageOutcome := range turn.Outcomes() {
+		if stageOutcome.Outcome == messagetransform.OutcomeChanged {
+			outcome = string(messagetransform.OutcomeChanged)
+			break
+		}
 	}
 	return MessageTransformTestResult{
 		WireProtocol:   input.WireProtocol,
+		Outcome:        outcome,
 		RequestBefore:  messageTransformTestRequest(request),
 		RequestAfter:   messageTransformTestRequest(requestOutput),
 		ResponseBefore: messageTransformTestResponse(response),
 		ResponseAfter:  messageTransformTestResponse(responseOutput),
 	}, nil
+}
+
+func blockedReasonFromOutcomes(outcomes []messagetransform.StageOutcome, stage string) string {
+	for _, item := range outcomes {
+		if item.Outcome == messagetransform.OutcomeBlocked && (stage == "" || item.Stage == stage) {
+			return item.BlockReason
+		}
+	}
+	return ""
 }
 
 func defaultMessageTransformTestRuntime() MessageTransformTestRuntime {

@@ -863,7 +863,7 @@ if (streamed || identity.changed()) response.body = JSON.stringify(payload);
 
 const builtInHideClientMetadataVersion = 'v1';
 const builtInHideClientMetadataDigest =
-    '5eed4970a66501821b40f7844767ff827a395d5691b97b1597354f49cbfd4f0d';
+    'aa85f3d86bb5dfc169b89c9336d54c57c3a212daa71d0783e2aea055abcfa52c';
 const builtInHideClientMetadataRequest =
     r'''// 客户端元信息替换 v1：仅请求头；不修改正文、响应、账号或会话标识。
 // 下列值仅为示例，不代表上游接受的客户端版本。发布前请按 README 验证并修改。
@@ -871,11 +871,13 @@ const builtInHideClientMetadataRequest =
 (function () {
   "use strict";
 
+  // settings:begin
   const replacement = {
     version: "0.0.0",
     installId: "00000000-0000-4000-8000-000000000001",
     userAgent: "vibermate-client/0.0.0"
   };
+  // settings:end
 
   // 只匹配完整头名。不同客户端不一定使用这些头；未知字段不会被猜测性改写。
   const versionHeaders = ["version", "x-client-version", "x-app-version", "x-codex-version"];
@@ -923,7 +925,7 @@ const builtInHideClientMetadataRequest =
 
 const builtInHideAgentIdsVersion = 'v2';
 const builtInHideAgentIdsDigest =
-    '70c1393469bf592c0f54a1cb2901515f9b9c70fcc00e4bd597b2e31dadc10597';
+    '3236b3d3b04ee28c0e25e78f98eeb9e6b428e1fa11129522404defb2a2916a71';
 const builtInHideAgentIdsRequest =
     r'''// ViberMate agent IDs v2: request only, leave the response script empty.
 // Replaces identifiers Claude Code and Codex generate for themselves and send
@@ -932,6 +934,7 @@ const builtInHideAgentIdsRequest =
 (function () {
   "use strict";
 
+  // settings:begin
   // Stand-ins are derived from this text. Before publishing, replace it with
   // 16 to 256 printable ASCII characters of your own: anyone who knows an
   // original ID and this text can recognise its stand-in.
@@ -947,6 +950,7 @@ const builtInHideAgentIdsRequest =
     // installation_id in Codex's client_metadata and X-Codex-Turn-Metadata
     codexInstallationId: true
   };
+  // settings:end
 
   if (typeof key !== "string" || key.length < 16 || key.length > 256 || /[^\x20-\x7e]/.test(key)) {
     throw new Error("agent IDs: the key must be 16 to 256 printable ASCII characters");

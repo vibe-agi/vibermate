@@ -938,8 +938,10 @@ final class PreviewControlApi
   final List<CodeLibraryCollection> _codeLibraryCollections = [];
   final Map<String, List<CodeLibraryTransformRevision>> _codeLibraryRevisions =
       {};
+  final Set<String> _archivedTransformIds = {};
   final Map<String, List<CodeLibraryAccountSelectorRevision>>
   _accountSelectorRevisions = {};
+  final Set<String> _archivedAccountSelectorIds = {};
   final Map<String, List<EgressProfileRevision>> _egressProfileRevisions = {
     EgressProfileRevision.direct.id: [EgressProfileRevision.direct],
   };
@@ -1962,14 +1964,22 @@ final class PreviewControlApi
     return CodeLibraryCatalog(
       collections: List.unmodifiable(_codeLibraryCollections),
       transforms: List.unmodifiable(
-        _codeLibraryRevisions.values
-            .where((revisions) => revisions.isNotEmpty)
-            .map((revisions) => revisions.last),
+        _codeLibraryRevisions.entries
+            .where(
+              (entry) =>
+                  !_archivedTransformIds.contains(entry.key) &&
+                  entry.value.isNotEmpty,
+            )
+            .map((entry) => entry.value.last),
       ),
       accountSelectors: List.unmodifiable(
-        _accountSelectorRevisions.values
-            .where((revisions) => revisions.isNotEmpty)
-            .map((revisions) => revisions.last),
+        _accountSelectorRevisions.entries
+            .where(
+              (entry) =>
+                  !_archivedAccountSelectorIds.contains(entry.key) &&
+                  entry.value.isNotEmpty,
+            )
+            .map((entry) => entry.value.last),
       ),
     );
   }
@@ -2046,6 +2056,118 @@ final class PreviewControlApi
       );
     }
     return match;
+  }
+
+  @override
+  Future<DeletionOutcome> deleteCodeLibraryTransform({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    _requireOpen();
+    final revisions = _codeLibraryRevisions[id];
+    if (revisions == null ||
+        revisions.isEmpty ||
+        _archivedTransformIds.contains(id)) {
+      throw const ControlProblem(
+        status: 404,
+        reasonCode: 'code_library_not_found',
+        messageKey: 'error.code_library_not_found',
+      );
+    }
+    if (revisions.last.revision != expectedRevision) {
+      throw const ControlProblem(
+        status: 409,
+        reasonCode: 'code_library_conflict',
+        messageKey: 'error.code_library_conflict',
+      );
+    }
+    final holders = <DeletionHolder>[];
+    for (final env in _environments) {
+      for (final endpoint in env.clientEndpoints) {
+        for (final plan in endpoint.protocolPlans) {
+          if (plan.transforms.any((t) => t.id == id)) {
+            holders.add(
+              DeletionHolder(
+                kind: 'environment_route',
+                id: '${env.id}/${plan.id}',
+                label: env.name,
+                detail: plan.id,
+              ),
+            );
+          }
+        }
+      }
+    }
+    if (holders.isNotEmpty) {
+      return DeletionOutcome(
+        deleted: false,
+        holderCount: holders.length,
+        holders: holders,
+        released: null,
+      );
+    }
+    _archivedTransformIds.add(id);
+    return const DeletionOutcome(
+      deleted: true,
+      holderCount: 0,
+      holders: [],
+      released: null,
+    );
+  }
+
+  @override
+  Future<DeletionOutcome> deleteCodeLibraryAccountSelector({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    _requireOpen();
+    final revisions = _accountSelectorRevisions[id];
+    if (revisions == null ||
+        revisions.isEmpty ||
+        _archivedAccountSelectorIds.contains(id)) {
+      throw const ControlProblem(
+        status: 404,
+        reasonCode: 'code_library_not_found',
+        messageKey: 'error.code_library_not_found',
+      );
+    }
+    if (revisions.last.revision != expectedRevision) {
+      throw const ControlProblem(
+        status: 409,
+        reasonCode: 'code_library_conflict',
+        messageKey: 'error.code_library_conflict',
+      );
+    }
+    final holders = <DeletionHolder>[];
+    for (final env in _environments) {
+      for (final route in env.routes) {
+        if (route.accountPolicy.selector?.id == id) {
+          holders.add(
+            DeletionHolder(
+              kind: 'environment_route',
+              id: '${env.id}/${route.id}',
+              label: env.name,
+              detail: route.id,
+            ),
+          );
+        }
+      }
+    }
+    if (holders.isNotEmpty) {
+      return DeletionOutcome(
+        deleted: false,
+        holderCount: holders.length,
+        holders: holders,
+        released: null,
+      );
+    }
+    _archivedAccountSelectorIds.add(id);
+    return const DeletionOutcome(
+      deleted: true,
+      holderCount: 0,
+      holders: [],
+      released: null,
+    );
   }
 
   @override

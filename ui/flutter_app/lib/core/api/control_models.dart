@@ -4783,6 +4783,9 @@ final class MessageTransformTestResult {
     required this.requestAfter,
     required this.responseBefore,
     required this.responseAfter,
+    this.outcome,
+    this.reason,
+    this.stage,
   });
 
   factory MessageTransformTestResult.fromJson(Object? json, String path) {
@@ -4797,8 +4800,12 @@ final class MessageTransformTestResult {
         'responseBefore',
         'responseAfter',
       },
+      optional: const {'outcome', 'reason', 'stage'},
     );
     final wireProtocol = requireString(value, 'wireProtocol', path);
+    final outcome = optionalString(value, 'outcome', path);
+    final reason = optionalString(value, 'reason', path);
+    final stage = optionalString(value, 'stage', path);
     final requestBefore = MessageTransformTestRequest.fromJson(
       value['requestBefore'],
       '$path.requestBefore',
@@ -4831,6 +4838,9 @@ final class MessageTransformTestResult {
     }
     return MessageTransformTestResult(
       wireProtocol: wireProtocol,
+      outcome: outcome,
+      reason: reason,
+      stage: stage,
       requestBefore: requestBefore,
       requestAfter: requestAfter,
       responseBefore: responseBefore,
@@ -4839,10 +4849,15 @@ final class MessageTransformTestResult {
   }
 
   final String wireProtocol;
+  final String? outcome;
+  final String? reason;
+  final String? stage;
   final MessageTransformTestRequest requestBefore;
   final MessageTransformTestRequest requestAfter;
   final MessageTransformTestResponse responseBefore;
   final MessageTransformTestResponse responseAfter;
+
+  bool get isBlocked => outcome == 'blocked';
 }
 
 final _httpHeaderNamePattern = RegExp(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$");

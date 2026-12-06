@@ -1559,6 +1559,18 @@ final class WorkbenchController extends ChangeNotifier
     ),
   );
 
+  Future<CodeLibraryTransformRevision> codeLibraryTransformRevision(
+    String id,
+    int revision,
+  ) => _api.codeLibraryTransformRevision(id, revision);
+
+  Future<DeletionOutcome> deleteCodeLibraryTransform({
+    required String id,
+    required int expectedRevision,
+  }) => _codeLibraryMutation(
+    _api.deleteCodeLibraryTransform(id: id, expectedRevision: expectedRevision),
+  );
+
   Future<CodeLibraryAccountSelectorRevision> createCodeLibraryAccountSelector({
     required String collectionId,
     required String displayName,
@@ -1588,6 +1600,43 @@ final class WorkbenchController extends ChangeNotifier
       policy: policy,
     ),
   );
+
+  Future<CodeLibraryAccountSelectorRevision> codeLibraryAccountSelectorRevision(
+    String id,
+    int revision,
+  ) => _api.codeLibraryAccountSelectorRevision(id, revision);
+
+  Future<DeletionOutcome> deleteCodeLibraryAccountSelector({
+    required String id,
+    required int expectedRevision,
+  }) => _codeLibraryMutation(
+    _api.deleteCodeLibraryAccountSelector(
+      id: id,
+      expectedRevision: expectedRevision,
+    ),
+  );
+
+  PendingRoutingEdit? _pendingRoutingEdit;
+
+  PendingRoutingEdit? get pendingRoutingEdit => _pendingRoutingEdit;
+
+  /// Requests that Routing immediately open an editor (or new-set flow) with
+  /// pre-applied changes (e.g. attaching/detaching/updating a message script
+  /// or updating a network exit) and optionally jump straight to Impact Review.
+  void openRoutingWithPendingEdit(PendingRoutingEdit request) {
+    _pendingRoutingEdit = request;
+    if (request.environmentId != null) {
+      selectEnvironment(request.environmentId!);
+    }
+    selectSection(WorkbenchSection.environments);
+    notifyListeners();
+  }
+
+  PendingRoutingEdit? takePendingRoutingEdit() {
+    final pending = _pendingRoutingEdit;
+    _pendingRoutingEdit = null;
+    return pending;
+  }
 
   Future<EgressProfileCatalog> egressProfiles() => _api.egressProfiles();
 
@@ -6646,4 +6695,28 @@ List<T> mergePolledWindow<T>(
     ..sort((left, right) => recency(right).compareTo(recency(left)));
   if (ordered.length <= limit) return ordered;
   return ordered.sublist(0, limit);
+}
+
+/// Describes a pre-filled Routing edit initiated from another page (such as
+/// Scripts' "Turn on…", "Turn off…", "Update…", or Network exits' "Update…").
+/// Routing consumes it and opens the standard editor + Impact Review flow so
+/// every change is still reviewed before publishing.
+final class PendingRoutingEdit {
+  const PendingRoutingEdit({
+    this.environmentId,
+    this.createNew = false,
+    this.initialName,
+    this.clientEndpoints,
+    this.openReviewImmediately = false,
+    this.postPublishNoticeKey,
+    this.postPublishNoticeParams = const {},
+  });
+
+  final String? environmentId;
+  final bool createNew;
+  final String? initialName;
+  final List<EnvironmentClientEndpoint>? clientEndpoints;
+  final bool openReviewImmediately;
+  final String? postPublishNoticeKey;
+  final Map<String, Object> postPublishNoticeParams;
 }

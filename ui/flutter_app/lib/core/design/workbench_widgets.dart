@@ -107,11 +107,17 @@ final class WorkbenchPaneDivider extends StatelessWidget {
 
 @immutable
 final class CompactSegment<T> {
-  const CompactSegment({required this.value, required this.label, this.icon});
+  const CompactSegment({
+    required this.value,
+    required this.label,
+    this.icon,
+    this.key,
+  });
 
   final T value;
   final String label;
   final IconData? icon;
+  final Key? key;
 }
 
 /// A desktop-sized segmented selector. Material's segmented button retains
@@ -215,6 +221,7 @@ final class _CompactSegmentButton<T> extends StatelessWidget {
       child: Material(
         color: selected ? context.viberColors.selection : Colors.transparent,
         child: InkWell(
+          key: segment.key,
           onTap: onPressed,
           focusColor: context.viberColors.focus.withValues(alpha: 0.13),
           child: Container(
@@ -1894,4 +1901,334 @@ Future<bool> confirmDiscardChanges(
     ),
   );
   return discard ?? false;
+}
+
+/// One routing set still pointing at an older revision of a script or network
+/// exit, displayed in [showUpdateUsedInRoutingSetsSheet].
+final class OutdatedRoutingSetTarget {
+  const OutdatedRoutingSetTarget({
+    required this.environmentId,
+    required this.environmentName,
+    required this.oldRevisions,
+    this.detail,
+  });
+
+  final String environmentId;
+  final String environmentName;
+  final List<int> oldRevisions;
+  final String? detail;
+}
+
+/// Shared post-save sheet telling the user which routing sets still run an
+/// older version of a published script (`scripts-1`/`scripts-3`) or network
+/// exit (`network-exits-1`), with one action per routing set and a clear
+/// "Keep version {old}" dismissal.
+///
+/// Returns the chosen `environmentId` to update, or `null` when the user
+/// keeps the older version.
+Future<String?> showUpdateUsedInRoutingSetsSheet(
+  BuildContext context, {
+  required AppCopy copy,
+  required int publishedRevision,
+  required List<OutdatedRoutingSetTarget> targets,
+  String? whatChangedNote,
+  Key dialogKey = const Key('update-used-in-routing-sets-dialog'),
+}) async {
+  if (targets.isEmpty) return null;
+  final setsText = targets.map((t) => t.environmentName).join(', ');
+  final oldestRevision = targets
+      .expand((t) => t.oldRevisions)
+      .reduce((a, b) => a < b ? a : b);
+  return showDialog<String>(
+    context: context,
+    builder: (context) {
+      final colors = context.viberColors;
+      return AlertDialog(
+        key: dialogKey,
+        title: Text(
+          copy.format('update_used.title', {'revision': publishedRevision}),
+        ),
+        content: ConstrainedBox(
+          constraints: const BoxConstraints(
+            maxWidth: ViberMetrics.dialogStandardWidth,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                copy.format('update_used.body', {
+                  'revision': publishedRevision,
+                  'sets': setsText,
+                  'old': oldestRevision,
+                }),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              if (whatChangedNote != null && whatChangedNote.isNotEmpty) ...[
+                const SizedBox(height: ViberSpacing.sm),
+                Text(
+                  whatChangedNote,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                ),
+              ],
+              const SizedBox(height: ViberSpacing.md),
+              for (final target in targets) ...[
+                Container(
+                  key: Key('update-used-row-${target.environmentId}'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  margin: const EdgeInsets.only(bottom: 6),
+                  decoration: BoxDecoration(
+                    color: colors.panelRaised,
+                    border: Border.all(color: colors.dividerSoft),
+                    borderRadius: ViberMetrics.controlRadius,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              target.environmentName,
+                              style: Theme.of(context).textTheme.titleSmall,
+                            ),
+                            Text(
+                              target.detail ??
+                                  copy.format('update_used.row_version', {
+                                    'versions': target.oldRevisions
+                                        .map(
+                                          (r) => copy.format(
+                                            'common.revision',
+                                            {'revision': r},
+                                          ),
+                                        )
+                                        .join(', '),
+                                  }),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: colors.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: ViberSpacing.sm),
+                      OutlinedButton(
+                        key: Key('update-used-action-${target.environmentId}'),
+                        onPressed: () =>
+                            Navigator.of(context).pop(target.environmentId),
+                        child: Text(
+                          copy.format('update_used.action', {
+                            'set': target.environmentName,
+                          }),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('update-used-keep'),
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              copy.format('update_used.keep', {'old': oldestRevision}),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Shared full-screen editor chrome for both Message scripts and Account rules
+/// (`scripts-design-5`): icon + script name (`headlineSmall`) + muted subtitle
+/// + close button (calling `Navigator.maybePop`), optional scope strip,
+/// `InlineNotice` error bar, body, and responsive footer (`Cancel · test
+/// controls · primary`, wrapping test controls above Cancel + primary below
+/// 440 px).
+final class ScriptEditorFrame extends StatelessWidget {
+  const ScriptEditorFrame({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.cancelButton,
+    required this.primaryButton,
+    required this.closeTooltip,
+    this.subtitle,
+    this.headerExtra,
+    this.scopeStrip,
+    this.errorBanner,
+    this.footerNotice,
+    this.testControls = const [],
+    this.closeKey,
+    this.onClose,
+  });
+
+  final IconData icon;
+  final Widget title;
+  final String? subtitle;
+  final Widget? headerExtra;
+  final Widget? scopeStrip;
+  final Widget? errorBanner;
+  final Widget body;
+  final Widget? footerNotice;
+  final Widget cancelButton;
+  final List<Widget> testControls;
+  final Widget primaryButton;
+  final String closeTooltip;
+  final Key? closeKey;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    return Scaffold(
+      backgroundColor: colors.canvas,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colors.panel,
+                border: Border(bottom: BorderSide(color: colors.divider)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 18, color: colors.route),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        title,
+                        if (subtitle != null && subtitle!.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.textMuted),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (headerExtra != null) ...[
+                    const SizedBox(width: 10),
+                    headerExtra!,
+                  ],
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: closeKey,
+                    tooltip: closeTooltip,
+                    onPressed:
+                        onClose ?? () => Navigator.of(context).maybePop(),
+                    icon: const Icon(Icons.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
+            ?scopeStrip,
+            if (errorBanner != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: errorBanner!,
+              ),
+            Expanded(child: body),
+            if (footerNotice != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: footerNotice!,
+              ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(
+                color: colors.panel,
+                border: Border(top: BorderSide(color: colors.divider)),
+              ),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (constraints.maxWidth < 440 && testControls.isNotEmpty) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: testControls,
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          alignment: WrapAlignment.end,
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [cancelButton, primaryButton],
+                        ),
+                      ],
+                    );
+                  }
+                  return Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [cancelButton, ...testControls, primaryButton],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact horizontal directory strip shown below 680 px in Scripts (`scripts-7`)
+/// so narrow windows keep the detail pane full height instead of losing 190 px
+/// to a vertical list band.
+final class CompactDirectoryStrip extends StatelessWidget {
+  const CompactDirectoryStrip({super.key, required this.items});
+
+  final List<Widget> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        child: Row(
+          children: [
+            for (var index = 0; index < items.length; index++) ...[
+              if (index > 0) const SizedBox(width: 6),
+              items[index],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }

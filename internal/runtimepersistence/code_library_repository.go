@@ -93,6 +93,18 @@ func (repository *codeLibraryRepository) WriteTransform(
 		}
 		return codelibrary.CommitResult{}, fmt.Errorf("read Code Library collection: %w", err)
 	}
+	if expected == 0 {
+		var existing int
+		if err := transaction.QueryRowContext(
+			permit.context,
+			`SELECT 1 FROM code_library_transform_revisions WHERE transform_id = ? LIMIT 1`,
+			candidate.ID.String(),
+		).Scan(&existing); err == nil {
+			return codelibrary.CommitResult{Outcome: codelibrary.CommitConflict}, nil
+		} else if err != sql.ErrNoRows {
+			return codelibrary.CommitResult{}, fmt.Errorf("check Code Library Transform history: %w", err)
+		}
+	}
 	if _, err := transaction.ExecContext(
 		permit.context,
 		`INSERT INTO code_library_transform_heads(transform_id, current_revision)
@@ -185,6 +197,57 @@ func (repository *codeLibraryRepository) WriteTransform(
 	}, commitErr
 }
 
+func (repository *codeLibraryRepository) ArchiveTransform(
+	ctx context.Context,
+	id codelibrary.TransformID,
+	expected codelibrary.Revision,
+) (codelibrary.CommitResult, error) {
+	if expected == 0 || expected > codelibrary.MaxRevision {
+		return codelibrary.CommitResult{}, codelibrary.ErrInvalidLibrary
+	}
+	permit, err := repository.operations.admit(ctx)
+	if err != nil {
+		return codelibrary.CommitResult{}, err
+	}
+	defer permit.finish()
+	transaction, err := repository.database.BeginTx(permit.context, nil)
+	if err != nil {
+		return codelibrary.CommitResult{}, fmt.Errorf("begin Code Library archive: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	var actual int64
+	if err := transaction.QueryRowContext(
+		permit.context,
+		`SELECT current_revision FROM code_library_transform_heads WHERE transform_id = ?`,
+		id.String(),
+	).Scan(&actual); err != nil {
+		if err == sql.ErrNoRows {
+			return codelibrary.CommitResult{}, codelibrary.ErrTransformNotFound
+		}
+		return codelibrary.CommitResult{}, fmt.Errorf("read Code Library Transform head: %w", err)
+	}
+	if actual == 0 {
+		return codelibrary.CommitResult{}, codelibrary.ErrTransformNotFound
+	}
+	if codelibrary.Revision(actual) != expected {
+		return codelibrary.CommitResult{
+			Outcome: codelibrary.CommitConflict, ActualRevision: codelibrary.Revision(actual),
+		}, nil
+	}
+	if _, err := transaction.ExecContext(
+		permit.context,
+		`UPDATE code_library_transform_heads SET current_revision = 0
+		 WHERE transform_id = ? AND current_revision = ?`,
+		id.String(), int64(expected),
+	); err != nil {
+		return codelibrary.CommitResult{}, fmt.Errorf("archive Code Library Transform: %w", err)
+	}
+	if err := repository.committer.Commit(transaction); err != nil {
+		return codelibrary.CommitResult{Outcome: codelibrary.CommitIndeterminate}, err
+	}
+	return codelibrary.CommitResult{Outcome: codelibrary.CommitCommitted}, nil
+}
+
 func (repository *codeLibraryRepository) LoadTransformRevision(
 	ctx context.Context,
 	id codelibrary.TransformID,
@@ -231,6 +294,18 @@ func (repository *codeLibraryRepository) WriteAccountSelector(
 			return codelibrary.AccountSelectorCommitResult{}, codelibrary.ErrCollectionNotFound
 		}
 		return codelibrary.AccountSelectorCommitResult{}, fmt.Errorf("read Code Library collection: %w", err)
+	}
+	if expected == 0 {
+		var existing int
+		if err := transaction.QueryRowContext(
+			permit.context,
+			`SELECT 1 FROM code_library_account_selector_revisions WHERE selector_id = ? LIMIT 1`,
+			candidate.ID.String(),
+		).Scan(&existing); err == nil {
+			return codelibrary.AccountSelectorCommitResult{Outcome: codelibrary.CommitConflict}, nil
+		} else if err != sql.ErrNoRows {
+			return codelibrary.AccountSelectorCommitResult{}, fmt.Errorf("check Account Selector history: %w", err)
+		}
 	}
 	if _, err := transaction.ExecContext(
 		permit.context,
@@ -315,6 +390,57 @@ func (repository *codeLibraryRepository) WriteAccountSelector(
 	return codelibrary.AccountSelectorCommitResult{
 		Outcome: codelibrary.CommitIndeterminate, Revision: stored, ActualRevision: actual,
 	}, commitErr
+}
+
+func (repository *codeLibraryRepository) ArchiveAccountSelector(
+	ctx context.Context,
+	id codelibrary.AccountSelectorID,
+	expected codelibrary.Revision,
+) (codelibrary.AccountSelectorCommitResult, error) {
+	if expected == 0 || expected > codelibrary.MaxRevision {
+		return codelibrary.AccountSelectorCommitResult{}, codelibrary.ErrInvalidLibrary
+	}
+	permit, err := repository.operations.admit(ctx)
+	if err != nil {
+		return codelibrary.AccountSelectorCommitResult{}, err
+	}
+	defer permit.finish()
+	transaction, err := repository.database.BeginTx(permit.context, nil)
+	if err != nil {
+		return codelibrary.AccountSelectorCommitResult{}, fmt.Errorf("begin Account Selector archive: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	var actual int64
+	if err := transaction.QueryRowContext(
+		permit.context,
+		`SELECT current_revision FROM code_library_account_selector_heads WHERE selector_id = ?`,
+		id.String(),
+	).Scan(&actual); err != nil {
+		if err == sql.ErrNoRows {
+			return codelibrary.AccountSelectorCommitResult{}, codelibrary.ErrSelectorNotFound
+		}
+		return codelibrary.AccountSelectorCommitResult{}, fmt.Errorf("read Account Selector head: %w", err)
+	}
+	if actual == 0 {
+		return codelibrary.AccountSelectorCommitResult{}, codelibrary.ErrSelectorNotFound
+	}
+	if codelibrary.Revision(actual) != expected {
+		return codelibrary.AccountSelectorCommitResult{
+			Outcome: codelibrary.CommitConflict, ActualRevision: codelibrary.Revision(actual),
+		}, nil
+	}
+	if _, err := transaction.ExecContext(
+		permit.context,
+		`UPDATE code_library_account_selector_heads SET current_revision = 0
+		 WHERE selector_id = ? AND current_revision = ?`,
+		id.String(), int64(expected),
+	); err != nil {
+		return codelibrary.AccountSelectorCommitResult{}, fmt.Errorf("archive Account Selector: %w", err)
+	}
+	if err := repository.committer.Commit(transaction); err != nil {
+		return codelibrary.AccountSelectorCommitResult{Outcome: codelibrary.CommitIndeterminate}, err
+	}
+	return codelibrary.AccountSelectorCommitResult{Outcome: codelibrary.CommitCommitted}, nil
 }
 
 func (repository *codeLibraryRepository) LoadAccountSelectorRevision(
