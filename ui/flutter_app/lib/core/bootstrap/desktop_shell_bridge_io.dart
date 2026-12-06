@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
@@ -6,15 +8,23 @@ import 'desktop_shell_bridge_contract.dart';
 
 final class PlatformDesktopShellBridge implements DesktopShellBridge {
   PlatformDesktopShellBridge({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel(_channelName);
+    : _customChannel = channel != null,
+      _channel = channel ?? const MethodChannel(_channelName);
 
   static const _channelName = 'io.vibermate.desktop/shell';
 
+  final bool _customChannel;
   final MethodChannel _channel;
   ShellNavigationHandler? _navigationHandler;
 
   bool get _supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
+
+  bool get _inFlutterTest =>
+      !_customChannel &&
+      ServicesBinding.instance.defaultBinaryMessenger.runtimeType
+          .toString()
+          .contains('Test');
 
   @override
   void setNavigationHandler(ShellNavigationHandler? handler) {
@@ -85,6 +95,24 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
       // Headless widget tests and non-packaged runs have no native channel.
     } on PlatformException {
       // Best-effort native termination guard.
+    }
+  }
+
+  @override
+  Future<String?> localTimeZone() async {
+    if (!_supported || _inFlutterTest) return null;
+    try {
+      final zone = await _channel
+          .invokeMethod<String>('getLocalTimeZone')
+          .timeout(const Duration(milliseconds: 500));
+      final trimmed = zone?.trim();
+      return trimmed == null || trimmed.isEmpty ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on TimeoutException {
+      return null;
     }
   }
 

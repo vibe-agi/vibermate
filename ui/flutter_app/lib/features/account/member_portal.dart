@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import '../../core/api/control_models.dart';
+import '../../core/bootstrap/desktop_shell_bridge.dart';
 import '../../core/bootstrap/runtime_connection.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/vibermate_mark.dart';
@@ -15,12 +17,16 @@ final class MemberPortal extends StatefulWidget {
     required this.runtime,
     required this.copy,
     required this.onSignOut,
+    this.shellBridge,
+    this.localTimeZone,
     super.key,
   });
 
   final RuntimeConnection runtime;
   final AppCopy copy;
   final Future<void> Function() onSignOut;
+  final DesktopShellBridge? shellBridge;
+  final String? localTimeZone;
 
   @override
   State<MemberPortal> createState() => _MemberPortalState();
@@ -32,10 +38,15 @@ final class _MemberPortalState extends State<MemberPortal>
   bool _loading = true;
   String? _error;
   int _rangeDays = 7;
+  int _previousRangeDays = 7;
   Timer? _poller;
   bool _visible = true;
   int? _requestRange;
   int _generation = 0;
+  String _timeZone = 'UTC';
+  bool _timeZoneFallback = false;
+  bool _timeZoneResolved = false;
+  DesktopShellBridge? _ownedBridge;
 
   @override
   void initState() {
@@ -50,6 +61,7 @@ final class _MemberPortalState extends State<MemberPortal>
   @override
   void dispose() {
     _poller?.cancel();
+    _ownedBridge?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -66,19 +78,58 @@ final class _MemberPortalState extends State<MemberPortal>
     }
   }
 
+  static String? _sanitizeTimeZone(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null ||
+        trimmed.isEmpty ||
+        utf8.encode(trimmed).length > 128 ||
+        trimmed.runes.any(
+          (character) => character < 0x20 || character == 0x7f,
+        )) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Future<void> _ensureTimeZone() async {
+    if (_timeZoneResolved) return;
+    final override = _sanitizeTimeZone(widget.localTimeZone);
+    if (override != null) {
+      _timeZone = override;
+      _timeZoneFallback = false;
+      _timeZoneResolved = true;
+      return;
+    }
+    final bridge =
+        widget.shellBridge ?? (_ownedBridge ??= PlatformDesktopShellBridge());
+    final resolved = _sanitizeTimeZone(await bridge.localTimeZone());
+    if (!mounted) return;
+    if (resolved != null) {
+      _timeZone = resolved;
+      _timeZoneFallback = false;
+    } else {
+      _timeZone = 'UTC';
+      _timeZoneFallback = true;
+    }
+    _timeZoneResolved = true;
+  }
+
   Future<void> _load() async {
     if (!mounted || _requestRange == _rangeDays) return;
     _requestRange = _rangeDays;
+    final requestedDays = _rangeDays;
     final generation = ++_generation;
     if (!_loading) setState(() => _loading = true);
     try {
-      final now = DateTime.now().toUtc();
+      await _ensureTimeZone();
+      if (!mounted || generation != _generation) return;
+      final now = _timeZoneFallback ? DateTime.now().toUtc() : DateTime.now();
       final until = DateTime.utc(
         now.year,
         now.month,
         now.day,
       ).add(const Duration(days: 1));
-      final from = until.subtract(Duration(days: _rangeDays));
+      final from = until.subtract(Duration(days: requestedDays));
       String date(DateTime value) =>
           '${value.year.toString().padLeft(4, '0')}-'
           '${value.month.toString().padLeft(2, '0')}-'
@@ -87,18 +138,20 @@ final class _MemberPortalState extends State<MemberPortal>
         RuntimeUsageQuery(
           from: date(from),
           until: date(until),
-          timeZone: 'UTC',
+          timeZone: _timeZone,
         ),
       );
       if (!mounted || generation != _generation) return;
       setState(() {
         _report = report;
+        _previousRangeDays = requestedDays;
         _loading = false;
         _error = null;
       });
     } on Object {
       if (!mounted || generation != _generation) return;
       setState(() {
+        _rangeDays = _previousRangeDays;
         _loading = false;
         _error = widget.copy('usage.unavailable');
       });
@@ -157,8 +210,8 @@ final class _MemberPortalState extends State<MemberPortal>
               onRangeChanged: (days) {
                 if (days == _rangeDays) return;
                 setState(() {
+                  _previousRangeDays = _rangeDays;
                   _rangeDays = days;
-                  _report = null;
                 });
                 unawaited(_load());
               },
@@ -166,6 +219,7 @@ final class _MemberPortalState extends State<MemberPortal>
               report: _report,
               loading: _loading,
               error: _error,
+              timeZoneFallback: _timeZoneFallback,
               onRefresh: () => unawaited(_load()),
               copy: widget.copy,
             ),

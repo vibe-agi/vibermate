@@ -746,6 +746,50 @@ abstract final class ViberTheme {
           side: WidgetStatePropertyAll(BorderSide(color: colors.divider)),
         ),
       ),
+      chipTheme: ChipThemeData(
+        backgroundColor: colors.panel,
+        selectedColor: colors.selection,
+        color: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? colors.selection
+              : colors.panel,
+        ),
+        showCheckmark: false,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        selectedShadowColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: ViberMetrics.controlRadius,
+        ),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.focused)
+                ? colors.focus
+                : colors.divider,
+            width: states.contains(WidgetState.focused) ? 1.5 : 1,
+          ),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 0),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+        labelStyle: TextStyle(
+          fontFamily: viberSystemFontFamily,
+          fontFamilyFallback: viberFontFallback,
+          fontSize: ViberType.control,
+          fontWeight: FontWeight.w500,
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? colors.route
+                : colors.textMuted,
+          ),
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontFamily: viberSystemFontFamily,
+          fontFamilyFallback: viberFontFallback,
+          fontSize: ViberType.control,
+          fontWeight: FontWeight.w600,
+          color: colors.route,
+        ),
+      ),
       progressIndicatorTheme: ProgressIndicatorThemeData(
         color: colors.route,
         linearTrackColor: colors.dividerSoft,

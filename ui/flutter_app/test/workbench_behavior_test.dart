@@ -1705,6 +1705,11 @@ void main() {
     expect(find.byKey(const Key('usage-team-heatmap')), findsNothing);
     await controller.setUsageRange(365);
     await tester.pumpAndSettle();
+    // Below 640px, 365-day view shows only the monthly bar chart (no heatmap).
+    expect(find.byKey(const Key('usage-daily-trend')), findsOneWidget);
+    expect(find.byKey(const Key('usage-team-heatmap')), findsNothing);
+    await tester.binding.setSurfaceSize(const Size(1024, 900));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('usage-team-heatmap')), findsOneWidget);
     expect(
       find.byKey(const Key('usage-team-day-month-2026-01')),
@@ -1719,9 +1724,12 @@ void main() {
         )
         .map((widget) => widget.properties.label ?? '')
         .join(' ');
-    expect(cellSemantics('2026-08-24'), contains('no retained API call'));
+    expect(cellSemantics('2026-08-24'), contains('no model requests'));
     expect(cellSemantics('2026-08-25'), contains('complete evidence'));
-    final metric = find.byKey(const Key('usage-metric-tokens'));
+    final metric = find.descendant(
+      of: find.byKey(const Key('usage-trend-metric')),
+      matching: find.text('Tokens'),
+    );
     await tester.ensureVisible(metric);
     await tester.tap(metric);
     await tester.pumpAndSettle();

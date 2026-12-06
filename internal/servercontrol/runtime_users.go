@@ -288,7 +288,13 @@ func runtimeUsageQuery(rawQuery string) (runtimeusage.AggregationQuery, error) {
 	if err != nil {
 		return runtimeusage.AggregationQuery{}, err
 	}
-	query := runtimeusage.AggregationQuery{Period: period, Dimension: values.Get("groupBy"), Cursor: values.Get("cursor"), Snapshot: values.Get("snapshot")}
+	query := runtimeusage.AggregationQuery{
+		Period:    period,
+		Dimension: values.Get("groupBy"),
+		SortBy:    values.Get("sortBy"),
+		Cursor:    values.Get("cursor"),
+		Snapshot:  values.Get("snapshot"),
+	}
 	if query.Dimension != "" {
 		query.Limit = runtimeusage.MaxGroupPage
 	}
@@ -297,7 +303,7 @@ func runtimeUsageQuery(rawQuery string) (runtimeusage.AggregationQuery, error) {
 			return runtimeusage.AggregationQuery{}, runtimeusage.ErrInvalidQuery
 		}
 		switch key {
-		case "from", "until", "timeZone", "groupBy", "cursor", "snapshot":
+		case "from", "until", "timeZone", "groupBy", "sortBy", "cursor", "snapshot":
 		case "limit":
 			query.Limit, err = strconv.Atoi(items[0])
 			if err != nil || query.Dimension == "" {

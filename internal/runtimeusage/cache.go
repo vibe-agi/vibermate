@@ -22,16 +22,21 @@ func (projector *Projector) report(ctx context.Context, query AggregationQuery, 
 		return Report{}, err
 	}
 	prices := projector.options.Prices.Snapshot(ctx)
+	query.Prices = prices
 	query.PricingRevision = prices.UpdatedAt.Format(time.RFC3339Nano) + ":" + strconv.FormatBool(prices.Stale)
+	sortOrder := query.SortBy
+	if sortOrder == "" && query.Dimension != "" {
+		sortOrder = SortByCalls
+	}
 	query.Filters = append([]Filter(nil), query.Filters...)
 	sort.Slice(query.Filters, func(i, j int) bool { return query.Filters[i].Dimension < query.Filters[j].Dimension })
 	keyData, _ := json.Marshal(struct {
-		Period                   Period
-		User                     runtimeuser.UserID
-		Dimension, Cursor, Price string
-		Limit                    int
-		Filters                  []Filter
-	}{query.Period.Period(), userID, query.Dimension, query.Cursor, query.PricingRevision, query.Limit, query.Filters})
+		Period                         Period
+		User                           runtimeuser.UserID
+		Dimension, Sort, Cursor, Price string
+		Limit                          int
+		Filters                        []Filter
+	}{query.Period.Period(), userID, query.Dimension, sortOrder, query.Cursor, query.PricingRevision, query.Limit, query.Filters})
 	key := string(keyData)
 	result := projector.flights.DoChan(key+"\n"+query.Snapshot, func() (any, error) {
 		// One canceled browser must not cancel another viewer's identical query.

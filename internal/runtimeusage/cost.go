@@ -52,6 +52,10 @@ func (cost *CostEstimate) add(value CostEstimate) {
 	cost.UnpricedCalls += value.UnpricedCalls
 }
 
+// Add accumulates another CostEstimate while preserving truthful lower-bound
+// overflow semantics.
+func (cost *CostEstimate) Add(value CostEstimate) { cost.add(value) }
+
 func estimateCost(snapshot modelcatalog.PriceSnapshot, record Observation) CostEstimate {
 	unknown := CostEstimate{UnpricedCalls: 1}
 	price, found := snapshot.Lookup(record.UpstreamModel)

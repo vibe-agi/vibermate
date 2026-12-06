@@ -155,6 +155,8 @@ func scanUsageDays(ctx context.Context, tx *sql.Tx, period runtimeusage.Query, w
 type usageCursor struct {
 	Snapshot string `json:"snapshot"`
 	Query    string `json:"query"`
+	Priced   bool   `json:"priced,omitempty"`
+	NanoUSD  int64  `json:"nanoUsd,omitempty"`
 	Calls    int    `json:"calls"`
 	ID       string `json:"id"`
 }
@@ -162,6 +164,15 @@ type usageCursor struct {
 func usageGroupKey(query runtimeusage.AggregationQuery) string {
 	filters := append([]runtimeusage.Filter(nil), query.Filters...)
 	sort.Slice(filters, func(i, j int) bool { return filters[i].Dimension < filters[j].Dimension })
+	if query.SortBy == runtimeusage.SortByCost {
+		data, _ := json.Marshal(struct {
+			Dimension string
+			SortBy    string
+			Filters   []runtimeusage.Filter
+		}{query.Dimension, query.SortBy, filters})
+		digest := sha256.Sum256(data)
+		return hex.EncodeToString(digest[:])
+	}
 	data, _ := json.Marshal(struct {
 		Dimension string
 		Filters   []runtimeusage.Filter
@@ -170,25 +181,185 @@ func usageGroupKey(query runtimeusage.AggregationQuery) string {
 	return hex.EncodeToString(digest[:])
 }
 
+type rankedCostGroup struct {
+	id      string
+	priced  bool
+	nanoUSD int64
+	calls   int
+	buckets []runtimeusage.UsageBucket
+}
+
+func costGroupBefore(a, b rankedCostGroup) bool {
+	if a.priced != b.priced {
+		return a.priced
+	}
+	if a.nanoUSD != b.nanoUSD {
+		return a.nanoUSD > b.nanoUSD
+	}
+	if a.calls != b.calls {
+		return a.calls > b.calls
+	}
+	return a.id < b.id
+}
+
+func costGroupAfterCursor(g rankedCostGroup, c usageCursor) bool {
+	if g.priced != c.Priced {
+		return c.Priced && !g.priced
+	}
+	if g.nanoUSD != c.NanoUSD {
+		return g.nanoUSD < c.NanoUSD
+	}
+	if g.calls != c.Calls {
+		return g.calls < c.Calls
+	}
+	return g.id > c.ID
+}
+
+func decodeUsageCursor(raw, snapshot, key string, costOrder bool) (usageCursor, error) {
+	var cursor usageCursor
+	data, err := base64.RawURLEncoding.DecodeString(raw)
+	if err != nil {
+		return usageCursor{}, runtimeusage.ErrInvalidQuery
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	var extra any
+	if err := decoder.Decode(&cursor); err != nil || !errors.Is(decoder.Decode(&extra), io.EOF) ||
+		cursor.Calls < 1 || cursor.NanoUSD < 0 || len(cursor.ID) > 1024 || cursor.Query != key ||
+		(!costOrder && (cursor.Priced || cursor.NanoUSD != 0)) ||
+		(costOrder && !cursor.Priced && cursor.NanoUSD != 0) {
+		return usageCursor{}, runtimeusage.ErrInvalidQuery
+	}
+	if cursor.Snapshot != snapshot {
+		return usageCursor{}, runtimeusage.ErrSnapshotChanged
+	}
+	return cursor, nil
+}
+
+func rankAndSliceCostGroups(
+	query runtimeusage.AggregationQuery,
+	snapshot, key string,
+	allBuckets []runtimeusage.UsageBucket,
+) ([]rankedCostGroup, string, error) {
+	var cursor usageCursor
+	hasCursor := query.Cursor != ""
+	if hasCursor {
+		var err error
+		cursor, err = decodeUsageCursor(query.Cursor, snapshot, key, true)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	byID := map[string]*rankedCostGroup{}
+	costs := map[string]*runtimeusage.CostEstimate{}
+	for _, bucket := range allBuckets {
+		totals := bucket.Totals(query.Prices)
+		entry := byID[bucket.GroupID]
+		if entry == nil {
+			entry = &rankedCostGroup{id: bucket.GroupID}
+			byID[bucket.GroupID] = entry
+			costs[bucket.GroupID] = &runtimeusage.CostEstimate{}
+		}
+		entry.calls += totals.AgentAPICalls
+		costs[bucket.GroupID].Add(totals.Cost)
+		entry.buckets = append(entry.buckets, bucket)
+	}
+	ranked := make([]rankedCostGroup, 0, len(byID))
+	for id, entry := range byID {
+		cost := costs[id]
+		entry.priced = cost.PricedCalls > 0
+		entry.nanoUSD = cost.NanoUSD
+		if hasCursor && !costGroupAfterCursor(*entry, cursor) {
+			continue
+		}
+		ranked = append(ranked, *entry)
+	}
+	sort.Slice(ranked, func(i, j int) bool { return costGroupBefore(ranked[i], ranked[j]) })
+	more := len(ranked) > query.Limit
+	if more {
+		ranked = ranked[:query.Limit]
+	}
+	var next string
+	if more {
+		last := ranked[len(ranked)-1]
+		data, err := json.Marshal(usageCursor{
+			Snapshot: snapshot,
+			Query:    key,
+			Priced:   last.priced,
+			NanoUSD:  last.nanoUSD,
+			Calls:    last.calls,
+			ID:       last.id,
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		next = base64.RawURLEncoding.EncodeToString(data)
+	}
+	return ranked, next, nil
+}
+
 func scanUsageGroups(ctx context.Context, tx *sql.Tx, query runtimeusage.AggregationQuery, snapshot, where string, args []any, visit func(runtimeusage.UsageBucket) error) ([]runtimeusage.GroupUsage, string, error) {
 	column := usageColumn(query.Dimension)
+	key := usageGroupKey(query)
+	if query.SortBy == runtimeusage.SortByCost {
+		var allBuckets []runtimeusage.UsageBucket
+		statement := `SELECT ` + column + `,` + usageBucketColumns + `,count(*) FROM runtime_usage_observations WHERE ` + where + ` GROUP BY ` + column + `,` + usageBucketColumns
+		if err := scanUsageBuckets(ctx, tx, statement, args, false, func(bucket runtimeusage.UsageBucket) error {
+			allBuckets = append(allBuckets, bucket)
+			return nil
+		}); err != nil {
+			return nil, "", err
+		}
+		ranked, next, err := rankAndSliceCostGroups(query, snapshot, key, allBuckets)
+		if err != nil || len(ranked) == 0 {
+			return []runtimeusage.GroupUsage{}, next, err
+		}
+		placeholders := make([]string, len(ranked))
+		labelArgs := append([]any(nil), args...)
+		for index, item := range ranked {
+			placeholders[index] = "?"
+			labelArgs = append(labelArgs, item.id)
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT `+column+`,max(sequence) FROM runtime_usage_observations WHERE `+where+` AND `+column+` IN (`+strings.Join(placeholders, ",")+`) GROUP BY `+column, labelArgs...)
+		if err != nil {
+			return nil, "", err
+		}
+		sequences := map[string]int64{}
+		for rows.Next() {
+			var id string
+			var sequence int64
+			if err = rows.Scan(&id, &sequence); err != nil {
+				break
+			}
+			sequences[id] = sequence
+		}
+		if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+			return nil, "", err
+		}
+		groups := make([]runtimeusage.GroupUsage, len(ranked))
+		for index, item := range ranked {
+			groups[index] = runtimeusage.GroupUsage{
+				Dimension:     query.Dimension,
+				ID:            item.id,
+				AgentAPICalls: item.calls,
+			}
+			if err := usageGroupLabel(ctx, tx, sequences[item.id], &groups[index]); err != nil {
+				return nil, "", err
+			}
+			for _, bucket := range item.buckets {
+				if err := visit(bucket); err != nil {
+					return nil, "", err
+				}
+			}
+		}
+		return groups, next, nil
+	}
 	statement := `SELECT ` + column + `,count(*) AS calls,max(sequence) FROM runtime_usage_observations WHERE ` + where + ` GROUP BY ` + column
 	pageArgs := append([]any(nil), args...)
-	key := usageGroupKey(query)
 	if query.Cursor != "" {
-		var cursor usageCursor
-		data, err := base64.RawURLEncoding.DecodeString(query.Cursor)
+		cursor, err := decodeUsageCursor(query.Cursor, snapshot, key, false)
 		if err != nil {
-			return nil, "", runtimeusage.ErrInvalidQuery
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		var extra any
-		if err := decoder.Decode(&cursor); err != nil || !errors.Is(decoder.Decode(&extra), io.EOF) || cursor.Calls < 1 || len(cursor.ID) > 1024 || cursor.Query != key {
-			return nil, "", runtimeusage.ErrInvalidQuery
-		}
-		if cursor.Snapshot != snapshot {
-			return nil, "", runtimeusage.ErrSnapshotChanged
+			return nil, "", err
 		}
 		statement += ` HAVING calls<? OR (calls=? AND ` + column + `>?)`
 		pageArgs = append(pageArgs, cursor.Calls, cursor.Calls, cursor.ID)

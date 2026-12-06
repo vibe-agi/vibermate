@@ -743,13 +743,14 @@ final class RuntimeUsageQuery {
     required this.until,
     required this.timeZone,
     this.groupBy = '',
+    this.sortBy = '',
     this.filters = const {},
     this.limit = 50,
     this.cursor = '',
     this.snapshot = '',
   });
 
-  final String from, until, timeZone, groupBy, cursor, snapshot;
+  final String from, until, timeZone, groupBy, sortBy, cursor, snapshot;
   final Map<String, String> filters;
   final int limit;
 
@@ -765,7 +766,10 @@ final class RuntimeUsageQuery {
       'branch',
       'client',
     };
+    const sortOrders = {'calls', 'cost'};
     if ((groupBy.isNotEmpty && !dimensions.contains(groupBy)) ||
+        (sortBy.isNotEmpty &&
+            (groupBy.isEmpty || !sortOrders.contains(sortBy))) ||
         limit < 1 ||
         limit > 50 ||
         cursor.length > 4096 ||
@@ -801,6 +805,7 @@ final class RuntimeUsageQuery {
       'until': until,
       'timeZone': timeZone,
       if (groupBy.isNotEmpty) 'groupBy': groupBy,
+      if (groupBy.isNotEmpty && sortBy.isNotEmpty) 'sortBy': sortBy,
       if (groupBy.isNotEmpty) 'limit': '$limit',
       if (cursor.isNotEmpty) 'cursor': cursor,
       if (snapshot.isNotEmpty) 'snapshot': snapshot,

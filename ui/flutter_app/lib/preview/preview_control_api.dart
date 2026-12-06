@@ -5234,27 +5234,130 @@ final class PreviewControlApi
     );
     final callerKind = _runtimeUsers.isEmpty ? 'local' : 'member';
     final grouped = query.groupBy.isNotEmpty;
-    final group = switch (query.groupBy) {
-      'project' => makeGroup(
-        'project-one',
-        'vibe-agi/vibermate',
-        'project',
-        evidence: 'remote',
+    final claudeTokens = const RuntimeTokenUsage(
+      inputUncached: RuntimeTokenAggregate(
+        tokens: 9420,
+        knownCalls: 6,
+        unknownCalls: 0,
       ),
-      'branch' => makeGroup(
-        'branch:main',
-        'main',
-        'branch',
-        evidence: 'launch_snapshot',
+      cacheWrite: RuntimeTokenAggregate(
+        tokens: 3840,
+        knownCalls: 6,
+        unknownCalls: 0,
       ),
-      'caller' => makeGroup('alice', 'alice', 'caller', evidence: callerKind),
-      'model' => makeGroup('gpt-5', 'gpt-5', 'model'),
-      'profile' => makeGroup('general', 'General', 'profile'),
-      'account' => makeGroup('team-dev', 'team-dev', 'account'),
-      'source' => makeGroup(callerKind, callerKind, 'source'),
-      'client' => makeGroup('codex', 'Codex', 'client'),
-      _ => makeGroup('all', 'All', ''),
+      cacheRead: RuntimeTokenAggregate(
+        tokens: 2400,
+        knownCalls: 6,
+        unknownCalls: 0,
+      ),
+      output: RuntimeTokenAggregate(
+        tokens: 640,
+        knownCalls: 6,
+        unknownCalls: 0,
+      ),
+      reasoning: RuntimeTokenAggregate(
+        tokens: 0,
+        knownCalls: 0,
+        unknownCalls: 6,
+      ),
+    );
+    final codexTokens = const RuntimeTokenUsage(
+      inputUncached: RuntimeTokenAggregate(
+        tokens: 16444,
+        knownCalls: 12,
+        unknownCalls: 0,
+      ),
+      cacheWrite: RuntimeTokenAggregate(
+        tokens: 0,
+        knownCalls: 0,
+        unknownCalls: 12,
+      ),
+      cacheRead: RuntimeTokenAggregate(
+        tokens: 1800,
+        knownCalls: 10,
+        unknownCalls: 2,
+      ),
+      output: RuntimeTokenAggregate(
+        tokens: 678,
+        knownCalls: 12,
+        unknownCalls: 0,
+      ),
+      reasoning: RuntimeTokenAggregate(
+        tokens: 0,
+        knownCalls: 0,
+        unknownCalls: 12,
+      ),
+    );
+    const claudeCost = RuntimeCostEstimate(
+      nanoUsd: 31200000,
+      pricedCalls: 6,
+      partialCalls: 0,
+    );
+    const codexCost = RuntimeCostEstimate(
+      nanoUsd: 14835000,
+      pricedCalls: 12,
+      partialCalls: 2,
+    );
+    final groups = switch (query.groupBy) {
+      'project' => [
+        makeGroup(
+          'project-one',
+          'vibe-agi/vibermate',
+          'project',
+          evidence: 'remote',
+        ),
+      ],
+      'branch' => [
+        makeGroup('branch:main', 'main', 'branch', evidence: 'launch_snapshot'),
+      ],
+      'caller' => [makeGroup('alice', 'alice', 'caller', evidence: callerKind)],
+      'model' => [makeGroup('gpt-5', 'gpt-5', 'model')],
+      'profile' => [makeGroup('general', 'General', 'profile')],
+      'account' => [makeGroup('team-dev', 'team-dev', 'account')],
+      'source' => [makeGroup(callerKind, callerKind, 'source')],
+      'client' => [
+        RuntimeUsageGroup(
+          id: 'codex',
+          label: 'Codex',
+          dimension: 'client',
+          agentApiCalls: 12,
+          succeeded: 10,
+          failed: 2,
+          canceled: 0,
+          tokens: codexTokens,
+          cost: codexCost,
+        ),
+        RuntimeUsageGroup(
+          id: 'claude',
+          label: 'Claude Code',
+          dimension: 'client',
+          agentApiCalls: 6,
+          succeeded: 6,
+          failed: 0,
+          canceled: 0,
+          tokens: claudeTokens,
+          cost: claudeCost,
+        ),
+      ],
+      _ => [makeGroup('all', 'All', '')],
     };
+    if (grouped && groups.length > 1) {
+      groups.sort((left, right) {
+        if (query.sortBy == 'cost') {
+          final leftPriced = left.cost.pricedCalls > 0;
+          final rightPriced = right.cost.pricedCalls > 0;
+          if (leftPriced != rightPriced) return leftPriced ? -1 : 1;
+          if (left.cost.nanoUsd != right.cost.nanoUsd) {
+            return right.cost.nanoUsd.compareTo(left.cost.nanoUsd);
+          }
+        }
+        if (left.agentApiCalls != right.agentApiCalls) {
+          return right.agentApiCalls.compareTo(left.agentApiCalls);
+        }
+        return left.id.compareTo(right.id);
+      });
+    }
+    final group = groups.first;
     final date = DateTime.parse(
       query.until,
     ).subtract(const Duration(days: 1)).toIso8601String().substring(0, 10);
@@ -5285,7 +5388,7 @@ final class PreviewControlApi
                 cost: cost,
               ),
             ],
-      groups: grouped ? [group] : const [],
+      groups: grouped ? groups : const [],
     );
   }
 

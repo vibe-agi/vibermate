@@ -342,6 +342,8 @@ class MainFlutterWindow: NSWindow {
         }
       }
       result(nil)
+    case "getLocalTimeZone":
+      result(TimeZone.current.identifier)
     default:
       result(FlutterMethodNotImplemented)
     }

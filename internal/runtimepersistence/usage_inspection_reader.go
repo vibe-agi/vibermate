@@ -1,7 +1,6 @@
 package runtimepersistence
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -10,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"reflect"
 	"strings"
 	"time"
@@ -334,24 +332,97 @@ func (s *usageInspectionRead) groups(q runtimeusage.AggregationQuery, snapshot s
 	where, args := s.filtered(q)
 	column := usageColumn(q.Dimension)
 	key := usageGroupKey(q)
+	if q.SortBy == runtimeusage.SortByCost {
+		var allBuckets []runtimeusage.UsageBucket
+		bucketBytes := 0
+		err := scanUsageBuckets(s.lease.ctx, s.tx, s.cte+` SELECT `+column+`,`+usageBucketColumns+`,count(*) FROM visible WHERE `+where+` GROUP BY `+column+`,`+usageBucketColumns, args, false, func(b runtimeusage.UsageBucket) error {
+			if len(b.GroupID) > 1024 || len(b.Model) > 1024 || (b.Status != activity.StatusSucceeded && b.Status != activity.StatusFailed && b.Status != activity.StatusCanceled) {
+				return ErrInspectionUnavailable
+			}
+			for _, v := range []protocolcore.UsageValue{b.Usage.InputUncached, b.Usage.CacheRead, b.Usage.CacheWrite, b.Usage.Output, b.Usage.Reasoning} {
+				if v.Tokens < 0 {
+					return ErrInspectionUnavailable
+				}
+			}
+			if b.Usage.Output.Known && b.Usage.Reasoning.Known && b.Usage.Reasoning.Tokens > b.Usage.Output.Tokens {
+				return ErrInspectionUnavailable
+			}
+			bucketBytes += len(b.GroupID) + len(b.Model) + len(b.Status) + int(unsafe.Sizeof(runtimeusage.UsageBucket{}))
+			if len(allBuckets) >= usageInspectionMaximumBuckets || bucketBytes > usageInspectionMaximumBucketBytes {
+				return ErrInspectionSourceLimit
+			}
+			allBuckets = append(allBuckets, b)
+			return nil
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		ranked, next, err := rankAndSliceCostGroups(q, snapshot, key, allBuckets)
+		if err != nil || len(ranked) == 0 {
+			return []runtimeusage.GroupUsage{}, next, err
+		}
+		placeholders := make([]string, len(ranked))
+		labelArgs := append([]any(nil), args...)
+		for i, item := range ranked {
+			placeholders[i] = "?"
+			labelArgs = append(labelArgs, item.id)
+		}
+		type labelReference struct {
+			ordinal  int
+			sequence int64
+		}
+		labelStmt := s.cte + `, group_members AS (SELECT ` + column + `,ordinal,sequence,row_number() OVER(PARTITION BY ` + column + ` ORDER BY ordinal DESC,sequence DESC) AS label_rank FROM visible WHERE ` + where + ` AND ` + column + ` IN (` + strings.Join(placeholders, ",") + `)) SELECT ` + column + `,max(CASE WHEN label_rank=1 THEN ordinal END),max(CASE WHEN label_rank=1 THEN sequence END) FROM group_members GROUP BY ` + column
+		rows, err := s.tx.QueryContext(s.lease.ctx, labelStmt, labelArgs...)
+		if err != nil {
+			return nil, "", err
+		}
+		refs := map[string]labelReference{}
+		for rows.Next() {
+			var id string
+			var ref labelReference
+			if err = rows.Scan(&id, &ref.ordinal, &ref.sequence); err != nil {
+				break
+			}
+			refs[id] = ref
+		}
+		if err = errors.Join(err, rows.Err(), rows.Close()); err != nil {
+			return nil, "", err
+		}
+		groups := make([]runtimeusage.GroupUsage, len(ranked))
+		label, evidence := usageGroupLabelExpressions(q.Dimension)
+		for i, item := range ranked {
+			ref, ok := refs[item.id]
+			if !ok || ref.ordinal < 0 || ref.ordinal >= len(s.lease.sources) {
+				return nil, "", ErrInspectionUnavailable
+			}
+			groups[i] = runtimeusage.GroupUsage{
+				Dimension:     q.Dimension,
+				ID:            item.id,
+				AgentAPICalls: item.calls,
+			}
+			err = s.tx.QueryRowContext(s.lease.ctx, fmt.Sprintf(`SELECT %s,%s FROM s%d.runtime_usage_observations WHERE sequence=?`, label, evidence, ref.ordinal), ref.sequence).Scan(&groups[i].Label, &groups[i].Evidence)
+			if err != nil {
+				return nil, "", err
+			}
+			if len(groups[i].Label) > 1024 || len(groups[i].Evidence) > 1024 {
+				return nil, "", ErrInspectionUnavailable
+			}
+			for _, b := range item.buckets {
+				if err := visit(b); err != nil {
+					return nil, "", err
+				}
+			}
+		}
+		return groups, next, nil
+	}
 	// Choose each group's source/local label coordinate in the same global
 	// ranking query, rather than rescan the complete projection per page label.
 	statement := s.cte + `, group_members AS (SELECT ` + column + `,ordinal,sequence,row_number() OVER(PARTITION BY ` + column + ` ORDER BY ordinal DESC,sequence DESC) AS label_rank FROM visible WHERE ` + where + `) SELECT ` + column + `,count(*) AS calls,max(CASE WHEN label_rank=1 THEN ordinal END),max(CASE WHEN label_rank=1 THEN sequence END) FROM group_members GROUP BY ` + column
 	pageArgs := append([]any(nil), args...)
 	if q.Cursor != "" {
-		var cursor usageCursor
-		data, err := base64.RawURLEncoding.DecodeString(q.Cursor)
+		cursor, err := decodeUsageCursor(q.Cursor, snapshot, key, false)
 		if err != nil {
-			return nil, "", runtimeusage.ErrInvalidQuery
-		}
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		var extra any
-		if decoder.Decode(&cursor) != nil || !errors.Is(decoder.Decode(&extra), io.EOF) || cursor.Calls < 1 || len(cursor.ID) > 1024 || cursor.Query != key {
-			return nil, "", runtimeusage.ErrInvalidQuery
-		}
-		if cursor.Snapshot != snapshot {
-			return nil, "", runtimeusage.ErrSnapshotChanged
+			return nil, "", err
 		}
 		statement += ` HAVING calls<? OR (calls=? AND ` + column + `>?)`
 		pageArgs = append(pageArgs, cursor.Calls, cursor.Calls, cursor.ID)
