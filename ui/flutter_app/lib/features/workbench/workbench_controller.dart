@@ -2519,8 +2519,10 @@ final class WorkbenchController extends ChangeNotifier
       WidgetsFlutterBinding.ensureInitialized().addObserver(this);
       _observingLifecycle = true;
     }
-    await _ensureUsageTimeZone();
-    if (_disposed) return;
+    if (serverManagement) {
+      await _ensureUsageTimeZone();
+      if (_disposed) return;
+    }
     await _refreshDashboard(awaitDetail: false, manual: false);
     if (_disposed) return;
     if (terminalManagement) await _maintainTerminalCommand();

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter/services.dart';
@@ -92,12 +94,16 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
   Future<String?> localTimeZone() async {
     if (!_supported) return null;
     try {
-      final zone = await _channel.invokeMethod<String>('getLocalTimeZone');
+      final zone = await _channel
+          .invokeMethod<String>('getLocalTimeZone')
+          .timeout(const Duration(milliseconds: 500));
       final trimmed = zone?.trim();
       return trimmed == null || trimmed.isEmpty ? null : trimmed;
     } on MissingPluginException {
       return null;
     } on PlatformException {
+      return null;
+    } on TimeoutException {
       return null;
     }
   }
