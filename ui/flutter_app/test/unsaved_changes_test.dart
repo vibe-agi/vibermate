@@ -166,16 +166,18 @@ void main() {
               defaultTargetPlatform == TargetPlatform.iOS
           ? '⌘,'
           : 'Ctrl+,';
-      final name = 'Settings: unsaved changes  $shortcut';
+      const semanticName = 'Settings: unsaved changes';
+      final tooltipName = '$semanticName  $shortcut';
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.label == name,
+          (widget) =>
+              widget is Semantics && widget.properties.label == semanticName,
         ),
         findsOneWidget,
       );
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is Tooltip && widget.message == name,
+          (widget) => widget is Tooltip && widget.message == tooltipName,
         ),
         findsOneWidget,
       );
