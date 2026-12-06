@@ -1069,7 +1069,7 @@ void main() {
     expect(find.text('终端命令'), findsOneWidget);
     expect(find.text('需要设置'), findsOneWidget);
     final install = find.byKey(const Key('terminal-command-install'));
-    await tester.drag(find.byType(ListView).last, const Offset(0, -120));
+    await tester.ensureVisible(install);
     await tester.pumpAndSettle();
     await tester.tap(install);
     await tester.pumpAndSettle();
@@ -1307,8 +1307,8 @@ void main() {
       find.byKey(const Key('runtime-user-row-user.preview.alice')),
       findsOneWidget,
     );
-    final resetOwner = find.byKey(
-      const Key('runtime-user-reset-user.preview.alice'),
+    final moreOwner = find.byKey(
+      const Key('runtime-user-more-user.preview.alice'),
     );
     expect(controller.webPrincipal, isNull);
     expect(controller.runtimeUserMutating, isFalse);
@@ -1318,12 +1318,16 @@ void main() {
       matching: find.byType(Scrollable),
     );
     await tester.scrollUntilVisible(
-      resetOwner,
+      moreOwner,
       -180,
       scrollable: userScroll.first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(resetOwner);
+    await tester.tap(moreOwner);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('runtime-user-reset-user.preview.alice')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Reset owner password'), findsOneWidget);
     expect(find.textContaining('trusted local App'), findsOneWidget);

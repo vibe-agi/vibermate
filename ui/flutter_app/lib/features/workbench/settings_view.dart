@@ -46,21 +46,31 @@ final class SettingsView extends StatelessWidget {
                 SettingsDestination.preferences => _GeneralSettingsPane(
                   controller: controller,
                   copy: copy,
+                  showHeader: wide,
                 ),
                 SettingsDestination.access => _AccessSettingsPane(
                   controller: controller,
                   copy: copy,
+                  showHeader: wide,
                 ),
                 SettingsDestination.users => _UsersSettingsPane(
                   controller: controller,
                   copy: copy,
+                  showHeader: wide,
                 ),
                 SettingsDestination.safety => _SafetyDataSettingsPane(
                   controller: controller,
                   copy: copy,
+                  showHeader: wide,
                 ),
               },
           ],
+        );
+        final activeDestination = destinations[controller.settingsTab];
+        final (activeTitle, activeDetail) = _settingsDestinationHelp(
+          copy,
+          controller,
+          activeDestination,
         );
         final draftDestinations = controller.settingsDestinationsWithDrafts;
         return DefaultTabController(
@@ -86,95 +96,139 @@ final class SettingsView extends StatelessWidget {
                     builder: (context, constraints) =>
                         constraints.maxWidth < 600
                         ? Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Semantics(
-                              label: copy('settings.section'),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<SettingsDestination>(
-                                  key: const Key('settings-section-picker'),
-                                  isExpanded: true,
-                                  value: destinations[controller.settingsTab],
-                                  items: [
-                                    for (final destination in destinations)
-                                      DropdownMenuItem(
-                                        key: Key(
-                                          'settings-option-${destination.name}',
+                            padding: const EdgeInsets.fromLTRB(12, 0, 8, 0),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Semantics(
+                                    label: copy('settings.section'),
+                                    child: DropdownButtonHideUnderline(
+                                      child: DropdownButton<SettingsDestination>(
+                                        key: const Key(
+                                          'settings-section-picker',
                                         ),
-                                        value: destination,
-                                        child: _SettingsDestinationOption(
-                                          destination: destination,
-                                          label: _settingsDestinationLabel(
-                                            copy,
-                                            destination,
-                                          ),
-                                          hasDraft: draftDestinations.contains(
-                                            destination,
-                                          ),
-                                          copy: copy,
-                                        ),
+                                        isExpanded: true,
+                                        value: activeDestination,
+                                        items: [
+                                          for (final destination
+                                              in destinations)
+                                            DropdownMenuItem(
+                                              key: Key(
+                                                'settings-option-${destination.name}',
+                                              ),
+                                              value: destination,
+                                              child: _SettingsDestinationOption(
+                                                destination: destination,
+                                                label:
+                                                    _settingsDestinationLabel(
+                                                      copy,
+                                                      destination,
+                                                    ),
+                                                hasDraft: draftDestinations
+                                                    .contains(destination),
+                                                copy: copy,
+                                              ),
+                                            ),
+                                        ],
+                                        onChanged: (destination) {
+                                          if (destination != null) {
+                                            controller.selectSettingsTab(
+                                              destinations.indexOf(destination),
+                                            );
+                                          }
+                                        },
                                       ),
-                                  ],
-                                  onChanged: (destination) {
-                                    if (destination != null) {
-                                      controller.selectSettingsTab(
-                                        destinations.indexOf(destination),
-                                      );
-                                    }
-                                  },
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          )
-                        : Align(
-                            alignment: Alignment.centerLeft,
-                            child: TabBar(
-                              isScrollable: true,
-                              tabAlignment: TabAlignment.start,
-                              dividerHeight: 0,
-                              onTap: controller.selectSettingsTab,
-                              tabs: <Widget>[
-                                for (final destination in destinations)
-                                  switch (destination) {
-                                    SettingsDestination.preferences =>
-                                      _SettingsTab(
-                                        key: const Key('settings-tab-general'),
-                                        icon: Icons.tune,
-                                        label: copy('settings.tab.preferences'),
-                                        hasDraft: draftDestinations.contains(
-                                          destination,
-                                        ),
-                                        copy: copy,
-                                      ),
-                                    SettingsDestination.access => _SettingsTab(
-                                      key: const Key('settings-tab-access'),
-                                      icon: Icons.link,
-                                      label: copy('settings.tab.access'),
-                                      hasDraft: draftDestinations.contains(
-                                        destination,
-                                      ),
-                                      copy: copy,
-                                    ),
-                                    SettingsDestination.users => _SettingsTab(
-                                      key: const Key('settings-tab-users'),
-                                      icon: Icons.group_outlined,
-                                      label: copy('settings.tab.users'),
-                                      hasDraft: draftDestinations.contains(
-                                        destination,
-                                      ),
-                                      copy: copy,
-                                    ),
-                                    SettingsDestination.safety => _SettingsTab(
-                                      key: const Key('settings-tab-safety'),
-                                      icon: Icons.shield_outlined,
-                                      label: copy('settings.tab.safety'),
-                                      hasDraft: draftDestinations.contains(
-                                        destination,
-                                      ),
-                                      copy: copy,
-                                    ),
-                                  },
+                                const SizedBox(width: 4),
+                                ContextHelpButton(
+                                  key: const Key('settings-section-help'),
+                                  title: activeTitle,
+                                  message: activeDetail,
+                                  copy: copy,
+                                ),
                               ],
                             ),
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TabBar(
+                                    isScrollable: true,
+                                    tabAlignment: TabAlignment.start,
+                                    dividerHeight: 0,
+                                    onTap: controller.selectSettingsTab,
+                                    tabs: <Widget>[
+                                      for (final destination in destinations)
+                                        switch (destination) {
+                                          SettingsDestination.preferences =>
+                                            _SettingsTab(
+                                              key: const Key(
+                                                'settings-tab-general',
+                                              ),
+                                              icon: Icons.tune,
+                                              label: copy(
+                                                'settings.tab.preferences',
+                                              ),
+                                              hasDraft: draftDestinations
+                                                  .contains(destination),
+                                              copy: copy,
+                                            ),
+                                          SettingsDestination.access =>
+                                            _SettingsTab(
+                                              key: const Key(
+                                                'settings-tab-access',
+                                              ),
+                                              icon: Icons.link,
+                                              label: copy(
+                                                'settings.tab.access',
+                                              ),
+                                              hasDraft: draftDestinations
+                                                  .contains(destination),
+                                              copy: copy,
+                                            ),
+                                          SettingsDestination.users =>
+                                            _SettingsTab(
+                                              key: const Key(
+                                                'settings-tab-users',
+                                              ),
+                                              icon: Icons.group_outlined,
+                                              label: copy('settings.tab.users'),
+                                              hasDraft: draftDestinations
+                                                  .contains(destination),
+                                              copy: copy,
+                                            ),
+                                          SettingsDestination.safety =>
+                                            _SettingsTab(
+                                              key: const Key(
+                                                'settings-tab-safety',
+                                              ),
+                                              icon: Icons.shield_outlined,
+                                              label: copy(
+                                                'settings.tab.safety',
+                                              ),
+                                              hasDraft: draftDestinations
+                                                  .contains(destination),
+                                              copy: copy,
+                                            ),
+                                        },
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: ContextHelpButton(
+                                  key: const Key('settings-section-help'),
+                                  title: activeTitle,
+                                  message: activeDetail,
+                                  copy: copy,
+                                ),
+                              ),
+                            ],
                           ),
                   ),
                 ),
@@ -371,6 +425,33 @@ String _settingsDestinationLabel(
   SettingsDestination.safety => 'settings.tab.safety',
 });
 
+(String, String) _settingsDestinationHelp(
+  AppCopy copy,
+  WorkbenchController controller,
+  SettingsDestination destination,
+) => switch (destination) {
+  SettingsDestination.preferences => (
+    copy('settings.preferences.title'),
+    copy('settings.preferences.detail'),
+  ),
+  SettingsDestination.access => (
+    copy('settings.access.title'),
+    copy(
+      controller.terminalManagement
+          ? 'settings.access.detail.local'
+          : 'settings.access.detail.server',
+    ),
+  ),
+  SettingsDestination.users => (
+    copy('settings.tab.users'),
+    copy('server.users.description'),
+  ),
+  SettingsDestination.safety => (
+    copy('settings.safety.title'),
+    copy('settings.safety.detail'),
+  ),
+};
+
 final class _SettingsTab extends StatelessWidget {
   const _SettingsTab({
     required this.icon,
@@ -415,9 +496,14 @@ final class _SettingsTab extends StatelessWidget {
 }
 
 final class _SettingsPaneLayout extends StatelessWidget {
-  const _SettingsPaneLayout({required this.scrollKey, required this.children});
+  const _SettingsPaneLayout({
+    required this.scrollKey,
+    required this.children,
+    this.header,
+  });
 
   final Key scrollKey;
+  final Widget? header;
   final List<Widget> children;
 
   @override
@@ -431,7 +517,15 @@ final class _SettingsPaneLayout extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 1080),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
+            children: [
+              if (header case final heading?) ...[
+                heading,
+                const SizedBox(height: 10),
+                Divider(height: 1, color: context.viberColors.dividerSoft),
+                const SizedBox(height: 6),
+              ],
+              ...children,
+            ],
           ),
         ),
       ),
@@ -463,42 +557,121 @@ final class _SettingsPaneHeader extends StatelessWidget {
   );
 }
 
+/// One shared section header across every Settings pane: 17 px route-colored
+/// icon, titleSmall w600 title, optional (i) help, optional StatusPill,
+/// right-aligned actions, and one optional muted description line below.
+final class _SettingsSectionHeader extends StatelessWidget {
+  const _SettingsSectionHeader({
+    required this.icon,
+    required this.title,
+    this.iconColor,
+    this.help,
+    this.copy,
+    this.status,
+    this.trailing = const <Widget>[],
+    this.detail,
+  });
+
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final String? help;
+  final AppCopy? copy;
+  final Widget? status;
+  final List<Widget> trailing;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final titleStyle = Theme.of(
+      context,
+    ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600);
+    final headingRow = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Icon(icon, size: 17, color: iconColor ?? colors.route),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(title, style: titleStyle),
+              if (help != null && copy != null)
+                ContextHelpButton(title: title, message: help!, copy: copy!),
+              ?status,
+            ],
+          ),
+        ),
+        for (final action in trailing) ...[const SizedBox(width: 6), action],
+      ],
+    );
+    if (detail == null) return headingRow;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        headingRow,
+        const SizedBox(height: 3),
+        Text(
+          detail!,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+        ),
+      ],
+    );
+  }
+}
+
 final class _SettingsSurface extends StatelessWidget {
-  const _SettingsSurface({required this.child, this.accent = false, super.key});
+  const _SettingsSurface({
+    required this.child,
+    this.topBorder = true,
+    super.key,
+  });
 
   final Widget child;
-  // Kept for callers; sections no longer draw an accent stripe.
-  final bool accent;
+  final bool topBorder;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      border: Border(top: BorderSide(color: context.viberColors.dividerSoft)),
+      border: topBorder
+          ? Border(top: BorderSide(color: context.viberColors.dividerSoft))
+          : null,
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: EdgeInsets.only(top: topBorder ? 14 : 6, bottom: 14),
       child: child,
     ),
   );
 }
 
 final class _GeneralSettingsPane extends StatelessWidget {
-  const _GeneralSettingsPane({required this.controller, required this.copy});
+  const _GeneralSettingsPane({
+    required this.controller,
+    required this.copy,
+    this.showHeader = true,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) => _SettingsPaneLayout(
     scrollKey: const Key('settings-scroll'),
+    header: showHeader
+        ? _SettingsPaneHeader(
+            icon: Icons.tune,
+            title: copy('settings.preferences.title'),
+            detail: copy('settings.preferences.detail'),
+            copy: copy,
+          )
+        : null,
     children: [
-      _SettingsPaneHeader(
-        icon: Icons.tune,
-        title: copy('settings.preferences.title'),
-        detail: copy('settings.preferences.detail'),
-        copy: copy,
-      ),
-      const SizedBox(height: 14),
       if (controller.preferenceWarning case final warning?) ...[
         InlineNotice(
           key: const Key('preferences-warning'),
@@ -508,7 +681,7 @@ final class _GeneralSettingsPane extends StatelessWidget {
         const SizedBox(height: 10),
       ],
       _SettingsSurface(
-        accent: true,
+        topBorder: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -601,36 +774,16 @@ final class _GeneralSettingsPane extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       _SettingsSurface(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.memory, size: 17, color: context.viberColors.route),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    copy('settings.runtime'),
-                    style: Theme.of(context).textTheme.labelLarge,
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    controller.previewMode
-                        ? copy('settings.preview')
-                        : controller.serverManagement
-                        ? copy.format('settings.remote', {
-                            'target': controller.runtimeConnectTarget,
-                          })
-                        : copy('settings.live'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.viberColors.textMuted,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
+        child: _SettingsSectionHeader(
+          icon: Icons.memory,
+          title: copy('settings.runtime'),
+          detail: controller.previewMode
+              ? copy('settings.preview')
+              : controller.serverManagement
+              ? copy.format('settings.remote', {
+                  'target': controller.runtimeConnectTarget,
+                })
+              : copy('settings.live'),
         ),
       ),
       const SizedBox(height: 12),
@@ -661,21 +814,11 @@ final class _TransparentCapturePanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(
-              Icons.hub_outlined,
-              size: 17,
-              color: context.viberColors.route,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                copy('settings.transparent_capture.title'),
-                style: Theme.of(context).textTheme.labelLarge,
-              ),
-            ),
-            const SizedBox(width: 8),
+        _SettingsSectionHeader(
+          icon: Icons.hub_outlined,
+          title: copy('settings.transparent_capture.title'),
+          detail: copy('settings.transparent_capture.detail'),
+          trailing: [
             Semantics(
               label: copy('settings.transparent_capture.title'),
               child: Switch(
@@ -689,12 +832,6 @@ final class _TransparentCapturePanel extends StatelessWidget {
               ),
             ),
           ],
-        ),
-        Text(
-          copy('settings.transparent_capture.detail'),
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted),
         ),
         const SizedBox(height: 8),
         Text(
@@ -750,7 +887,9 @@ final class _ProductUpdatePanel extends StatelessWidget {
             children: [
               Text(
                 copy('updates.title'),
-                style: Theme.of(context).textTheme.labelLarge,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 3),
               Text(
@@ -1019,10 +1158,15 @@ final class _CopyableBuildFactState extends State<_CopyableBuildFact> {
 }
 
 final class _AccessSettingsPane extends StatefulWidget {
-  const _AccessSettingsPane({required this.controller, required this.copy});
+  const _AccessSettingsPane({
+    required this.controller,
+    required this.copy,
+    this.showHeader = true,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool showHeader;
 
   @override
   State<_AccessSettingsPane> createState() => _AccessSettingsPaneState();
@@ -1132,9 +1276,8 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
         ServerConnectionSecurity.loopbackHttp;
     return _SettingsPaneLayout(
       scrollKey: const Key('settings-access-scroll'),
+      header: widget.showHeader ? _header() : null,
       children: [
-        _header(),
-        const SizedBox(height: 6),
         _showGuide(),
         const SizedBox(height: 8),
         _AccessSectionTitle(
@@ -1189,13 +1332,8 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
             'number': trustStep ? 3 : 2,
             'title': copy('terminal.run.step.copy'),
           }),
-          child: Container(
+          child: KeyedSubtree(
             key: const Key('managed-run-guide'),
-            padding: const EdgeInsets.fromLTRB(11, 10, 10, 10),
-            decoration: BoxDecoration(
-              border: Border.all(color: context.viberColors.dividerSoft),
-              borderRadius: ViberMetrics.surfaceRadius,
-            ),
             child: _LaunchRoutingChoice(controller: controller, copy: copy),
           ),
         ),
@@ -1234,10 +1372,13 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
                   initiallyExpanded:
                       controller.remoteConnectionGuideRequested ||
                       controller.serverIpAllowlistDraft != null,
+                  dense: true,
+                  expandedAlignment: Alignment.centerLeft,
+                  expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                   // A part of 'Other ways to connect', indented under it in
                   // a quieter style than the section's own title.
                   tilePadding: const EdgeInsets.only(left: 12),
-                  childrenPadding: const EdgeInsets.only(left: 12),
+                  childrenPadding: const EdgeInsets.fromLTRB(12, 0, 0, 8),
                   shape: const Border(),
                   collapsedShape: const Border(),
                   title: Text(
@@ -1303,9 +1444,8 @@ final class _AccessSettingsPaneState extends State<_AccessSettingsPane> {
   /// computer being the point of the page.
   Widget _serverPane(BuildContext context) => _SettingsPaneLayout(
     scrollKey: const Key('settings-access-scroll'),
+    header: widget.showHeader ? _header() : null,
     children: [
-      _header(),
-      const SizedBox(height: 6),
       _showGuide(),
       const SizedBox(height: 8),
       if (controller.runtimeStatus?.networkAccess case final access?)
@@ -1518,8 +1658,10 @@ final class _AccessSection extends StatelessWidget {
     ),
     child: ExpansionTile(
       initiallyExpanded: initiallyExpanded,
+      dense: true,
       tilePadding: EdgeInsets.zero,
       childrenPadding: const EdgeInsets.only(bottom: 12),
+      expandedAlignment: Alignment.centerLeft,
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       shape: const Border(),
       collapsedShape: const Border(),
@@ -1528,7 +1670,12 @@ final class _AccessSection extends StatelessWidget {
         runSpacing: 4,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          Text(
+            title,
+            style: Theme.of(
+              context,
+            ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
           if (badge case final label?)
             StatusPill(label: label, color: context.viberColors.warning),
         ],
@@ -1783,9 +1930,10 @@ final class _ServerIpAllowlistPanelState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ContextHelpHeading(
+          _SettingsSectionHeader(
+            icon: Icons.lan_outlined,
             title: copy('server.ip_allowlist.title'),
-            message: copy('server.ip_allowlist.help'),
+            help: copy('server.ip_allowlist.help'),
             copy: copy,
           ),
           const SizedBox(height: 6),
@@ -1851,18 +1999,20 @@ final class _ServerIpAllowlistPanelState
               ),
             ],
             const SizedBox(height: 10),
-            TextField(
-              key: const Key('server-ip-allowlist-field'),
-              controller: _text,
-              minLines: 3,
-              maxLines: 10,
-              enabled: !saving,
-              style: monoStyle,
-              keyboardType: TextInputType.multiline,
-              decoration: InputDecoration(
-                labelText: copy('server.ip_allowlist.field'),
-                hintText: '203.0.113.0/24\n2001:db8::/32\n198.51.100.7',
-                border: const OutlineInputBorder(),
+            CompactLabeledControl(
+              label: copy('server.ip_allowlist.field'),
+              child: TextField(
+                key: const Key('server-ip-allowlist-field'),
+                controller: _text,
+                minLines: 3,
+                maxLines: 10,
+                enabled: !saving,
+                style: monoStyle,
+                keyboardType: TextInputType.multiline,
+                decoration: const InputDecoration(
+                  hintText: '203.0.113.0/24\n2001:db8::/32\n198.51.100.7',
+                  border: OutlineInputBorder(),
+                ),
               ),
             ),
             if (_problem case final problem?) ...[
@@ -1874,10 +2024,11 @@ final class _ServerIpAllowlistPanelState
               ),
             ] else if (_saved) ...[
               const SizedBox(height: 8),
-              Text(
-                copy('server.ip_allowlist.saved'),
+              InlineNotice(
                 key: const Key('server-ip-allowlist-saved'),
-                style: small?.copyWith(color: context.viberColors.verified),
+                message: copy('server.ip_allowlist.saved'),
+                onDismiss: () => setState(() => _saved = false),
+                dismissLabel: copy('common.dismiss'),
               ),
             ],
             const SizedBox(height: 10),
@@ -1942,14 +2093,27 @@ final class _ServerIpAllowlistPanelState
 }
 
 final class _UsersSettingsPane extends StatelessWidget {
-  const _UsersSettingsPane({required this.controller, required this.copy});
+  const _UsersSettingsPane({
+    required this.controller,
+    required this.copy,
+    this.showHeader = true,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool showHeader;
 
   @override
   Widget build(BuildContext context) => _SettingsPaneLayout(
     scrollKey: const Key('settings-users-scroll'),
+    header: showHeader
+        ? _SettingsPaneHeader(
+            icon: Icons.group_outlined,
+            title: copy('settings.tab.users'),
+            detail: copy('server.users.description'),
+            copy: copy,
+          )
+        : null,
     children: [
       _RuntimeUsersPanel(controller: controller, copy: copy),
       const SizedBox(height: 10),
@@ -1968,49 +2132,93 @@ final class _UsersSettingsPane extends StatelessWidget {
 }
 
 final class _SafetyDataSettingsPane extends StatelessWidget {
-  const _SafetyDataSettingsPane({required this.controller, required this.copy});
+  const _SafetyDataSettingsPane({
+    required this.controller,
+    required this.copy,
+    this.showHeader = true,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool showHeader;
 
   @override
-  Widget build(BuildContext context) => _SettingsPaneLayout(
-    scrollKey: const Key('settings-safety-scroll'),
-    children: [
-      _SettingsPaneHeader(
-        icon: Icons.shield_outlined,
-        title: copy('settings.safety.title'),
-        detail: copy('settings.safety.detail'),
-        copy: copy,
-      ),
-      const SizedBox(height: 14),
-      if (controller.accessSettingsAvailable) ...[
-        _ServerConnectionSettingsPanel(controller: controller, copy: copy),
-        const SizedBox(height: 12),
+  Widget build(BuildContext context) {
+    final localMac = controller.terminalManagement;
+    final hasCertificate =
+        controller.rootTrustManagement || controller.serverManagement;
+    final connectionSection = controller.accessSettingsAvailable
+        ? _ServerConnectionSettingsPanel(
+            controller: controller,
+            copy: copy,
+            topBorder: localMac,
+          )
+        : null;
+    final certificateSection = controller.rootTrustManagement
+        ? _RootCASettingsPanel(
+            controller: controller,
+            copy: copy,
+            topBorder: !localMac && connectionSection != null,
+          )
+        : controller.serverManagement
+        ? RuntimeRootCAPanel(
+            controller: controller,
+            copy: copy,
+            topBorder: !localMac && connectionSection != null,
+          )
+        : null;
+    final storageSection = _StorageDisclosure(
+      copy: copy,
+      controller: controller,
+      topBorder: localMac
+          ? hasCertificate
+          : (connectionSection != null || hasCertificate),
+    );
+    return _SettingsPaneLayout(
+      scrollKey: const Key('settings-safety-scroll'),
+      header: showHeader
+          ? _SettingsPaneHeader(
+              icon: Icons.shield_outlined,
+              title: copy('settings.safety.title'),
+              detail: copy('settings.safety.detail'),
+              copy: copy,
+            )
+          : null,
+      children: [
+        if (!localMac && connectionSection != null) ...[
+          connectionSection,
+          const SizedBox(height: 4),
+        ],
+        if (certificateSection != null) ...[
+          certificateSection,
+          const SizedBox(height: 4),
+        ],
+        storageSection,
+        if (localMac && connectionSection != null) ...[
+          const SizedBox(height: 4),
+          connectionSection,
+        ],
+        const SizedBox(height: 4),
+        _DeleteAllRecordedDataSection(copy: copy, controller: controller),
       ],
-      if (controller.rootTrustManagement) ...[
-        _RootCASettingsPanel(controller: controller, copy: copy),
-        const SizedBox(height: 12),
-      ] else if (controller.serverManagement) ...[
-        RuntimeRootCAPanel(controller: controller, copy: copy),
-        const SizedBox(height: 12),
-      ],
-      _StorageDisclosure(copy: copy, controller: controller),
-    ],
-  );
+    );
+  }
 }
 
 final class _ServerConnectionSettingsPanel extends StatelessWidget {
   const _ServerConnectionSettingsPanel({
     required this.controller,
     required this.copy,
+    this.topBorder = true,
   });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool topBorder;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final guide = controller.connectionGuide;
     final access = controller.serverAccess;
     final tls =
@@ -2018,6 +2226,7 @@ final class _ServerConnectionSettingsPanel extends StatelessWidget {
             access?.transport == 'https'
         ? access!.tls
         : null;
+    final loopback = guide.security == ServerConnectionSecurity.loopbackHttp;
     final status = switch (guide.security) {
       ServerConnectionSecurity.unavailable => 'unknown',
       ServerConnectionSecurity.loopbackHttp => 'local_http',
@@ -2027,24 +2236,68 @@ final class _ServerConnectionSettingsPanel extends StatelessWidget {
     final connectionError =
         guide.security == ServerConnectionSecurity.remoteHttp ||
         tls?.state == 'renewal_failed';
+    final badge = switch (guide.security) {
+      ServerConnectionSecurity.https => StatusPill(
+        label: copy('server.access.transport.https'),
+        color: tls?.state == 'renewal_failed' ? colors.danger : colors.verified,
+      ),
+      ServerConnectionSecurity.loopbackHttp => StatusPill(
+        label: copy('server.access.transport.local_http'),
+        color: colors.textMuted,
+      ),
+      ServerConnectionSecurity.remoteHttp => StatusPill(
+        label: copy('server.access.transport.http'),
+        color: colors.danger,
+      ),
+      ServerConnectionSecurity.unavailable => null,
+    };
+    final isHttp =
+        guide.security == ServerConnectionSecurity.loopbackHttp ||
+        guide.security == ServerConnectionSecurity.remoteHttp;
     return _SettingsSurface(
       key: const Key('server-connection-settings-panel'),
+      topBorder: topBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ContextHelpHeading(
+          _SettingsSectionHeader(
+            icon: Icons.lock_outline,
             title: copy('settings.server_connection.title'),
-            message: copy('settings.server_connection.detail'),
+            help: copy('settings.server_connection.detail'),
             copy: copy,
+            status: badge,
           ),
           const SizedBox(height: 8),
           if (guide.serverURL case final url?)
             SelectableText(url, style: monoStyle),
           const SizedBox(height: 5),
-          InlineNotice(
-            message: copy('settings.server_connection.$status'),
-            error: connectionError,
-          ),
+          if (loopback) ...[
+            Text(
+              copy('settings.server_connection.local_http_plain'),
+              key: const Key('server-connection-local-http-note'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+            ),
+            const SizedBox(height: 4),
+            TextButton(
+              key: const Key('server-connection-open-remote'),
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 28),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () =>
+                  controller.openAccessSettings(focus: AccessFocus.remote),
+              child: Text(
+                copy('settings.server_connection.setup_other_devices'),
+              ),
+            ),
+          ] else
+            InlineNotice(
+              message: copy('settings.server_connection.$status'),
+              error: connectionError,
+            ),
           if (tls case final identity?) ...[
             const SizedBox(height: 8),
             Wrap(
@@ -2064,36 +2317,44 @@ final class _ServerConnectionSettingsPanel extends StatelessWidget {
               ],
             ),
           ],
-          if (guide.available)
-            ExpansionTile(
-              key: const Key('server-connection-details'),
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
-              title: Text(copy('settings.server_connection.advanced')),
-              children: [
-                Text(
-                  copy(
-                    guide.usesConnectedOrigin
-                        ? 'settings.server_connection.source.browser'
-                        : 'settings.server_connection.source.server',
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall,
+          if (guide.available) ...[
+            const SizedBox(height: 6),
+            CompactDisclosure(
+              toggleKey: const Key('server-connection-details'),
+              label: copy('settings.server_connection.advanced'),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      copy(
+                        guide.usesConnectedOrigin
+                            ? 'settings.server_connection.source.browser'
+                            : 'settings.server_connection.source.server',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      copy(
+                        isHttp
+                            ? 'settings.server_connection.deployment.http'
+                            : tls == null
+                            ? 'settings.server_connection.deployment'
+                            : 'settings.server_connection.deployment.${tls.mode}',
+                      ),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    if (tls case final status?) ...[
+                      const SizedBox(height: 8),
+                      _ServerTLSDetails(status: status, copy: copy),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  copy(
-                    tls == null
-                        ? 'settings.server_connection.deployment'
-                        : 'settings.server_connection.deployment.${tls.mode}',
-                  ),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (tls case final status?) ...[
-                  const SizedBox(height: 8),
-                  _ServerTLSDetails(status: status, copy: copy),
-                ],
-              ],
+              ),
             ),
+          ],
         ],
       ),
     );
@@ -2173,10 +2434,15 @@ final class _ServerTLSDetails extends StatelessWidget {
 }
 
 final class _RootCASettingsPanel extends StatefulWidget {
-  const _RootCASettingsPanel({required this.controller, required this.copy});
+  const _RootCASettingsPanel({
+    required this.controller,
+    required this.copy,
+    this.topBorder = true,
+  });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool topBorder;
 
   @override
   State<_RootCASettingsPanel> createState() => _RootCASettingsPanelState();
@@ -2190,29 +2456,16 @@ final class _RootCASettingsPanelState extends State<_RootCASettingsPanel> {
   Widget build(BuildContext context) {
     final status = controller.rootCAStatus;
     final localDesktop = controller.rootTrustManagement;
-    return Container(
+    return _SettingsSurface(
       key: const Key('root-ca-settings-panel'),
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.viberColors.dividerSoft)),
-      ),
+      topBorder: widget.topBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.verified_user_outlined,
-                size: 18,
-                color: context.viberColors.route,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  copy('settings.root_ca.title'),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
+          _SettingsSectionHeader(
+            icon: Icons.verified_user_outlined,
+            title: copy('settings.root_ca.title'),
+            trailing: [
               if (localDesktop && status != null)
                 IconButton(
                   key: const Key('root-ca-retry'),
@@ -2232,7 +2485,7 @@ final class _RootCASettingsPanelState extends State<_RootCASettingsPanel> {
           ),
           // Everything below lines up with the title, beside the icon.
           Padding(
-            padding: const EdgeInsets.only(left: 26),
+            padding: const EdgeInsets.only(left: 25),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: _body(context, status, localDesktop),
@@ -2755,203 +3008,148 @@ final class _ServerAccessPanel extends StatelessWidget {
       Divider(height: 1, color: context.viberColors.dividerSoft),
       const SizedBox(height: 9),
     ];
-    return Column(
+    final colors = context.viberColors;
+    final transportPill = StatusPill(
+      label: copy(
+        encrypted
+            ? 'server.access.transport.https'
+            : loopback
+            ? 'server.access.transport.local_http'
+            : 'server.access.transport.http',
+      ),
+      color: encrypted
+          ? colors.verified
+          : loopback
+          ? colors.textMuted
+          : colors.danger,
+    );
+    return _SettingsSurface(
       key: const Key('server-runtime-access'),
-      children: [
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: context.viberColors.panelRaised,
-            border: Border.all(color: context.viberColors.dividerSoft),
-            borderRadius: ViberMetrics.surfaceRadius,
+      topBorder: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SettingsSectionHeader(
+            icon: Icons.dns_outlined,
+            title: copy('server.access.title'),
+            help: copy('server.access.description'),
+            copy: copy,
+            status: transportPill,
           ),
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 4, color: context.viberColors.route),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 11, 12, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.dns_outlined,
-                              size: 17,
-                              color: context.viberColors.route,
-                            ),
-                            const SizedBox(width: 7),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    copy('server.access.title'),
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleSmall,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  SelectableText(
-                                    controller.runtimeConnectTarget,
-                                    style: monoStyle.copyWith(
-                                      fontSize: ViberType.micro,
-                                      color: context.viberColors.textMuted,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ContextHelpButton(
-                              title: copy('server.access.title'),
-                              message: copy('server.access.description'),
-                              copy: copy,
-                            ),
-                            const SizedBox(width: 8),
-                            _AccessTransportBadge(
-                              label: copy(
-                                encrypted
-                                    ? 'server.access.transport.https'
-                                    : 'server.access.transport.http',
-                              ),
-                              encrypted: encrypted,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 9),
-                        if (controller.serverManagementLoading &&
-                            access == null)
-                          CompactLoadingMessage(
-                            label: copy('server.access.loading'),
-                          )
-                        else if (!encrypted)
-                          InlineNotice(
-                            message: copy(
-                              loopback
-                                  ? 'settings.server_connection.local_http'
-                                  : 'server.access.http_warning',
-                            ),
-                            error: !loopback,
-                          ),
-                        if (controller.serverManagementError
-                            case final error?) ...[
-                          const SizedBox(height: 8),
-                          InlineNotice(
-                            message: copy.format('server.access.error', {
-                              'detail': error,
-                            }),
-                            error: true,
-                          ),
-                        ],
-                        const SizedBox(height: 9),
-                        step(
-                          copy('server.web.title'),
-                          copy('server.web.detail'),
-                        ),
-                        _RunCommand(
-                          client: 'Web',
-                          command: controller.runtimeWebURL,
-                          copyLabel: copy('server.web.copy'),
-                          enabled: true,
-                          copy: copy,
-                        ),
-                        ...divider,
-                        if (loopback) ...[
-                          // Another computer would reach itself at this
-                          // address; say what works instead.
-                          InlineNotice(
-                            key: const Key('server-access-loopback'),
-                            message: copy('server.access.loopback'),
-                          ),
-                          const SizedBox(height: 4),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              key: const Key('server-access-deployment-guide'),
-                              onPressed: () => unawaited(
-                                launchUrl(
-                                  Uri.parse(copy('deployment.docs_url')),
-                                  mode: LaunchMode.externalApplication,
-                                ),
-                              ),
-                              icon: const Icon(Icons.open_in_new, size: 14),
-                              label: Text(copy('server.access.run_server')),
-                            ),
-                          ),
-                          // Kept for people who reach this Mac through an
-                          // SSH tunnel.
-                          CompactDisclosure(
-                            key: const Key('server-access-technical-details'),
-                            toggleKey: const Key(
-                              'server-access-technical-details-toggle',
-                            ),
-                            label: copy('common.technical_details'),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                session,
-                                const SizedBox(height: 9),
-                                step(
-                                  copy('server.login.command.title'),
-                                  copy('server.login.command.detail'),
-                                ),
-                                loginCommand,
-                                const SizedBox(height: 10),
-                                step(
-                                  copy('server.run.title'),
-                                  copy('server.run.detail'),
-                                ),
-                                runCommands,
-                              ],
-                            ),
-                          ),
-                        ] else ...[
-                          step(
-                            numbered(1, 'server.install.title'),
-                            copy('server.install.detail'),
-                          ),
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: TextButton.icon(
-                              key: const Key('server-access-install-guide'),
-                              onPressed: () => unawaited(
-                                launchUrl(
-                                  Uri.parse(copy('server.install.url')),
-                                  mode: LaunchMode.externalApplication,
-                                ),
-                              ),
-                              icon: const Icon(Icons.open_in_new, size: 14),
-                              label: Text(copy('server.install.guide')),
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          step(
-                            numbered(2, 'server.login.command.title'),
-                            copy('server.login.command.detail'),
-                          ),
-                          loginCommand,
-                          const SizedBox(height: 8),
-                          session,
-                          const SizedBox(height: 10),
-                          step(
-                            numbered(3, 'server.run.title'),
-                            copy('server.run.detail'),
-                          ),
-                          runCommands,
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              ],
+          const SizedBox(height: 3),
+          SelectableText(
+            controller.runtimeConnectTarget,
+            style: monoStyle.copyWith(
+              fontSize: ViberType.micro,
+              color: colors.textMuted,
             ),
           ),
-        ),
-      ],
+          const SizedBox(height: 9),
+          if (controller.serverManagementLoading && access == null)
+            CompactLoadingMessage(label: copy('server.access.loading'))
+          else if (!encrypted)
+            InlineNotice(
+              message: copy(
+                loopback
+                    ? 'settings.server_connection.local_http'
+                    : 'server.access.http_warning',
+              ),
+              error: !loopback,
+            ),
+          if (controller.serverManagementError case final error?) ...[
+            const SizedBox(height: 8),
+            InlineNotice(
+              message: copy.format('server.access.error', {'detail': error}),
+              error: true,
+            ),
+          ],
+          const SizedBox(height: 9),
+          step(copy('server.web.title'), copy('server.web.detail')),
+          _RunCommand(
+            client: 'Web',
+            command: controller.runtimeWebURL,
+            copyLabel: copy('server.web.copy'),
+            enabled: true,
+            copy: copy,
+          ),
+          ...divider,
+          if (loopback) ...[
+            // Another computer would reach itself at this
+            // address; say what works instead.
+            InlineNotice(
+              key: const Key('server-access-loopback'),
+              message: copy('server.access.loopback'),
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('server-access-deployment-guide'),
+                onPressed: () => unawaited(
+                  launchUrl(
+                    Uri.parse(copy('deployment.docs_url')),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: Text(copy('server.access.run_server')),
+              ),
+            ),
+            // Kept for people who reach this Mac through an
+            // SSH tunnel.
+            CompactDisclosure(
+              key: const Key('server-access-technical-details'),
+              toggleKey: const Key('server-access-technical-details-toggle'),
+              label: copy('common.technical_details'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  session,
+                  const SizedBox(height: 9),
+                  step(
+                    copy('server.login.command.title'),
+                    copy('server.login.command.detail'),
+                  ),
+                  loginCommand,
+                  const SizedBox(height: 10),
+                  step(copy('server.run.title'), copy('server.run.detail')),
+                  runCommands,
+                ],
+              ),
+            ),
+          ] else ...[
+            step(
+              numbered(1, 'server.install.title'),
+              copy('server.install.detail'),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('server-access-install-guide'),
+                onPressed: () => unawaited(
+                  launchUrl(
+                    Uri.parse(copy('server.install.url')),
+                    mode: LaunchMode.externalApplication,
+                  ),
+                ),
+                icon: const Icon(Icons.open_in_new, size: 14),
+                label: Text(copy('server.install.guide')),
+              ),
+            ),
+            const SizedBox(height: 10),
+            step(
+              numbered(2, 'server.login.command.title'),
+              copy('server.login.command.detail'),
+            ),
+            loginCommand,
+            const SizedBox(height: 8),
+            session,
+            const SizedBox(height: 10),
+            step(numbered(3, 'server.run.title'), copy('server.run.detail')),
+            runCommands,
+          ],
+        ],
+      ),
     );
   }
 }
@@ -2967,26 +3165,16 @@ final class _RuntimeUsersPanel extends StatefulWidget {
 }
 
 final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
+  String? _feedback;
+
   @override
   Widget build(BuildContext context) {
     final controller = widget.controller;
     final copy = widget.copy;
     final users = controller.runtimeUsers;
     final firstOwner = users != null && !users.any((user) => user.owner);
-    final heading = Row(
-      children: [
-        Icon(Icons.group_outlined, size: 17, color: context.viberColors.route),
-        const SizedBox(width: 7),
-        Expanded(
-          child: ContextHelpHeading(
-            title: copy('settings.tab.users'),
-            message: copy('server.users.description'),
-            copy: copy,
-          ),
-        ),
-      ],
-    );
-    final add = (firstOwner ? FilledButton.icon : OutlinedButton.icon)(
+    final useFilledForAdd = firstOwner && !controller.terminalManagement;
+    final add = (useFilledForAdd ? FilledButton.icon : OutlinedButton.icon)(
       key: const Key('runtime-user-add'),
       onPressed: controller.runtimeUserMutating || users == null
           ? null
@@ -2998,33 +3186,19 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
     );
     return _SettingsSurface(
       key: const Key('runtime-users-panel'),
-      accent: firstOwner,
+      topBorder: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth < 560) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    heading,
-                    const SizedBox(height: 8),
-                    Align(alignment: Alignment.centerLeft, child: add),
-                  ],
-                );
-              }
-              return Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: heading),
-                  const SizedBox(width: 12),
-                  add,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: 9),
+          if (_feedback case final message?) ...[
+            InlineNotice(
+              key: const Key('runtime-users-feedback'),
+              message: message,
+              onDismiss: () => setState(() => _feedback = null),
+              dismissLabel: copy('common.dismiss'),
+            ),
+            const SizedBox(height: 10),
+          ],
           if (controller.serverManagementLoading && users == null)
             CompactLoadingMessage(label: copy('server.users.loading'))
           else if (users == null)
@@ -3037,9 +3211,22 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
                 label: Text(copy('common.retry')),
               ),
             )
-          else if (users.isEmpty)
-            InlineNotice(message: copy('server.users.empty'))
-          else
+          else if (users.isEmpty) ...[
+            if (controller.terminalManagement)
+              Text(
+                copy('server.users.empty_local'),
+                key: const Key('runtime-users-empty-local'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textMuted,
+                ),
+              )
+            else
+              InlineNotice(message: copy('server.users.empty')),
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: add),
+          ] else ...[
+            Align(alignment: Alignment.centerLeft, child: add),
+            const SizedBox(height: 10),
             Column(
               children: [
                 for (final user in users) ...[
@@ -3062,6 +3249,7 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
                 ],
               ],
             ),
+          ],
           if (controller.serverManagementError case final error?) ...[
             const SizedBox(height: 8),
             InlineNotice(
@@ -3075,7 +3263,7 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
   }
 
   Future<void> _showCreateRuntimeUserDialog({required bool firstOwner}) async {
-    await showDialog<void>(
+    final created = await showDialog<RuntimeUser>(
       context: context,
       builder: (_) => _CreateRuntimeUserDialog(
         controller: widget.controller,
@@ -3083,6 +3271,20 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
         firstOwner: firstOwner,
       ),
     );
+    if (created == null || !mounted) return;
+    setState(() {
+      _feedback = widget.copy.format('server.users.notice.added', {
+        'username': created.username,
+      });
+    });
+    if (!created.owner) {
+      await _showRuntimeUserPolicyDialog(
+        created,
+        initialTitle: widget.copy.format('server.users.policy.choose_title', {
+          'username': created.username,
+        }),
+      );
+    }
   }
 
   Future<void> _confirmDisableRuntimeUser(RuntimeUser user) async {
@@ -3117,7 +3319,7 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
   }
 
   Future<void> _showResetRuntimeUserDialog(RuntimeUser user) async {
-    await showDialog<void>(
+    final reset = await showDialog<bool>(
       context: context,
       builder: (_) => _ResetRuntimeUserPasswordDialog(
         controller: widget.controller,
@@ -3125,17 +3327,35 @@ final class _RuntimeUsersPanelState extends State<_RuntimeUsersPanel> {
         user: user,
       ),
     );
+    if (reset == true && mounted) {
+      setState(() {
+        _feedback = widget.copy.format('server.users.notice.password_reset', {
+          'username': user.username,
+        });
+      });
+    }
   }
 
-  Future<void> _showRuntimeUserPolicyDialog(RuntimeUser user) async {
-    await showDialog<void>(
+  Future<void> _showRuntimeUserPolicyDialog(
+    RuntimeUser user, {
+    String? initialTitle,
+  }) async {
+    final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _RuntimeUserPolicyDialog(
         controller: widget.controller,
         copy: widget.copy,
         user: user,
+        initialTitle: initialTitle,
       ),
     );
+    if (saved == true && mounted) {
+      setState(() {
+        _feedback = widget.copy.format('server.users.notice.access_saved', {
+          'username': user.username,
+        });
+      });
+    }
   }
 }
 
@@ -3144,11 +3364,13 @@ final class _RuntimeUserPolicyDialog extends StatefulWidget {
     required this.controller,
     required this.copy,
     required this.user,
+    this.initialTitle,
   });
 
   final WorkbenchController controller;
   final AppCopy copy;
   final RuntimeUser user;
+  final String? initialTitle;
 
   @override
   State<_RuntimeUserPolicyDialog> createState() =>
@@ -3167,7 +3389,7 @@ final class _RuntimeUserPolicyDialogState
   @override
   void initState() {
     super.initState();
-    _all = widget.user.allEnvironments;
+    _all = widget.user.owner || widget.user.allEnvironments;
     _selected = widget.user.allowedEnvironmentIds.toSet();
     _calls = TextEditingController(
       text: widget.user.dailyAgentApiCallWarning == 0
@@ -3205,11 +3427,36 @@ final class _RuntimeUserPolicyDialogState
         calls <= 1000000000000000 &&
         tokens >= 0 &&
         tokens <= 1000000000000000;
+    final callsField = CompactLabeledControl(
+      label: widget.copy('server.users.policy.calls'),
+      child: TextField(
+        key: const Key('runtime-user-policy-calls'),
+        controller: _calls,
+        enabled: !_saving,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(hintText: '0'),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+    final tokensField = CompactLabeledControl(
+      label: widget.copy('server.users.policy.tokens'),
+      child: TextField(
+        key: const Key('runtime-user-policy-tokens'),
+        controller: _tokens,
+        enabled: !_saving,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(hintText: '0'),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
     return AlertDialog(
       title: Text(
-        widget.copy.format('server.users.policy.title', {
-          'username': widget.user.username,
-        }),
+        widget.initialTitle ??
+            widget.copy.format('server.users.policy.title', {
+              'username': widget.user.username,
+            }),
       ),
       content: SizedBox(
         width: 520,
@@ -3218,58 +3465,75 @@ final class _RuntimeUserPolicyDialogState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(widget.copy('server.users.policy.detail')),
-              const SizedBox(height: 12),
-              CheckboxListTile(
-                key: const Key('runtime-user-policy-all'),
-                contentPadding: EdgeInsets.zero,
-                dense: true,
-                value: _all,
-                onChanged: _saving
-                    ? null
-                    : (value) => setState(() => _all = value ?? false),
-                title: Text(widget.copy('server.users.policy.all')),
-              ),
-              if (!_all)
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 230),
-                  decoration: BoxDecoration(
-                    border: Border.all(color: context.viberColors.dividerSoft),
-                    borderRadius: ViberMetrics.controlRadius,
-                  ),
-                  child: ListView(
-                    shrinkWrap: true,
-                    children: [
-                      for (final id in ids)
-                        CheckboxListTile(
-                          key: Key('runtime-user-policy-environment-$id'),
-                          dense: true,
-                          value: _selected.contains(id),
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() {
-                                  if (value == true) {
-                                    _selected.add(id);
-                                  } else {
-                                    _selected.remove(id);
-                                  }
-                                }),
-                          title: Text(labels[id] ?? id),
-                          subtitle: labels[id] == null ? null : Text(id),
-                        ),
-                    ],
-                  ),
+              if (widget.user.owner) ...[
+                Text(
+                  widget.copy('server.users.policy.owner_all'),
+                  key: const Key('runtime-user-policy-owner-all'),
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              if (!_all && _selected.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(
-                    widget.copy('server.users.policy.none_detail'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.viberColors.warning,
+              ] else ...[
+                Text(widget.copy('server.users.policy.detail')),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  key: const Key('runtime-user-policy-all'),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  dense: true,
+                  value: _all,
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _all = value ?? false),
+                  title: Text(widget.copy('server.users.policy.all')),
+                ),
+                if (!_all)
+                  Container(
+                    constraints: const BoxConstraints(maxHeight: 230),
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: context.viberColors.dividerSoft,
+                      ),
+                      borderRadius: ViberMetrics.controlRadius,
+                    ),
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final id in ids)
+                          CheckboxListTile(
+                            key: Key('runtime-user-policy-environment-$id'),
+                            controlAffinity: ListTileControlAffinity.leading,
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                            ),
+                            dense: true,
+                            value: _selected.contains(id),
+                            onChanged: _saving
+                                ? null
+                                : (value) => setState(() {
+                                    if (value == true) {
+                                      _selected.add(id);
+                                    } else {
+                                      _selected.remove(id);
+                                    }
+                                  }),
+                            title: Tooltip(
+                              message: id,
+                              child: Text(labels[id] ?? id),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
+                if (!_all && _selected.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      widget.copy('server.users.policy.none_detail'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: context.viberColors.warning,
+                      ),
+                    ),
+                  ),
+              ],
               const SizedBox(height: 14),
               Text(
                 widget.copy('server.users.policy.alerts'),
@@ -3278,38 +3542,24 @@ final class _RuntimeUserPolicyDialogState
               const SizedBox(height: 4),
               Text(widget.copy('server.users.policy.alerts_detail')),
               const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const Key('runtime-user-policy-calls'),
-                      controller: _calls,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: widget.copy('server.users.policy.calls'),
-                        hintText: '0',
+              LayoutBuilder(
+                builder: (context, constraints) => constraints.maxWidth < 380
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          callsField,
+                          const SizedBox(height: 10),
+                          tokensField,
+                        ],
+                      )
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: callsField),
+                          const SizedBox(width: 10),
+                          Expanded(child: tokensField),
+                        ],
                       ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('runtime-user-policy-tokens'),
-                      controller: _tokens,
-                      enabled: !_saving,
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: widget.copy('server.users.policy.tokens'),
-                        hintText: '0',
-                      ),
-                      onChanged: (_) => setState(() {}),
-                    ),
-                  ),
-                ],
               ),
               if (_failed) ...[
                 const SizedBox(height: 8),
@@ -3324,7 +3574,7 @@ final class _RuntimeUserPolicyDialogState
       ),
       actions: [
         TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
           child: Text(widget.copy('common.cancel')),
         ),
         FilledButton(
@@ -3343,17 +3593,18 @@ final class _RuntimeUserPolicyDialogState
       _saving = true;
       _failed = false;
     });
-    final ids = _all ? <String>[] : (_selected.toList()..sort());
+    final all = widget.user.owner ? true : _all;
+    final ids = all ? <String>[] : (_selected.toList()..sort());
     final saved = await widget.controller.setRuntimeUserPolicy(
       user: widget.user,
-      allEnvironments: _all,
+      allEnvironments: all,
       allowedEnvironmentIds: ids,
       dailyAgentApiCallWarning: calls,
       dailyTokenWarning: tokens,
     );
     if (!mounted) return;
     if (saved) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
     } else {
       setState(() {
         _saving = false;
@@ -3523,8 +3774,8 @@ final class _CreateRuntimeUserDialogState
       password: _password.text,
     );
     if (!mounted) return;
-    if (created) {
-      Navigator.of(context).pop();
+    if (created != null) {
+      Navigator.of(context).pop(created);
       return;
     }
     setState(() {
@@ -3674,39 +3925,13 @@ final class _ResetRuntimeUserPasswordDialogState
     );
     if (!mounted) return;
     if (changed) {
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(true);
       return;
     }
     setState(() {
       _busy = false;
       _error = widget.copy('server.users.password.error');
     });
-  }
-}
-
-final class _AccessTransportBadge extends StatelessWidget {
-  const _AccessTransportBadge({required this.label, required this.encrypted});
-
-  final String label;
-  final bool encrypted;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = encrypted
-        ? context.viberColors.verified
-        : context.viberColors.danger;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-      ),
-    );
   }
 }
 
@@ -3769,142 +3994,194 @@ final class _RuntimeUserRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      key: Key('runtime-user-row-${user.id}'),
-      padding: const EdgeInsets.fromLTRB(9, 7, 7, 7),
-      decoration: BoxDecoration(
-        color: context.viberColors.rail,
-        border: Border.all(color: context.viberColors.dividerSoft),
-        borderRadius: ViberMetrics.controlRadius,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                user.active ? Icons.person_outline : Icons.person_off_outlined,
-                size: 16,
-                color: user.active
-                    ? context.viberColors.verified
-                    : context.viberColors.textFaint,
-              ),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user.username,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    if (owner) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        copy('server.users.owner'),
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: context.viberColors.route,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 2),
-                    Text(
-                      copy('server.users.authentication'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.viberColors.textMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      copy.format('server.users.policy.summary', {
-                        // The Owner configures every policy and holds all of them.
-                        'access': user.owner || user.allEnvironments
-                            ? copy('server.users.policy.all_short')
-                            : user.allowedEnvironmentIds.isEmpty
-                            ? copy('server.users.policy.none_short')
-                            : copy.format('server.users.policy.count', {
-                                'count': '${user.allowedEnvironmentIds.length}',
-                              }),
-                        'alerts':
-                            user.dailyAgentApiCallWarning == 0 &&
-                                user.dailyTokenWarning == 0
-                            ? copy('server.users.policy.alerts_off')
-                            : copy('server.users.policy.alerts_on'),
-                      }),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.viberColors.textMuted,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                key: Key('runtime-user-policy-${user.id}'),
-                onPressed: disabling ? null : onPolicy,
-                tooltip: copy('server.users.policy.action'),
-                icon: const Icon(Icons.policy_outlined, size: 15),
-                constraints: const BoxConstraints.tightFor(
-                  width: ViberMetrics.controlHeight,
-                  height: ViberMetrics.controlHeight,
-                ),
-                padding: EdgeInsets.zero,
-              ),
-              Text(
-                copy(
-                  user.active
-                      ? 'server.users.state.active'
-                      : 'server.users.state.disabled',
-                ),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: user.active
-                      ? context.viberColors.verified
-                      : context.viberColors.textFaint,
-                ),
-              ),
-              if (onReset != null) ...[
-                const SizedBox(width: 3),
-                IconButton(
-                  key: Key('runtime-user-reset-${user.id}'),
-                  onPressed: disabling ? null : onReset,
-                  tooltip: copy('server.users.password.action'),
-                  icon: const Icon(Icons.password_outlined, size: 15),
-                  constraints: const BoxConstraints.tightFor(
-                    width: ViberMetrics.controlHeight,
-                    height: ViberMetrics.controlHeight,
+    final colors = context.viberColors;
+    final bodySmall = Theme.of(context).textTheme.bodySmall;
+    final muted = bodySmall?.copyWith(color: colors.textMuted);
+    final noGrant =
+        !user.owner &&
+        !user.allEnvironments &&
+        user.allowedEnvironmentIds.isEmpty;
+    final alertsText =
+        user.dailyAgentApiCallWarning == 0 && user.dailyTokenWarning == 0
+        ? copy('server.users.policy.alerts_off_long')
+        : copy('server.users.policy.alerts_on_long');
+    final accessText = user.owner || user.allEnvironments
+        ? copy('server.users.policy.can_use_all')
+        : user.allowedEnvironmentIds.length == 1
+        ? copy('server.users.policy.can_use_count_one')
+        : copy.format('server.users.policy.can_use_count', {
+            'count': '${user.allowedEnvironmentIds.length}',
+          });
+    final hasMenuActions = onReset != null || onDisable != null;
+    final menuSlot = SizedBox(
+      width: ViberMetrics.controlHeight,
+      height: ViberMetrics.controlHeight,
+      child: hasMenuActions
+          ? PopupMenuButton<String>(
+              key: Key('runtime-user-more-${user.id}'),
+              tooltip: copy('common.more_actions'),
+              enabled: !disabling,
+              padding: EdgeInsets.zero,
+              iconSize: 18,
+              icon: const Icon(Icons.more_horiz),
+              onSelected: (action) {
+                if (action == 'reset') {
+                  onReset?.call();
+                } else if (action == 'disable') {
+                  onDisable?.call();
+                }
+              },
+              itemBuilder: (_) => [
+                if (onReset != null)
+                  PopupMenuItem<String>(
+                    key: Key('runtime-user-reset-${user.id}'),
+                    value: 'reset',
+                    child: Text(copy('server.users.password.action')),
                   ),
-                  padding: EdgeInsets.zero,
-                ),
+                if (onDisable != null)
+                  PopupMenuItem<String>(
+                    key: Key('runtime-user-disable-${user.id}'),
+                    value: 'disable',
+                    child: Text(
+                      copy(
+                        user.active
+                            ? 'server.users.disable.action'
+                            : 'server.users.enable_short',
+                      ),
+                    ),
+                  ),
               ],
-              if (onDisable != null) ...[
-                const SizedBox(width: 6),
-                IconButton(
-                  onPressed: disabling ? null : onDisable,
-                  tooltip: copy(
-                    user.active
-                        ? 'server.users.disable.action'
-                        : 'server.users.enable.action',
-                  ),
-                  icon: Icon(
-                    user.active ? Icons.block : Icons.person_add_alt_1_outlined,
-                    size: 15,
-                  ),
-                  constraints: const BoxConstraints.tightFor(
-                    width: ViberMetrics.controlHeight,
-                    height: ViberMetrics.controlHeight,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-              ],
-            ],
+            )
+          : null,
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextButton(
+          key: Key('runtime-user-policy-${user.id}'),
+          onPressed: disabling ? null : onPolicy,
+          child: Text(copy('server.users.policy.button')),
+        ),
+        const SizedBox(width: 2),
+        menuSlot,
+      ],
+    );
+    final info = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              user.username,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+            ),
+            StatusPill(
+              key: Key('runtime-user-status-${user.id}'),
+              label: copy(
+                user.active
+                    ? 'server.users.state.active'
+                    : 'server.users.state.disabled',
+              ),
+              color: user.active ? colors.verified : colors.textFaint,
+            ),
+          ],
+        ),
+        if (owner) ...[
+          const SizedBox(height: 2),
+          Text(
+            copy('server.users.owner'),
+            style: Theme.of(
+              context,
+            ).textTheme.labelSmall?.copyWith(color: colors.textMuted),
           ),
         ],
+        const SizedBox(height: 3),
+        if (noGrant)
+          Wrap(
+            spacing: 4,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                copy('server.users.policy.cant_start'),
+                key: Key('runtime-user-no-grant-${user.id}'),
+                style: bodySmall?.copyWith(
+                  color: colors.warning,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              Text('·', style: muted),
+              TextButton(
+                key: Key('runtime-user-choose-sets-${user.id}'),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  minimumSize: const Size(0, 24),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: disabling ? null : onPolicy,
+                child: Text(copy('server.users.policy.choose_sets')),
+              ),
+              Text('· $alertsText', style: muted),
+            ],
+          )
+        else
+          Text('$accessText · $alertsText', style: muted),
+      ],
+    );
+    return Container(
+      key: Key('runtime-user-row-${user.id}'),
+      padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+      decoration: BoxDecoration(
+        color: colors.rail,
+        border: Border.all(color: colors.dividerSoft),
+        borderRadius: ViberMetrics.controlRadius,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final narrow = constraints.maxWidth < 500;
+          final icon = Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              user.active ? Icons.person_outline : Icons.person_off_outlined,
+              size: 16,
+              color: user.active ? colors.verified : colors.textFaint,
+            ),
+          );
+          if (narrow) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    icon,
+                    const SizedBox(width: 8),
+                    Expanded(child: info),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Align(alignment: Alignment.centerRight, child: actions),
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              icon,
+              const SizedBox(width: 8),
+              Expanded(child: info),
+              const SizedBox(width: 12),
+              actions,
+            ],
+          );
+        },
       ),
     );
   }
@@ -3943,30 +4220,107 @@ final class _RunCommand extends StatelessWidget {
 /// one is the point: the product would rather disclose an absence than imply
 /// a protection it does not provide.
 final class _StorageDisclosure extends StatelessWidget {
-  const _StorageDisclosure({required this.copy, required this.controller});
+  const _StorageDisclosure({
+    required this.copy,
+    required this.controller,
+    this.topBorder = true,
+  });
 
   final AppCopy copy;
   final WorkbenchController controller;
+  final bool topBorder;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final body = Theme.of(
       context,
-    ).textTheme.bodyMedium?.copyWith(color: context.viberColors.textMuted);
+    ).textTheme.bodySmall?.copyWith(color: colors.textMuted);
+    final location = controller.storageLocation;
+    final preview = location?.cleanupPreview;
+    final pending = preview == null ? 0 : preview.exchanges + preview.envelopes;
+    final cleanupSummary = preview == null
+        ? null
+        : preview.cleanupPending
+        ? copy('settings.storage.cleanup_pending')
+        : preview.countsIncomplete
+        ? copy.format('settings.storage.cleanup_preview_partial', {
+            'exchanges': preview.exchanges,
+            'envelopes': preview.envelopes,
+          })
+        : pending == 0
+        ? copy('settings.storage.cleanup_empty')
+        : copy.format('settings.storage.cleanup_preview', {
+            'exchanges': preview.exchanges,
+            'envelopes': preview.envelopes,
+          });
+    final canCleanup =
+        preview != null &&
+        (pending > 0 || preview.countsIncomplete || preview.cleanupPending);
+    final actions = <Widget>[
+      if (controller.moveStorage != null &&
+          controller.chooseStorageDirectory != null)
+        OutlinedButton.icon(
+          key: const Key('storage-change-directory'),
+          onPressed: controller.storageMoving || location == null
+              ? null
+              : () => _chooseStorage(context),
+          icon: const Icon(Icons.drive_file_move_outline, size: 15),
+          label: Text(copy('settings.storage.change')),
+        ),
+      if (controller.backupStorage != null &&
+          controller.chooseStorageBackupDirectory != null)
+        OutlinedButton.icon(
+          key: const Key('storage-create-backup'),
+          onPressed: controller.storageMoving
+              ? null
+              : () => _chooseBackup(context),
+          icon: const Icon(Icons.archive_outlined, size: 15),
+          label: Text(copy('settings.storage.backup')),
+        ),
+      if (controller.restoreStorage != null &&
+          controller.chooseStorageRestore != null)
+        OutlinedButton.icon(
+          key: const Key('storage-restore-backup'),
+          onPressed: controller.storageMoving
+              ? null
+              : () => _chooseRestore(context),
+          icon: const Icon(Icons.restore_page_outlined, size: 15),
+          label: Text(copy('settings.storage.restore')),
+        ),
+      if (canCleanup)
+        OutlinedButton.icon(
+          key: const Key('storage-cleanup-expired'),
+          onPressed: controller.storageCleanupRunning || preview.cleanupPending
+              ? null
+              : () => showDialog<DeletionOutcome>(
+                  context: context,
+                  builder: (_) => DeletionConfirmation(
+                    copy: copy,
+                    destructive: false,
+                    title: copy('settings.storage.cleanup_title'),
+                    subject: cleanupSummary!,
+                    consequence: copy('settings.storage.cleanup_consequence'),
+                    confirmLabel: copy('deletion.expired.confirm'),
+                    onConfirm: controller.cleanupExpiredEvidence,
+                  ),
+                ),
+          icon: const Icon(Icons.cleaning_services_outlined, size: 15),
+          label: Text(copy('settings.storage.cleanup_action')),
+        ),
+    ];
     return _SettingsSurface(
       key: const Key('storage-disclosure-panel'),
+      topBorder: topBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                Icons.storage_outlined,
-                size: 17,
-                color: context.viberColors.route,
-              ),
-              const SizedBox(width: 8),
-              Expanded(child: _SettingsLabel(copy('settings.storage'))),
+          _SettingsSectionHeader(
+            icon: Icons.storage_outlined,
+            title: copy('settings.storage'),
+            help: copy('settings.storage.move_hint'),
+            copy: copy,
+            trailing: [
               IconButton(
                 key: const Key('storage-refresh'),
                 tooltip: copy('settings.storage.refresh'),
@@ -3976,36 +4330,47 @@ final class _StorageDisclosure extends StatelessWidget {
                 icon: controller.storageLocationLoading
                     ? const CompactProgressIndicator()
                     : const Icon(Icons.refresh, size: 16),
-              ),
-              ContextHelpButton(
-                message: copy('settings.storage.move_hint'),
-                title: copy('settings.storage'),
-                copy: copy,
+                constraints: const BoxConstraints.tightFor(
+                  width: ViberMetrics.controlHeight,
+                  height: ViberMetrics.controlHeight,
+                ),
+                padding: EdgeInsets.zero,
               ),
             ],
           ),
           const SizedBox(height: 8),
-          if (controller.storageLocation case final location?) ...[
-            for (final entry in [
-              (copy('settings.storage.directory'), location.dataDirectory),
-              (copy('settings.storage.database'), location.databasePath),
-            ]) ...[
-              CommandBlock(
-                label: entry.$1,
-                text: entry.$2,
-                copyTooltip: copy.format('common.copy', {'field': entry.$1}),
-                copiedLabel: copy('common.copied'),
-                copyFailedLabel: copy('common.copy_failed'),
+          if (location != null) ...[
+            Text(
+              copy.format(
+                controller.terminalManagement
+                    ? 'settings.storage.summary_mac'
+                    : 'settings.storage.summary_remote',
+                {
+                  'size': _storageBytes(location.fileBytes),
+                  'free': location.filesystemAvailableBytes == null
+                      ? copy('settings.storage.unknown')
+                      : _storageBytes(location.filesystemAvailableBytes!),
+                },
               ),
-              const SizedBox(height: 8),
-            ],
-            _StorageCapacity(
-              current: location,
-              previous: controller.previousStorageLocation,
-              copy: copy,
+              key: const Key('storage-summary-line'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
             ),
+            if (location.capacityState == 'low') ...[
+              const SizedBox(height: 8),
+              InlineNotice(
+                message: copy('settings.storage.low_space'),
+                error: true,
+              ),
+            ] else if (location.capacityState == 'unavailable') ...[
+              const SizedBox(height: 8),
+              InlineNotice(
+                message: copy('settings.storage.capacity_unavailable'),
+              ),
+            ],
             const SizedBox(height: 10),
-          ] else if (controller.storageLocationFailed)
+          ] else if (controller.storageLocationFailed) ...[
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
@@ -4016,134 +4381,110 @@ final class _StorageDisclosure extends StatelessWidget {
                   child: Text(copy('common.retry')),
                 ),
               ],
-            )
-          else
-            const CompactProgressIndicator(),
-          if (!controller.terminalManagement && !controller.previewMode) ...[
-            Text(copy('settings.storage.server_path'), style: body),
+            ),
             const SizedBox(height: 8),
-            if (controller.storageLocation case final location?)
-              _ServerBackupGuide(location: location, copy: copy),
+          ] else ...[
+            const CompactProgressIndicator(),
             const SizedBox(height: 8),
           ],
-          if (controller.moveStorage != null ||
-              controller.backupStorage != null ||
-              controller.restoreStorage != null) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
+          // Visible four-item list keeps INV-STORE-DISCLOSED always on screen.
+          for (final (icon, line) in const [
+            (Icons.lock_open_outlined, 'settings.storage.not_encrypted'),
+            (Icons.key_off_outlined, 'settings.storage.credentials'),
+            (Icons.folder_outlined, 'settings.storage.location'),
+            (Icons.schedule_outlined, 'settings.storage.retention'),
+          ]) ...[
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (controller.moveStorage != null &&
-                    controller.chooseStorageDirectory != null)
-                  TextButton.icon(
-                    key: const Key('storage-change-directory'),
-                    onPressed:
-                        controller.storageMoving ||
-                            controller.storageLocation == null
-                        ? null
-                        : () => _chooseStorage(context),
-                    icon: const Icon(Icons.drive_file_move_outline, size: 16),
-                    label: Text(copy('settings.storage.change')),
-                  ),
-                if (controller.backupStorage != null &&
-                    controller.chooseStorageBackupDirectory != null)
-                  TextButton.icon(
-                    key: const Key('storage-create-backup'),
-                    onPressed: controller.storageMoving
-                        ? null
-                        : () => _chooseBackup(context),
-                    icon: const Icon(Icons.archive_outlined, size: 16),
-                    label: Text(copy('settings.storage.backup')),
-                  ),
-                if (controller.restoreStorage != null &&
-                    controller.chooseStorageRestore != null)
-                  TextButton.icon(
-                    key: const Key('storage-restore-backup'),
-                    onPressed: controller.storageMoving
-                        ? null
-                        : () => _chooseRestore(context),
-                    icon: const Icon(Icons.restore_page_outlined, size: 16),
-                    label: Text(copy('settings.storage.restore')),
-                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(icon, size: 16, color: colors.textMuted),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(copy(line), style: body)),
               ],
             ),
-            if (controller.storageMoveFailure ?? controller.storageMoveNotice
-                case final message?)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(copy(message), style: body),
-              ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
           ],
-          for (final line in const [
-            'settings.storage.not_encrypted',
-            'settings.storage.credentials',
-            'settings.storage.location',
-            'settings.storage.retention',
-          ]) ...[Text(copy(line), style: body), const SizedBox(height: 5)],
-          if (controller.storageLocation case final location?) ...[
-            const SizedBox(height: 7),
-            _StorageCleanup(
-              location: location,
-              controller: controller,
-              copy: copy,
-            ),
-          ],
-          const SizedBox(height: 7),
-          // Design 06 section 8.2 makes clearing a distinct, deliberate and
-          // confirmable action rather than a side effect of stopping or
-          // uninstalling, which is why it lives here behind its own confirmation
-          // instead of anywhere a user could reach it by accident.
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('storage-clear-archive'),
-              onPressed: controller.storageArchivePreviewLoading
-                  ? null
-                  : () async {
-                      final preview = await controller
-                          .loadEvidenceClearPreview();
-                      if (preview == null || !context.mounted) return;
-                      final outcome = await showDialog<DeletionOutcome>(
-                        context: context,
-                        builder: (_) => DeletionConfirmation(
-                          copy: copy,
-                          title: copy('deletion.archive.title'),
-                          subject: copy('settings.storage'),
-                          consequence: _archiveConsequence(preview),
-                          confirmLabel: copy('deletion.archive.confirm'),
-                          onConfirm: () async {
-                            final result = await controller.clearEvidence();
-                            if (result == null) {
-                              throw controller.inventoryFailure;
-                            }
-                            return result;
-                          },
-                        ),
-                      );
-                      if (outcome == null) return;
-                    },
-              icon: controller.storageArchivePreviewLoading
-                  ? const CompactProgressIndicator()
-                  : const Icon(Icons.delete_sweep_outlined, size: 15),
-              label: Text(copy('deletion.archive.title')),
-            ),
-          ),
-          if (controller.storageArchivePreviewError case final error?)
+          if (cleanupSummary != null) ...[
+            const SizedBox(height: 4),
             Text(
-              copy.maybe(error) ?? copy('error.control_result_unknown'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.viberColors.danger,
+              cleanupSummary,
+              key: const Key('storage-cleanup-preview'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          if (actions.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: actions),
+          ],
+          if (controller.storageMoveFailure ?? controller.storageMoveNotice
+              case final message?) ...[
+            const SizedBox(height: 8),
+            InlineNotice(
+              message: copy(message),
+              error: controller.storageMoveFailure != null,
+            ),
+          ],
+          if (controller.storageCleanupNotice case final notice?) ...[
+            const SizedBox(height: 8),
+            InlineNotice(message: copy(notice)),
+          ],
+          if (controller.storageCleanupError case final error?) ...[
+            const SizedBox(height: 8),
+            InlineNotice(
+              message:
+                  copy.maybe(error) ?? copy('error.control_result_unknown'),
+              error: true,
+            ),
+          ],
+          if (location != null) ...[
+            const SizedBox(height: 8),
+            CompactDisclosure(
+              key: const Key('storage-technical-details'),
+              toggleKey: const Key('storage-technical-details-toggle'),
+              label: copy('common.technical_details'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final entry in [
+                    (
+                      copy('settings.storage.directory'),
+                      location.dataDirectory,
+                    ),
+                    (copy('settings.storage.database'), location.databasePath),
+                  ]) ...[
+                    CommandBlock(
+                      label: entry.$1,
+                      text: entry.$2,
+                      copyTooltip: copy.format('common.copy', {
+                        'field': entry.$1,
+                      }),
+                      copiedLabel: copy('common.copied'),
+                      copyFailedLabel: copy('common.copy_failed'),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  _StorageCapacity(
+                    current: location,
+                    previous: controller.previousStorageLocation,
+                    copy: copy,
+                  ),
+                  if (!controller.terminalManagement &&
+                      !controller.previewMode) ...[
+                    const SizedBox(height: 10),
+                    Text(copy('settings.storage.server_path'), style: body),
+                    const SizedBox(height: 8),
+                    _ServerBackupGuide(location: location, copy: copy),
+                  ],
+                ],
               ),
             ),
+          ],
         ],
       ),
     );
-  }
-
-  String _archiveConsequence(DeletionReleased preview) {
-    return '${copy('deletion.archive.consequence')}\n\n'
-        '${copy.format(preview.countsIncomplete ? 'settings.storage.archive_preview_partial' : 'settings.storage.archive_preview', {'captures': preview.captures, 'exchanges': preview.exchanges, 'envelopes': preview.envelopes})}';
   }
 
   Future<void> _chooseStorage(BuildContext context) async {
@@ -4264,6 +4605,91 @@ final class _StorageDisclosure extends StatelessWidget {
   }
 }
 
+/// Last block of Safety and data: keeps the irreversible archive clear apart
+/// from routine storage cleanup and visually marked as destructive.
+final class _DeleteAllRecordedDataSection extends StatelessWidget {
+  const _DeleteAllRecordedDataSection({
+    required this.copy,
+    required this.controller,
+  });
+
+  final AppCopy copy;
+  final WorkbenchController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    return _SettingsSurface(
+      key: const Key('storage-delete-all-section'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _SettingsSectionHeader(
+            icon: Icons.delete_sweep_outlined,
+            iconColor: colors.danger,
+            title: copy('settings.storage.delete_all_title'),
+            detail: copy('settings.storage.delete_all_detail'),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('storage-clear-archive'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: colors.danger,
+                side: BorderSide(color: colors.danger.withValues(alpha: 0.6)),
+              ),
+              onPressed: controller.storageArchivePreviewLoading
+                  ? null
+                  : () async {
+                      final preview = await controller
+                          .loadEvidenceClearPreview();
+                      if (preview == null || !context.mounted) return;
+                      final outcome = await showDialog<DeletionOutcome>(
+                        context: context,
+                        builder: (_) => DeletionConfirmation(
+                          copy: copy,
+                          destructive: true,
+                          title: copy('deletion.archive.title'),
+                          subject: copy('settings.storage'),
+                          consequence: _archiveConsequence(preview),
+                          confirmLabel: copy('deletion.archive.confirm'),
+                          onConfirm: () async {
+                            final result = await controller.clearEvidence();
+                            if (result == null) {
+                              throw controller.inventoryFailure;
+                            }
+                            return result;
+                          },
+                        ),
+                      );
+                      if (outcome == null) return;
+                    },
+              icon: controller.storageArchivePreviewLoading
+                  ? const CompactProgressIndicator()
+                  : const Icon(Icons.delete_sweep_outlined, size: 15),
+              label: Text(copy('settings.storage.delete_all_action')),
+            ),
+          ),
+          if (controller.storageArchivePreviewError case final error?) ...[
+            const SizedBox(height: 8),
+            InlineNotice(
+              message:
+                  copy.maybe(error) ?? copy('error.control_result_unknown'),
+              error: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _archiveConsequence(DeletionReleased preview) =>
+      '${copy.format('deletion.archive.plain_summary', {'captures': preview.captures})}\n\n'
+      '${copy('deletion.archive.consequence')}\n\n'
+      '${copy.format(preview.countsIncomplete ? 'settings.storage.archive_preview_partial' : 'settings.storage.archive_preview', {'captures': preview.captures, 'exchanges': preview.exchanges, 'envelopes': preview.envelopes})}';
+}
+
 final class _ServerBackupGuide extends StatelessWidget {
   const _ServerBackupGuide({required this.location, required this.copy});
 
@@ -4364,16 +4790,6 @@ final class _StorageCapacity extends StatelessWidget {
             key: const Key('storage-growth'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
-        if (current.capacityState == 'low') ...[
-          const SizedBox(height: 7),
-          InlineNotice(
-            message: copy('settings.storage.low_space'),
-            error: true,
-          ),
-        ] else if (current.capacityState == 'unavailable') ...[
-          const SizedBox(height: 7),
-          InlineNotice(message: copy('settings.storage.capacity_unavailable')),
-        ],
         const SizedBox(height: 5),
         Text(
           copy('settings.storage.measurement_scope'),
@@ -4405,76 +4821,6 @@ final class _StorageMetric extends StatelessWidget {
   );
 }
 
-final class _StorageCleanup extends StatelessWidget {
-  const _StorageCleanup({
-    required this.location,
-    required this.controller,
-    required this.copy,
-  });
-
-  final RuntimeStorageLocation location;
-  final WorkbenchController controller;
-  final AppCopy copy;
-
-  @override
-  Widget build(BuildContext context) {
-    final preview = location.cleanupPreview;
-    final pending = preview.exchanges + preview.envelopes;
-    final summary = preview.cleanupPending
-        ? copy('settings.storage.cleanup_pending')
-        : preview.countsIncomplete
-        ? copy.format('settings.storage.cleanup_preview_partial', {
-            'exchanges': preview.exchanges,
-            'envelopes': preview.envelopes,
-          })
-        : pending == 0
-        ? copy('settings.storage.cleanup_empty')
-        : copy.format('settings.storage.cleanup_preview', {
-            'exchanges': preview.exchanges,
-            'envelopes': preview.envelopes,
-          });
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          summary,
-          key: const Key('storage-cleanup-preview'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        if (pending > 0 || preview.countsIncomplete || preview.cleanupPending)
-          TextButton.icon(
-            key: const Key('storage-cleanup-expired'),
-            onPressed:
-                controller.storageCleanupRunning || preview.cleanupPending
-                ? null
-                : () => showDialog<DeletionOutcome>(
-                    context: context,
-                    builder: (_) => DeletionConfirmation(
-                      copy: copy,
-                      title: copy('settings.storage.cleanup_title'),
-                      subject: summary,
-                      consequence: copy('settings.storage.cleanup_consequence'),
-                      confirmLabel: copy('deletion.expired.confirm'),
-                      onConfirm: controller.cleanupExpiredEvidence,
-                    ),
-                  ),
-            icon: const Icon(Icons.cleaning_services_outlined, size: 15),
-            label: Text(copy('settings.storage.cleanup_action')),
-          ),
-        if (controller.storageCleanupNotice case final notice?)
-          Text(copy(notice), style: Theme.of(context).textTheme.bodySmall),
-        if (controller.storageCleanupError case final error?)
-          Text(
-            copy.maybe(error) ?? copy('error.control_result_unknown'),
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(color: context.viberColors.danger),
-          ),
-      ],
-    );
-  }
-}
-
 String _storageBytes(int value) {
   if (value < 1024) return '$value B';
   if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(1)} KiB';
@@ -4482,16 +4828,6 @@ String _storageBytes(int value) {
     return '${(value / (1024 * 1024)).toStringAsFixed(1)} MiB';
   }
   return '${(value / (1024 * 1024 * 1024)).toStringAsFixed(1)} GiB';
-}
-
-final class _SettingsLabel extends StatelessWidget {
-  const _SettingsLabel(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) =>
-      Text(label, style: Theme.of(context).textTheme.titleMedium);
 }
 
 final class _PreferenceControl extends StatelessWidget {
@@ -4527,122 +4863,85 @@ final class _TerminalCommandPanel extends StatelessWidget {
     final status = controller.terminalCommand;
     final error = controller.terminalCommandError;
     final notice = controller.terminalCommandNotice;
-    return Container(
+    return Column(
       key: const Key('terminal-command-panel'),
-      decoration: BoxDecoration(
-        color: context.viberColors.panel,
-        border: Border.all(color: context.viberColors.divider),
-        borderRadius: ViberMetrics.surfaceRadius,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(11, 10, 10, 9),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: ViberMetrics.controlHeight,
-                  height: ViberMetrics.controlHeight,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: context.viberColors.route.withValues(alpha: 0.09),
-                    border: Border.all(
-                      color: context.viberColors.route.withValues(alpha: 0.3),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _SettingsSectionHeader(
+          icon: Icons.terminal,
+          title: copy('terminal.title'),
+          help: copy('terminal.description'),
+          copy: copy,
+          trailing: [
+            IconButton(
+              key: const Key('terminal-command-refresh'),
+              tooltip: copy('terminal.refresh_status'),
+              onPressed:
+                  controller.terminalCommandLoading ||
+                      controller.terminalCommandMutating ||
+                      controller.terminalShellCheckPending
+                  ? null
+                  : () => unawaited(
+                      controller.refreshTerminalCommand(checkShell: true),
                     ),
-                    borderRadius: ViberMetrics.controlRadius,
-                  ),
-                  child: Icon(
-                    Icons.terminal,
-                    size: 15,
-                    color: context.viberColors.route,
-                  ),
-                ),
-                const SizedBox(width: 9),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ContextHelpHeading(
-                        title: copy('terminal.title'),
-                        message: copy('terminal.description'),
-                        copy: copy,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                IconButton(
-                  key: const Key('terminal-command-refresh'),
-                  tooltip: copy('terminal.refresh_status'),
-                  onPressed:
-                      controller.terminalCommandLoading ||
-                          controller.terminalCommandMutating ||
-                          controller.terminalShellCheckPending
-                      ? null
-                      : () => unawaited(
-                          controller.refreshTerminalCommand(checkShell: true),
-                        ),
-                  icon:
-                      controller.terminalCommandLoading ||
-                          controller.terminalShellCheckPending
-                      ? const SizedBox.square(
-                          dimension: 13,
-                          child: CircularProgressIndicator(strokeWidth: 1.4),
-                        )
-                      : const Icon(Icons.refresh, size: 15),
-                  constraints: const BoxConstraints.tightFor(
-                    width: ViberMetrics.controlHeight,
-                    height: ViberMetrics.controlHeight,
-                  ),
-                  padding: EdgeInsets.zero,
-                ),
-              ],
+              icon:
+                  controller.terminalCommandLoading ||
+                      controller.terminalShellCheckPending
+                  ? const SizedBox.square(
+                      dimension: 13,
+                      child: CircularProgressIndicator(strokeWidth: 1.4),
+                    )
+                  : const Icon(Icons.refresh, size: 15),
+              constraints: const BoxConstraints.tightFor(
+                width: ViberMetrics.controlHeight,
+                height: ViberMetrics.controlHeight,
+              ),
+              padding: EdgeInsets.zero,
+            ),
+          ],
+        ),
+        if (status == null && controller.terminalCommandLoading)
+          const SizedBox(
+            height: 48,
+            child: Center(
+              child: SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 1.5),
+              ),
+            ),
+          )
+        else if (status != null)
+          _TerminalCommandStatusView(
+            controller: controller,
+            copy: copy,
+            status: status,
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              copy('terminal.unavailable'),
+              style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          const Divider(height: 1),
-          if (status == null && controller.terminalCommandLoading)
-            const SizedBox(
-              height: 54,
-              child: Center(
-                child: SizedBox.square(
-                  dimension: 16,
-                  child: CircularProgressIndicator(strokeWidth: 1.5),
-                ),
-              ),
-            )
-          else if (status != null)
-            _TerminalCommandStatusView(
-              controller: controller,
-              copy: copy,
-              status: status,
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Text(
-                copy('terminal.unavailable'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-          if (error != null)
-            InlineNotice(
-              message: copy(error),
-              error: true,
-              onDismiss: controller.clearTerminalCommandMessage,
-              dismissLabel: copy('common.dismiss'),
-            ),
-          if (notice != null)
-            InlineNotice(
-              message: copy(notice),
-              onDismiss: controller.clearTerminalCommandMessage,
-              dismissLabel: copy('common.dismiss'),
-            ),
+        if (error != null) ...[
+          const SizedBox(height: 6),
+          InlineNotice(
+            message: copy(error),
+            error: true,
+            onDismiss: controller.clearTerminalCommandMessage,
+            dismissLabel: copy('common.dismiss'),
+          ),
         ],
-      ),
+        if (notice != null) ...[
+          const SizedBox(height: 6),
+          InlineNotice(
+            message: copy(notice),
+            onDismiss: controller.clearTerminalCommandMessage,
+            dismissLabel: copy('common.dismiss'),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -4674,7 +4973,7 @@ final class _TerminalCommandStatusView extends StatelessWidget {
     final hint =
         reach == TerminalReach.notFound || reach == TerminalReach.fullPathWorks;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(11, 9, 11, 10),
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

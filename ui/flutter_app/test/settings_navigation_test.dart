@@ -450,7 +450,8 @@ void main() {
     );
     await openSettingsTab(tester, 'users');
     // A new member has no grants until the Owner chooses them.
-    expect(find.text('No policies granted · Alerts off'), findsOneWidget);
+    expect(find.text("Can't start sessions yet"), findsOneWidget);
+    expect(find.text('Choose routing sets'), findsOneWidget);
     await tapVisible(
       tester,
       find.byKey(Key('runtime-user-policy-${member.id}')),
@@ -474,11 +475,15 @@ void main() {
     );
     expect(policyUser.allowedEnvironmentIds, ['work']);
     expect(policyUser.dailyAgentApiCallWarning, 100);
-    expect(find.text('1 selected · Alerts on'), findsOneWidget);
-    await tapVisible(
-      tester,
-      find.byKey(Key('runtime-user-reset-${member.id}')),
+    expect(
+      find.text('Can use: 1 routing set · Usage alerts on'),
+      findsOneWidget,
     );
+    expect(find.text('Access for bob saved.'), findsOneWidget);
+
+    await tapVisible(tester, find.byKey(Key('runtime-user-more-${member.id}')));
+    await tester.tap(find.byKey(Key('runtime-user-reset-${member.id}')));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('runtime-user-new-password')),
       'replacement-password',
@@ -493,12 +498,14 @@ void main() {
       find.byKey(const Key('runtime-user-password-save')),
     );
     expect(find.byKey(const Key('runtime-user-password-dialog')), findsNothing);
-
-    final row = find.byKey(Key('runtime-user-row-${member.id}'));
-    await tapVisible(
-      tester,
-      find.descendant(of: row, matching: find.byTooltip('Disable')),
+    expect(
+      find.text('Password reset. bob was signed out everywhere.'),
+      findsOneWidget,
     );
+
+    await tapVisible(tester, find.byKey(Key('runtime-user-more-${member.id}')));
+    await tester.tap(find.byKey(Key('runtime-user-disable-${member.id}')));
+    await tester.pumpAndSettle();
     expect(find.text('Disable this runtime user?'), findsOneWidget);
     await tapVisible(tester, find.widgetWithText(FilledButton, 'Disable'));
     expect(
@@ -507,21 +514,20 @@ void main() {
           .active,
       isFalse,
     );
+    await tapVisible(tester, find.byKey(Key('runtime-user-more-${member.id}')));
     expect(find.byKey(Key('runtime-user-reset-${member.id}')), findsNothing);
-    await tapVisible(
-      tester,
-      find.descendant(
-        of: row,
-        matching: find.byTooltip('Enable · sign in again to reconnect'),
-      ),
-    );
+    await tester.tap(find.byKey(Key('runtime-user-disable-${member.id}')));
+    await tester.pumpAndSettle();
     expect(
       controller.runtimeUsers!
           .firstWhere((user) => user.id == member.id)
           .active,
       isTrue,
     );
+    await tapVisible(tester, find.byKey(Key('runtime-user-more-${member.id}')));
     expect(find.byKey(Key('runtime-user-reset-${member.id}')), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     controller.dispose();
     await tester.pumpWidget(const SizedBox.shrink());

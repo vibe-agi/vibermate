@@ -26,6 +26,7 @@ final class DeletionConfirmation extends StatefulWidget {
     required this.copy,
     this.subjectParts,
     this.confirmLabel,
+    this.destructive = true,
     this.blocker,
     this.blockerItems,
     this.technicalDetails,
@@ -60,6 +61,10 @@ final class DeletionConfirmation extends StatefulWidget {
 
   /// A verb and its object: 'Delete routing set', not 'Delete'.
   final String? confirmLabel;
+
+  /// Paints the confirm button in danger red by default. Pass false for
+  /// routine cleanup dialogs such as deleting expired records.
+  final bool destructive;
 
   /// Why it can't be deleted yet, when the page already knows. It is stated
   /// before the attempt and the confirm stays disabled, instead of letting
@@ -353,7 +358,9 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
               ),
               FilledButton(
                 key: const Key('deletion-confirm'),
-                style: dangerFilledButtonStyle(context),
+                style: widget.destructive
+                    ? dangerFilledButtonStyle(context)
+                    : null,
                 onPressed: _running || widget.blocker != null ? null : _confirm,
                 child: Text(widget.confirmLabel ?? copy('deletion.confirm')),
               ),

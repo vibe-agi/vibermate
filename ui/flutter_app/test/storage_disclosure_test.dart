@@ -196,6 +196,20 @@ void main() {
       expect(find.byKey(const Key('storage-create-backup')), findsNothing);
       expect(find.byKey(const Key('storage-restore-backup')), findsNothing);
       expect(
+        find.textContaining("ViberMate data on the Runtime's machine:"),
+        findsOneWidget,
+      );
+      final detailsToggle = find.byKey(
+        const Key('storage-technical-details-toggle'),
+      );
+      await Scrollable.ensureVisible(
+        tester.element(detailsToggle),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(detailsToggle);
+      await tester.pumpAndSettle();
+      expect(
         find.textContaining('not a folder on your browser'),
         findsOneWidget,
       );
@@ -230,6 +244,22 @@ void main() {
     );
     expect(panel, findsOneWidget);
     expect(
+      find.textContaining('not encrypted at rest'),
+      findsOneWidget,
+      reason: 'the disclosure must state the absence plainly',
+    );
+    expect(find.byKey(const Key('storage-summary-line')), findsOneWidget);
+    final detailsToggle = find.byKey(
+      const Key('storage-technical-details-toggle'),
+    );
+    await Scrollable.ensureVisible(
+      tester.element(detailsToggle),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(detailsToggle);
+    await tester.pumpAndSettle();
+    expect(
       find.text('/Users/mira/Library/Application Support/io.vibermate.desktop'),
       findsOneWidget,
     );
@@ -240,11 +270,6 @@ void main() {
       findsOneWidget,
     );
     expect(find.byTooltip('Copy Data directory'), findsOneWidget);
-    expect(
-      find.textContaining('not encrypted at rest'),
-      findsOneWidget,
-      reason: 'the disclosure must state the absence plainly',
-    );
   });
 
   // The disclosure used to say no credential value is stored, full stop. That
@@ -305,12 +330,21 @@ void main() {
     await tester.pumpAndSettle();
     await _openSafetySettings(tester);
 
-    final capacity = find.byKey(const Key('storage-capacity'));
+    final detailsToggle = find.byKey(
+      const Key('storage-technical-details-toggle'),
+    );
     await tester.scrollUntilVisible(
-      capacity,
+      detailsToggle,
       240,
       scrollable: _safetyScrollable(),
     );
+    await tester.pumpAndSettle();
+    // SQLite page metrics stay inside Technical details until opened.
+    expect(find.byKey(const Key('storage-capacity')), findsNothing);
+    await tester.tap(detailsToggle);
+    await tester.pumpAndSettle();
+    final capacity = find.byKey(const Key('storage-capacity'));
+    expect(capacity, findsOneWidget);
     expect(find.text('192.0 MiB'), findsOneWidget);
     expect(find.bySemanticsLabel('Database files: 192.0 MiB'), findsOneWidget);
     expect(find.text('8.0 MiB'), findsOneWidget);
@@ -344,6 +378,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(clear);
     await tester.pumpAndSettle();
+    expect(find.textContaining('Deletes 20 sessions'), findsOneWidget);
     expect(find.textContaining('20 session records'), findsOneWidget);
     expect(find.textContaining('3055 Raw HTTP envelopes'), findsOneWidget);
   });
