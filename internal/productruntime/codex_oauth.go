@@ -118,7 +118,7 @@ func persistCodexLogin(accounts provideraccount.Controller, secrets secretstore.
 			}
 		}
 		view, err := accounts.Create(ctx, provideraccount.CreateCommand{
-			ID: id, DisplayName: name, UpstreamEndpointID: endpointID, Unlinked: true,
+			ID: id, DisplayName: name, UpstreamEndpointID: endpointID, Unlinked: !target.LinkToEndpoint,
 			Driver: providerauth.CodexOAuthDriverRef(), Secret: value,
 			AutomaticRefresh: true,
 		})

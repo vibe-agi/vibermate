@@ -92,7 +92,7 @@ void main() {
     );
     expect(
       find.ancestor(
-        of: find.text('Add upstream account'),
+        of: find.text('Add account'),
         matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
       ),
       findsOneWidget,

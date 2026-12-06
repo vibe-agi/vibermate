@@ -9,6 +9,7 @@ import '../../core/api/provider_origin.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/i18n/app_copy.dart';
 import '../../core/i18n/time_format.dart';
+import 'egress_profile_editor.dart';
 import 'workbench_controller.dart';
 
 /// Keeps the operational quota visible while leaving account-wide history as
@@ -197,20 +198,36 @@ final class _ProviderAccountFactsPanelState
   Widget _compactActions(BuildContext context) {
     return Container(
       key: const Key('account-facts-quota'),
+      margin: const EdgeInsets.only(top: 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.account.tokenInfo != null || _history.started)
-            const Divider(height: 20),
-          Wrap(
-            spacing: 4,
-            runSpacing: 2,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _historyAction(),
-              if (widget.account.kind == 'codex_oauth') _credentialAction(),
-            ],
-          ),
+          if (!_history.started)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: context.viberColors.panel.withValues(alpha: .45),
+                border: Border.all(color: context.viberColors.dividerSoft),
+                borderRadius: ViberMetrics.surfaceRadius,
+              ),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.spaceBetween,
+                children: [
+                  Text(
+                    copy('account_facts.history_title'),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                  _historyAction(),
+                ],
+              ),
+            ),
+          if (widget.account.kind == 'codex_oauth') ...[
+            const SizedBox(height: 10),
+            Align(alignment: Alignment.centerLeft, child: _credentialAction()),
+          ],
         ],
       ),
     );
@@ -231,14 +248,13 @@ final class _ProviderAccountFactsPanelState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (failed || facts?.state == 'stale') ...[
-            _notice(
-              context,
-              failed
-                  ? facts == null
-                        ? 'account_facts.failed'
-                        : 'account_facts.failed_stale'
-                  : 'account_facts.stale',
-            ),
+            if (failed && facts == null)
+              _failedExitNotice(context)
+            else
+              _notice(
+                context,
+                failed ? 'account_facts.failed_stale' : 'account_facts.stale',
+              ),
             const SizedBox(height: 6),
           ],
           if (unavailable)
@@ -296,24 +312,41 @@ final class _ProviderAccountFactsPanelState
     final facts = _history.facts;
     return Container(
       key: const Key('account-facts-history'),
-      margin: const EdgeInsets.only(top: 8),
+      margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: context.viberColors.panelRaised,
-        borderRadius: BorderRadius.circular(6),
+        color: context.viberColors.panel.withValues(alpha: .45),
+        border: Border.all(color: context.viberColors.dividerSoft),
+        borderRadius: ViberMetrics.surfaceRadius,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    copy('account_facts.history_title'),
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+              ),
+              if (!widget.showQuotaWindows) _historyAction(),
+            ],
+          ),
+          const SizedBox(height: 8),
           if (_history.failed || facts?.state == 'stale') ...[
-            _notice(
-              context,
-              _history.failed
-                  ? facts == null
-                        ? 'account_facts.failed'
-                        : 'account_facts.failed_stale'
-                  : 'account_facts.stale',
-            ),
+            if (_history.failed && facts == null)
+              _failedExitNotice(context)
+            else
+              _notice(
+                context,
+                _history.failed
+                    ? 'account_facts.failed_stale'
+                    : 'account_facts.stale',
+              ),
             if (facts != null) const SizedBox(height: 8),
           ],
           if (facts != null)
@@ -528,10 +561,13 @@ final class _ProviderAccountFactsPanelState
     final title = window.windowSeconds == 0
         ? copy('account_facts.window_unknown')
         : copy.format('account_facts.window_title', {
-            'duration': _quotaDuration(window.windowSeconds, copy),
+            'duration': quotaDurationAdjective(window.windowSeconds, copy),
           });
+    final usedLabel = copy.format('account_facts.window_used_percent', {
+      'percent': window.usedPercent,
+    });
     return Semantics(
-      label: '$title ${window.usedPercent}%',
+      label: '$title · $usedLabel',
       child: Container(
         padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
         decoration: BoxDecoration(
@@ -552,12 +588,18 @@ final class _ProviderAccountFactsPanelState
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '${window.usedPercent}%',
-                  style: monoStyle.copyWith(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: color,
+                Flexible(
+                  flex: 0,
+                  child: Text(
+                    usedLabel,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      color: color,
+                    ),
                   ),
                 ),
               ],
@@ -673,6 +715,55 @@ final class _ProviderAccountFactsPanelState
       context,
     ).textTheme.bodySmall?.copyWith(color: context.viberColors.warning),
   );
+
+  Widget _failedExitNotice(BuildContext context) {
+    final exitProfile =
+        widget.account.egressProfile ??
+        widget.controller.cachedDefaultEgress?.profile;
+    final exitName = exitProfile != null
+        ? egressProfileSummary(copy, exitProfile)
+        : copy('environment.egress.proxy.direct');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          copy.format('account_facts.failed_exit', {'exit': exitName}),
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: context.viberColors.warning),
+        ),
+        const SizedBox(height: 2),
+        TextButton(
+          key: Key('account-facts-open-exits-${widget.account.id}'),
+          onPressed: () =>
+              widget.controller.selectSection(WorkbenchSection.networkExits),
+          style: TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+            minimumSize: const Size(0, 24),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          child: Text(copy('provider_accounts.oauth.open_network_exits')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Formats a quota window duration in adjective form (`5-hour`, `7-day`) for
+/// limit headings (`accounts-12`).
+String quotaDurationAdjective(int seconds, AppCopy copy) {
+  for (final unit in [
+    (86400, 'days_adj'),
+    (3600, 'hours_adj'),
+    (60, 'minutes_adj'),
+  ]) {
+    if (seconds > 0 && seconds % unit.$1 == 0) {
+      return copy.format('account_facts.${unit.$2}', {
+        'count': seconds ~/ unit.$1,
+      });
+    }
+  }
+  return copy.format('account_facts.seconds_adj', {'count': seconds});
 }
 
 String _quotaDuration(int seconds, AppCopy copy) {
@@ -837,7 +928,13 @@ final class _ProviderAccountResetCreditsButtonState
                   child: CircularProgressIndicator(strokeWidth: 1.5),
                 )
               : const Icon(Icons.confirmation_number_outlined, size: 14),
-          label: Text('${resets.availableCount}', semanticsLabel: label),
+          label: Text(
+            widget.copy.plural(
+              'account_facts.reset.available',
+              resets.availableCount,
+            ),
+            semanticsLabel: label,
+          ),
         ),
       );
     },
@@ -857,17 +954,17 @@ final class _ProviderAccountResetCreditsButtonState
       facts = widget.controller.providerAccountQuota(account);
     }
     if (!mounted || facts == null) return;
-    final observed = facts;
-    final resets = observed.rateLimitResets;
-    final details = [...?resets?.details]
-      ..sort((a, b) {
-        if (a.expiresAt == null) {
-          return b.expiresAt == null ? a.id.compareTo(b.id) : 1;
-        }
-        if (b.expiresAt == null) return -1;
-        final compared = a.expiresAt!.compareTo(b.expiresAt!);
-        return compared == 0 ? a.id.compareTo(b.id) : compared;
-      });
+    var observed = facts;
+    var refreshingInDialog = false;
+    List<AccountResetCredit> sortedDetails(AccountFacts current) =>
+        [...?current.rateLimitResets?.details]..sort((a, b) {
+          if (a.expiresAt == null) {
+            return b.expiresAt == null ? a.id.compareTo(b.id) : 1;
+          }
+          if (b.expiresAt == null) return -1;
+          final compared = a.expiresAt!.compareTo(b.expiresAt!);
+          return compared == 0 ? a.id.compareTo(b.id) : compared;
+        });
     AccountResetCredit? selected;
     // While the chooser is visible, expiry and redemption eligibility cross
     // boundaries together without issuing another account read.
@@ -881,6 +978,8 @@ final class _ProviderAccountResetCreditsButtonState
         valueListenable: _dialogClock,
         builder: (dialogContext, _, _) => StatefulBuilder(
           builder: (dialogContext, change) {
+            final resets = observed.rateLimitResets;
+            final details = sortedDetails(observed);
             final now = _now;
             final times = TimeFormat(copy, clock: () => now);
             final usable = details
@@ -960,9 +1059,46 @@ final class _ProviderAccountResetCreditsButtonState
                           account.displayName,
                           style: Theme.of(dialogContext).textTheme.titleSmall,
                         ),
-                        if (resets?.details == null)
-                          Text(copy('account_facts.reset.details_unavailable'))
-                        else if (details.isEmpty)
+                        if (resets?.details == null) ...[
+                          const SizedBox(height: 6),
+                          Text(copy('account_facts.reset.details_unavailable')),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            key: const Key('account-reset-refresh-quota'),
+                            onPressed: refreshingInDialog || !account.usable
+                                ? null
+                                : () async {
+                                    change(() => refreshingInDialog = true);
+                                    try {
+                                      await widget.controller
+                                          .refreshProviderAccountQuota(account);
+                                      final next = widget.controller
+                                          .providerAccountQuota(account);
+                                      if (dialogContext.mounted &&
+                                          next != null) {
+                                        change(() => observed = next);
+                                      }
+                                    } finally {
+                                      if (dialogContext.mounted) {
+                                        change(
+                                          () => refreshingInDialog = false,
+                                        );
+                                      }
+                                    }
+                                  },
+                            icon: refreshingInDialog
+                                ? const SizedBox.square(
+                                    dimension: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 1.5,
+                                    ),
+                                  )
+                                : const Icon(Icons.speed_outlined, size: 15),
+                            label: Text(
+                              copy('provider_accounts.quota.refresh'),
+                            ),
+                          ),
+                        ] else if (details.isEmpty)
                           Text(copy('account_facts.reset.none')),
                         for (final item in details)
                           ListTile(

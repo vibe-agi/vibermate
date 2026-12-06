@@ -151,13 +151,12 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          await tester.tap(
-            find.byKey(
-              const Key(
-                'provider-account-details-toggle-account.detail-layout',
-              ),
-            ),
+          final detailsToggle = find.byKey(
+            const Key('provider-account-details-toggle-account.detail-layout'),
           );
+          await tester.ensureVisible(detailsToggle);
+          await tester.pumpAndSettle();
+          await tester.tap(detailsToggle);
           await tester.pumpAndSettle();
           final details = find.byKey(
             const Key('provider-account-details-account.detail-layout'),
@@ -366,7 +365,7 @@ void main() {
         await tester.ensureVisible(toggle);
         expect(tester.widget<Switch>(toggle).value, isTrue);
         expect(
-          find.bySemanticsLabel('Auto refresh: Keyboard layout'),
+          find.bySemanticsLabel('Keep signed in: Keyboard layout'),
           findsOneWidget,
         );
         final hit = tester.getRect(
@@ -461,7 +460,7 @@ void main() {
         final toggle = find.byKey(
           const Key('account-automatic-refresh-account.settings'),
         );
-        expect(find.text('自动刷新'), findsNWidgets(width >= 1180 ? 1 : 2));
+        expect(find.text('保持登录'), findsNWidgets(width >= 1180 ? 1 : 2));
         expect(tester.getRect(toggle).height, lessThanOrEqualTo(32));
         final hit = tester.getRect(
           find.byKey(
@@ -476,11 +475,11 @@ void main() {
           );
           expect(hit.center.dx, closeTo(heading.center.dx, .1));
         }
-        expect(find.bySemanticsLabel('自动刷新: Settings fixture'), findsOneWidget);
+        expect(find.bySemanticsLabel('保持登录: Settings fixture'), findsOneWidget);
         expect(
           tester.getSemantics(toggle),
           matchesSemantics(
-            label: '自动刷新: Settings fixture',
+            label: '保持登录: Settings fixture',
             textDirection: TextDirection.ltr,
             hasEnabledState: true,
             isEnabled: true,
@@ -706,7 +705,7 @@ void main() {
         controller.selectSection(WorkbenchSection.providerAccounts);
         await tester.pumpAndSettle();
         expect(
-          find.text('关联到上游服务'),
+          find.text('关联到 AI 服务'),
           width < 600 ? findsNothing : findsOneWidget,
         );
         await tester.enterText(
@@ -718,7 +717,10 @@ void main() {
           find.byKey(const Key('provider-account-account.independent')),
           findsOneWidget,
         );
-        expect(find.text('未关联'), findsOneWidget);
+        expect(
+          find.byKey(const Key('provider-account-service-account.independent')),
+          findsOneWidget,
+        );
         expect(
           find.byKey(const Key('provider-account-details-account.independent')),
           findsNothing,

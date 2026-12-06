@@ -130,7 +130,7 @@ void main() {
     expect(groups, findsWidgets);
     await tester.tap(find.byKey(const Key('provider-accounts-sort')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Needs attention').last);
+    await tester.tap(find.text('Needs attention first').last);
     await tester.pumpAndSettle();
     expect(groups, findsNothing);
     expect(tester.takeException(), isNull);

@@ -99,7 +99,12 @@ void main() {
           '积分余额：未提供',
           '?',
         ),
-        (null, 'The upstream did not provide this data.', '上游暂未提供此项数据。', null),
+        (
+          null,
+          'The AI service did not provide this data.',
+          'AI 服务暂未提供此项数据。',
+          null,
+        ),
       ]) {
     for (final language in [
       AppLanguage.english,

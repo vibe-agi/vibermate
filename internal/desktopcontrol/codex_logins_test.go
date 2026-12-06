@@ -71,7 +71,7 @@ func TestCodexLoginControlUsesWriteSessionAndPersistsIndependentAccount(t *testi
 			defer value.Destroy()
 			view, err := runtime.ProviderAccounts().Create(ctx, provideraccount.CreateCommand{
 				ID: provideraccount.ID(target.ID), DisplayName: target.DisplayName,
-				UpstreamEndpointID: upstreamendpoint.ID(target.EndpointID), Unlinked: true,
+				UpstreamEndpointID: upstreamendpoint.ID(target.EndpointID), Unlinked: !target.LinkToEndpoint,
 				Driver: providerauth.CodexOAuthDriverRef(), Secret: value,
 			})
 			return view.Account.ID.String(), err
@@ -155,6 +155,48 @@ func TestCodexLoginControlUsesWriteSessionAndPersistsIndependentAccount(t *testi
 			t.Fatal("OAuth control response exposed credential material")
 		}
 	}
+
+	t.Run("create linked when unlinked is false", func(t *testing.T) {
+		linkedInput := map[string]any{
+			"accountId":          "account.codex.linked",
+			"displayName":        "Codex Linked",
+			"upstreamEndpointId": "target.codex.official",
+			"unlinked":           false,
+			"callbackMode":       "manual",
+		}
+		body, _ := json.Marshal(linkedInput)
+		r := httptest.NewRequest(http.MethodPost, desktopcontrol.CodexLoginPath, bytes.NewReader(body))
+		r = r.WithContext(desktopcontrol.WithOAuthSession(r.Context(), "session-one"))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("If-Match", "0")
+		r.Header.Set("Idempotency-Key", "login-control-key-linked-start")
+		startedLinked := httptest.NewRecorder()
+		app.ServeHTTP(startedLinked, r)
+		if startedLinked.Code != 201 {
+			t.Fatalf("start linked status=%d body=%s", startedLinked.Code, startedLinked.Body)
+		}
+		var linkedView codexoauth.LoginView
+		if err := json.Unmarshal(startedLinked.Body.Bytes(), &linkedView); err != nil {
+			t.Fatal(err)
+		}
+		linkedParsed, _ := url.Parse(linkedView.AuthorizationURL)
+		linkedCallback := linkedParsed.Query().Get("redirect_uri") + "?" + url.Values{"code": {"private-code-linked"}, "state": {linkedParsed.Query().Get("state")}}.Encode()
+		completedLinked := request("session-one", http.MethodPost, desktopcontrol.CodexLoginPath+"/"+linkedView.ID+"/callback", map[string]string{"callbackUrl": linkedCallback})
+		if completedLinked.Code != 200 {
+			t.Fatalf("complete linked status=%d body=%s", completedLinked.Code, completedLinked.Body)
+		}
+		linkedAccount := request("session-one", http.MethodGet, "/api/v1/provider-accounts/account.codex.linked", nil)
+		if linkedAccount.Code != 200 {
+			t.Fatalf("linked account not saved: %s", linkedAccount.Body)
+		}
+		var linkedResult desktopcontrol.ProviderAccountResponse
+		if err := json.Unmarshal(linkedAccount.Body.Bytes(), &linkedResult); err != nil {
+			t.Fatal(err)
+		}
+		if len(linkedResult.LinkedEndpointIDs) != 1 || linkedResult.LinkedEndpointIDs[0] != "target.codex.official" {
+			t.Fatalf("expected linked account on target.codex.official, got %v", linkedResult.LinkedEndpointIDs)
+		}
+	})
 
 	t.Run("reauthorize existing account without a new destination", func(t *testing.T) {
 		r := httptest.NewRequest(http.MethodPost, desktopcontrol.CodexLoginPath,

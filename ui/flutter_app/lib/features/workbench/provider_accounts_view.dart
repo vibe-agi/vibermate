@@ -9,15 +9,16 @@ import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import '../../core/i18n/time_format.dart';
-import 'provider_account_editor.dart';
 import 'claude_openai_preset.dart';
-import 'provider_account_note_editor.dart';
-import 'provider_account_token_details.dart';
-import 'provider_account_cyber_access.dart';
-import 'provider_account_facts.dart';
-import 'workbench_controller.dart';
 import 'control_failure_notice.dart';
 import 'egress_profile_editor.dart';
+import 'provider_account_cyber_access.dart';
+import 'provider_account_editor.dart';
+import 'provider_account_facts.dart';
+import 'provider_account_links.dart';
+import 'provider_account_note_editor.dart';
+import 'provider_account_token_details.dart';
+import 'workbench_controller.dart';
 
 enum _ProviderAccountSort {
   defaultOrder,
@@ -26,6 +27,94 @@ enum _ProviderAccountSort {
   weeklyReset,
   name,
 }
+
+/// Which routing sets use a saved provider account (`accounts-beginner-4`).
+final class AccountRoutingUsage {
+  const AccountRoutingUsage({
+    required this.fixedSets,
+    required this.mayUseSets,
+    required this.draftSets,
+  });
+
+  final List<({String id, String name})> fixedSets;
+  final List<({String id, String name})> mayUseSets;
+  final List<({String id, String name})> draftSets;
+
+  bool get isEmpty =>
+      fixedSets.isEmpty && mayUseSets.isEmpty && draftSets.isEmpty;
+}
+
+/// Inspects published routing sets (and an optional open draft) to determine
+/// which routing sets select [accountId] as fixed or in a scripted account pool.
+AccountRoutingUsage accountRoutingUsage(
+  List<EnvironmentRecord> environments,
+  String accountId, {
+  EnvironmentDraft? reviewedDraft,
+}) {
+  final fixed = <({String id, String name})>[];
+  final mayUse = <({String id, String name})>[];
+  final drafts = <({String id, String name})>[];
+
+  ({bool fixed, bool mayUse}) inspectEndpoints(
+    List<EnvironmentClientEndpoint> clientEndpoints,
+  ) {
+    var hasFixed = false;
+    var hasPool = false;
+    for (final client in clientEndpoints) {
+      for (final plan in client.protocolPlans) {
+        for (final route in plan.routes) {
+          final policy = route.accountPolicy;
+          if (policy.mode == 'fixed' && policy.fixedAccountId == accountId) {
+            hasFixed = true;
+          } else if (policy.accounts.any((ref) => ref.id == accountId)) {
+            hasPool = true;
+          }
+        }
+      }
+    }
+    return (fixed: hasFixed, mayUse: hasPool);
+  }
+
+  for (final environment in environments) {
+    final result = inspectEndpoints(environment.clientEndpoints);
+    if (result.fixed) {
+      fixed.add((id: environment.id, name: environment.name));
+    } else if (result.mayUse) {
+      mayUse.add((id: environment.id, name: environment.name));
+    }
+  }
+  if (reviewedDraft != null) {
+    final draftResult = inspectEndpoints(
+      reviewedDraft.candidate.clientEndpoints,
+    );
+    if (draftResult.fixed || draftResult.mayUse) {
+      final envId = reviewedDraft.environmentId;
+      final alreadyPublished =
+          fixed.any((e) => e.id == envId) || mayUse.any((e) => e.id == envId);
+      if (!alreadyPublished) {
+        drafts.add((id: envId, name: reviewedDraft.candidate.name));
+      }
+    }
+  }
+  return AccountRoutingUsage(
+    fixedSets: List.unmodifiable(fixed),
+    mayUseSets: List.unmodifiable(mayUse),
+    draftSets: List.unmodifiable(drafts),
+  );
+}
+
+/// Active services whose origin and accepted credential kinds match [account].
+List<UpstreamEndpoint> matchingServicesForAccount(
+  ProviderAccount account,
+  List<UpstreamEndpoint> endpoints,
+) => endpoints
+    .where(
+      (endpoint) =>
+          endpoint.state == 'active' &&
+          endpoint.origin.toString() == account.credentialOrigin &&
+          endpoint.accountKinds.contains(account.kind),
+    )
+    .toList(growable: false);
 
 /// The one place for managing upstream credentials. Service configuration
 /// screens navigate here instead of hosting another credential editor.
@@ -45,11 +134,17 @@ final class ProviderAccountsView extends StatefulWidget {
 
 final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
   final _search = TextEditingController();
+  final _scrollController = ScrollController();
   final _expandedAccounts = <String>{};
+  final _rowKeys = <String, GlobalKey>{};
   var _sort = _ProviderAccountSort.defaultOrder;
   String _quotaSignature = '';
   bool _refreshingAccounts = false;
   final _manualQuotaWaits = <(String, int, int, String), Object>{};
+  String? _highlightedAccountId;
+  String? _lastCreatedAccountId;
+  Timer? _highlightTimer;
+  List<Object> _lastEntries = const [];
 
   (String, int, int, String) _quotaScope(ProviderAccount account) => (
     account.id,
@@ -85,9 +180,122 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
 
   @override
   void dispose() {
+    _highlightTimer?.cancel();
     _manualQuotaWaits.clear();
+    _scrollController.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  Future<void> _openAddAccount(
+    BuildContext context, {
+    UpstreamEndpoint? endpoint,
+  }) async {
+    final created = await showProviderAccountEditor(
+      context,
+      controller: widget.controller,
+      copy: widget.copy,
+      endpoint: endpoint,
+    );
+    if (!mounted || created == null) return;
+    _revealAndHighlightAccount(created.id);
+  }
+
+  void _revealAndHighlightAccount(String accountId) {
+    _highlightTimer?.cancel();
+    setState(() {
+      if (_search.text.isNotEmpty) _search.clear();
+      _highlightedAccountId = accountId;
+      _lastCreatedAccountId = accountId;
+    });
+    _highlightTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted && _highlightedAccountId == accountId) {
+        setState(() => _highlightedAccountId = null);
+      }
+    });
+    // Jump to an estimated offset first so lazy ListView.separated builds the
+    // new row, then align precisely with Scrollable.ensureVisible.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final index = _lastEntries.indexWhere(
+        (entry) => entry is ProviderAccount && entry.id == accountId,
+      );
+      if (index >= 0 && _scrollController.hasClients) {
+        final estimatedOffset = (index * 64.0).clamp(
+          0.0,
+          _scrollController.position.maxScrollExtent,
+        );
+        _scrollController.jumpTo(estimatedOffset);
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final rowContext = _rowKeys[accountId]?.currentContext;
+        if (rowContext != null) {
+          unawaited(
+            Scrollable.ensureVisible(
+              rowContext,
+              duration: const Duration(milliseconds: 220),
+              alignment: 0.25,
+            ),
+          );
+        }
+      });
+    });
+  }
+
+  Future<void> _openInPlaceLinker(
+    BuildContext context,
+    ProviderAccount account,
+    List<UpstreamEndpoint> matchingEndpoints,
+  ) async {
+    final controller = widget.controller;
+    final copy = widget.copy;
+    if (matchingEndpoints.isEmpty) {
+      controller.selectSection(WorkbenchSection.routes);
+      return;
+    }
+    UpstreamEndpoint? target;
+    if (matchingEndpoints.length == 1) {
+      target = matchingEndpoints.single;
+    } else {
+      target = await showDialog<UpstreamEndpoint>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          key: const Key('account-link-service-chooser'),
+          title: Text(copy('provider_accounts.link_choose_service')),
+          content: SizedBox(
+            width: 360,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final endpoint in matchingEndpoints)
+                  ListTile(
+                    key: Key('account-link-choose-${endpoint.id}'),
+                    dense: true,
+                    leading: const Icon(Icons.hub_outlined, size: 18),
+                    title: Text(endpoint.displayName),
+                    subtitle: Text(endpoint.origin.host, style: monoStyle),
+                    onTap: () => Navigator.of(dialogContext).pop(endpoint),
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(copy('common.cancel')),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!context.mounted || target == null) return;
+    await showEndpointAccountLinker(
+      context,
+      controller: controller,
+      endpoint: target,
+      copy: copy,
+    );
   }
 
   @override
@@ -101,6 +309,8 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
         .toSet();
     _manualQuotaWaits.removeWhere((scope, _) => !currentScopes.contains(scope));
     final endpoints = controller.data?.endpoints ?? const <UpstreamEndpoint>[];
+    final environments =
+        controller.data?.environments ?? const <EnvironmentRecord>[];
     _scheduleQuotaLoads(accounts);
     final query = _search.text.trim().toLowerCase();
     final filtered = _sortedAccounts(
@@ -153,66 +363,66 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
               final refresh = compactActions
                   ? IconButton.outlined(
                       key: const Key('provider-accounts-refresh-all'),
+                      tooltip: copy('provider_accounts.refresh_all.hint'),
                       onPressed: onRefresh,
                       icon: icon,
                     )
-                  : OutlinedButton.icon(
-                      key: const Key('provider-accounts-refresh-all'),
-                      onPressed: onRefresh,
-                      icon: icon,
-                      label: Text(copy('provider_accounts.refresh_all')),
+                  : Tooltip(
+                      message: copy('provider_accounts.refresh_all.hint'),
+                      child: OutlinedButton.icon(
+                        key: const Key('provider-accounts-refresh-all'),
+                        onPressed: onRefresh,
+                        icon: icon,
+                        label: Text(copy('provider_accounts.refresh_all')),
+                      ),
                     );
               final onAdd = controller.inventoryMutating || endpoints.isEmpty
                   ? null
-                  : () => unawaited(
-                      showProviderAccountEditor(
-                        context,
-                        controller: controller,
-                        copy: copy,
-                      ),
-                    );
+                  : () => unawaited(_openAddAccount(context));
               final add = compactActions
                   ? IconButton.filled(
                       key: const Key('provider-accounts-add'),
+                      tooltip: copy('routes.add_account'),
                       onPressed: onAdd,
+                      style: IconButton.styleFrom(
+                        foregroundColor: Theme.of(
+                          context,
+                        ).colorScheme.onPrimary,
+                      ),
                       icon: const Icon(Icons.add, size: 16),
                     )
-                  : FilledButton.icon(
-                      key: const Key('provider-accounts-add'),
-                      onPressed: onAdd,
-                      icon: const Icon(Icons.add, size: 16),
-                      label: Text(copy('routes.add_account')),
+                  : Tooltip(
+                      message: copy('routes.add_account'),
+                      child: FilledButton.icon(
+                        key: const Key('provider-accounts-add'),
+                        onPressed: onAdd,
+                        icon: const Icon(Icons.add, size: 16),
+                        label: Text(copy('routes.add_account')),
+                      ),
                     );
               void openServices() =>
                   controller.selectSection(WorkbenchSection.routes);
+              final servicesButton = compactActions
+                  ? IconButton.outlined(
+                      key: const Key('provider-accounts-manage-services'),
+                      tooltip: copy('provider_accounts.manage_services'),
+                      onPressed: openServices,
+                      icon: const Icon(Icons.hub_outlined, size: 16),
+                    )
+                  : Tooltip(
+                      message: copy('provider_accounts.manage_services'),
+                      child: OutlinedButton.icon(
+                        key: const Key('provider-accounts-manage-services'),
+                        onPressed: openServices,
+                        icon: const Icon(Icons.hub_outlined, size: 16),
+                        label: Text(copy('provider_accounts.manage_services')),
+                      ),
+                    );
               return Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  Tooltip(
-                    message: copy('provider_accounts.manage_services'),
-                    child: compactActions
-                        ? IconButton.outlined(
-                            key: const Key('provider-accounts-manage-services'),
-                            onPressed: openServices,
-                            icon: const Icon(Icons.hub_outlined, size: 16),
-                          )
-                        : OutlinedButton.icon(
-                            key: const Key('provider-accounts-manage-services'),
-                            onPressed: openServices,
-                            icon: const Icon(Icons.hub_outlined, size: 16),
-                            label: Text(
-                              copy('provider_accounts.manage_services'),
-                            ),
-                          ),
-                  ),
-                  Tooltip(
-                    message: copy('provider_accounts.refresh_all.hint'),
-                    child: refresh,
-                  ),
-                  Tooltip(message: copy('routes.add_account'), child: add),
-                ],
+                children: [servicesButton, refresh, add],
               );
             },
           ),
@@ -227,21 +437,53 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
         if (controller.inventoryNotice case final notice?)
           if (copy.maybe('notice.inventory.$notice') case final text?)
             LayoutBuilder(
-              builder: (context, constraints) => InlineNotice(
-                message: text,
-                // Each account already has a service-link action. In narrow
-                // layouts it is more useful there than squeezing this notice.
-                actionLabel:
-                    notice == 'account_created' && constraints.maxWidth >= 600
-                    ? copy('notice.inventory.account_created.action')
-                    : null,
-                onAction:
-                    notice == 'account_created' && constraints.maxWidth >= 600
-                    ? () => controller.selectSection(WorkbenchSection.routes)
-                    : null,
-                onDismiss: controller.clearInventoryNotice,
-                dismissLabel: copy('common.dismiss'),
-              ),
+              builder: (context, constraints) {
+                final formatted = controller.inventoryNoticeParams.isEmpty
+                    ? text
+                    : copy.format(
+                        'notice.inventory.$notice',
+                        controller.inventoryNoticeParams,
+                      );
+                String? actionLabel;
+                VoidCallback? onAction;
+                if (notice == 'account_created_linked') {
+                  actionLabel = copy(
+                    'notice.inventory.account_created_linked.action',
+                  );
+                  onAction = () =>
+                      controller.selectSection(WorkbenchSection.environments);
+                } else if (notice == 'account_linked') {
+                  actionLabel = copy('notice.inventory.account_linked.action');
+                  onAction = () =>
+                      controller.selectSection(WorkbenchSection.environments);
+                } else if (notice == 'account_created' &&
+                    constraints.maxWidth >= 600) {
+                  actionLabel = copy('notice.inventory.account_created.action');
+                  onAction = () {
+                    final target = _lastCreatedAccountId != null
+                        ? accounts
+                              .where((a) => a.id == _lastCreatedAccountId)
+                              .firstOrNull
+                        : null;
+                    if (target != null) {
+                      final matches = matchingServicesForAccount(
+                        target,
+                        endpoints,
+                      );
+                      unawaited(_openInPlaceLinker(context, target, matches));
+                    } else {
+                      controller.selectSection(WorkbenchSection.routes);
+                    }
+                  };
+                }
+                return InlineNotice(
+                  message: formatted,
+                  actionLabel: actionLabel,
+                  onAction: onAction,
+                  onDismiss: controller.clearInventoryNotice,
+                  dismissLabel: copy('common.dismiss'),
+                );
+              },
             ),
         Padding(
           padding: const EdgeInsets.all(16),
@@ -324,13 +566,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                       ? OutlinedButton.icon(
                           onPressed: controller.inventoryMutating
                               ? null
-                              : () => unawaited(
-                                  showProviderAccountEditor(
-                                    context,
-                                    controller: controller,
-                                    copy: copy,
-                                  ),
-                                ),
+                              : () => unawaited(_openAddAccount(context)),
                           icon: const Icon(Icons.add, size: 16),
                           label: Text(copy('routes.add_account')),
                         )
@@ -338,20 +574,24 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                 )
               : LayoutBuilder(
                   builder: (context, constraints) {
-                    final table = constraints.maxWidth >= 1100;
+                    // Lowered table breakpoint so a 1280px window stays tabular
+                    // and switching sort never flips between table and cards.
+                    final table = constraints.maxWidth >= 960;
+                    final grouped = _sort == _ProviderAccountSort.defaultOrder;
+                    final showServiceColumn =
+                        table && !grouped && constraints.maxWidth >= 1100;
                     final entries = <Object>[
                       if (table) const _AccountTableHeaderEntry(),
-                      // Grouped by service in the default order. Any other
-                      // order is a ranking across all accounts, so it stays
-                      // one list.
-                      if (_sort == _ProviderAccountSort.defaultOrder)
+                      if (grouped)
                         ..._groupedEntries(filtered, endpoints)
                       else
                         ...filtered,
                     ];
+                    _lastEntries = entries;
                     final count = entries.length;
                     final list = ListView.separated(
                       key: const Key('provider-accounts-list'),
+                      controller: _scrollController,
                       padding: table
                           ? EdgeInsets.zero
                           : const EdgeInsets.only(bottom: 24),
@@ -365,7 +605,10 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                       itemBuilder: (context, index) {
                         final entry = entries[index];
                         if (entry is _AccountTableHeaderEntry) {
-                          return _accountTableHeader(context);
+                          return _accountTableHeader(
+                            context,
+                            showServiceColumn: showServiceColumn,
+                          );
                         }
                         if (entry is _ServiceGroupEntry) {
                           return _ServiceGroupHeader(
@@ -391,24 +634,29 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                         final linkedEndpoints = endpoints
                             .where((value) => account.isLinkedTo(value.id))
                             .toList(growable: false);
+                        final matchingEndpoints = linkedEndpoints.isEmpty
+                            ? matchingServicesForAccount(account, endpoints)
+                            : const <UpstreamEndpoint>[];
                         return _accountEntry(
                           context,
                           account: account,
                           linkedEndpoints: linkedEndpoints,
+                          matchingEndpoints: matchingEndpoints,
+                          environments: environments,
                           table: table,
+                          grouped: grouped,
+                          showServiceColumn: showServiceColumn,
                         );
                       },
                     );
                     if (!table) return list;
                     return Container(
                       margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(
                         color: context.viberColors.panel,
                         border: Border.all(
                           color: context.viberColors.dividerSoft,
                         ),
-                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: list,
                     );
@@ -421,8 +669,8 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
 
   /// Accounts under the service they belong to, in the order the services
   /// are listed, then the accounts no service uses yet. An account linked to
-  /// several services is listed once, under the first; its service cell
-  /// names all of them.
+  /// several services is listed once, under the first; a muted line names the
+  /// other linked services.
   List<Object> _groupedEntries(
     List<ProviderAccount> accounts,
     List<UpstreamEndpoint> endpoints,
@@ -453,24 +701,31 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     return entries;
   }
 
-  Widget _accountTableHeader(BuildContext context) {
+  Widget _accountTableHeader(
+    BuildContext context, {
+    required bool showServiceColumn,
+  }) {
     final copy = widget.copy;
     final style = Theme.of(context).textTheme.labelSmall?.copyWith(
+      fontSize: 11,
       color: context.viberColors.textMuted,
       fontWeight: FontWeight.w600,
     );
     Widget label(String key, {TextAlign align = TextAlign.left}) =>
         Text(copy(key), textAlign: align, style: style);
     return Container(
-      color: context.viberColors.panelRaised,
-      padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+      decoration: BoxDecoration(
+        color: context.viberColors.panel,
+        border: Border(bottom: BorderSide(color: context.viberColors.divider)),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Row(
         children: [
-          Expanded(flex: 30, child: label('provider_accounts.table.account')),
-          const SizedBox(width: 16),
+          Expanded(flex: 32, child: label('provider_accounts.table.account')),
+          const SizedBox(width: 14),
           SizedBox(
             key: const Key('provider-accounts-automatic-refresh-column'),
-            width: 128,
+            width: 120,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -483,13 +738,18 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(flex: 42, child: label('provider_accounts.table.quota')),
-          const SizedBox(width: 16),
-          SizedBox(width: 150, child: label('provider_accounts.table.service')),
+          if (showServiceColumn) ...[
+            const SizedBox(width: 14),
+            SizedBox(
+              width: 150,
+              child: label('provider_accounts.table.service'),
+            ),
+          ],
           const SizedBox(width: 8),
           SizedBox(
-            width: 128,
+            width: 100,
             child: label(
               'provider_accounts.table.actions',
               align: TextAlign.right,
@@ -504,123 +764,212 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     BuildContext context, {
     required ProviderAccount account,
     required List<UpstreamEndpoint> linkedEndpoints,
+    required List<UpstreamEndpoint> matchingEndpoints,
+    required List<EnvironmentRecord> environments,
     required bool table,
+    required bool grouped,
+    required bool showServiceColumn,
   }) {
     final controller = widget.controller;
     final copy = widget.copy;
     final expanded = _expandedAccounts.contains(account.id);
+    final highlighted = _highlightedAccountId == account.id;
+    final rowKey = _rowKeys.putIfAbsent(account.id, GlobalKey.new);
+    final usage = accountRoutingUsage(
+      environments,
+      account.id,
+      reviewedDraft: controller.reviewedEnvironmentDraft,
+    );
     final quota = _ProviderAccountQuotaSummary(
       account: account,
       controller: controller,
       copy: copy,
+      refreshing: _manualQuotaWaits.containsKey(_quotaScope(account)),
+      onRefresh: _supportsQuota(account)
+          ? () => unawaited(_refreshQuota(account))
+          : null,
     );
     final service = _accountService(
       context,
       account: account,
       linkedEndpoints: linkedEndpoints,
+      matchingEndpoints: matchingEndpoints,
     );
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ProviderAccountRow(
-          account: account,
-          compact: !table,
-          copy: copy,
-          busy: controller.inventoryMutating,
-          quota: table ? quota : null,
-          service: table ? service : null,
-          detailsExpanded: expanded,
-          onToggleDetails: () => setState(() {
-            if (!_expandedAccounts.remove(account.id)) {
-              _expandedAccounts.add(account.id);
-            }
-          }),
-          onAutomaticRefreshChanged: (enabled) => unawaited(
-            controller.setProviderAccountSettings(
-              account,
-              egressProfile: account.egressProfile,
-              automaticRefresh: enabled,
-            ),
-          ),
-          onEditNote: () => unawaited(
-            showProviderAccountNoteEditor(
-              context,
-              controller: controller,
-              account: account,
-              copy: copy,
-            ),
-          ),
-          refreshingQuota: _manualQuotaWaits.containsKey(_quotaScope(account)),
-          onRefreshQuota: _supportsQuota(account)
-              ? () => unawaited(_refreshQuota(account))
-              : null,
-          onReplace: () => unawaited(
-            showProviderAccountEditor(
-              context,
-              controller: controller,
-              copy: copy,
-              account: account,
-            ),
-          ),
-          onSignInAgain: account.kind == 'codex_oauth'
-              ? () => unawaited(
-                  showProviderAccountReauthorization(
-                    context,
-                    controller: controller,
-                    copy: copy,
-                    account: account,
-                  ),
-                )
-              : null,
-          onDelete: () => unawaited(
-            showProviderAccountDeletion(
-              context,
-              controller: controller,
-              copy: copy,
-              account: account,
-            ),
-          ),
-        ),
-        if (!table)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 2, 14, 7),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                quota,
-                Align(alignment: Alignment.centerLeft, child: service),
-              ],
-            ),
-          ),
-        if (expanded)
-          Container(
-            key: Key('provider-account-details-${account.id}'),
-            decoration: BoxDecoration(
-              color: context.viberColors.panelRaised.withValues(alpha: .45),
-              border: Border(
-                top: BorderSide(color: context.viberColors.dividerSoft),
+    Widget? secondaryLine;
+    if (grouped) {
+      if (linkedEndpoints.length > 1) {
+        final extras = linkedEndpoints
+            .skip(1)
+            .map((e) => e.displayName)
+            .join(' · ');
+        secondaryLine = Text(
+          copy.format('provider_accounts.also_linked', {'services': extras}),
+          key: Key('provider-account-also-linked-${account.id}'),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted),
+        );
+      } else if (linkedEndpoints.isEmpty && table) {
+        // Keep the per-row in-place link action even when the Service column
+        // is hidden in grouped mode (`accounts-1` + `accounts-11`).
+        secondaryLine = Align(alignment: Alignment.centerLeft, child: service);
+      }
+    } else if (table && !showServiceColumn) {
+      // Flat sort at 960–1099px shows the service inline under the name so
+      // changing sort never flips between table and cards (`accounts-11`).
+      secondaryLine = linkedEndpoints.isNotEmpty
+          ? Text(
+              linkedEndpoints.map((e) => e.displayName).join(' · '),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.viberColors.textMuted,
+              ),
+            )
+          : Align(alignment: Alignment.centerLeft, child: service);
+    }
+    final showRowUsage = linkedEndpoints.isNotEmpty || !usage.isEmpty;
+    final usageLine = showRowUsage
+        ? _AccountUsageLine(
+            accountId: account.id,
+            usage: usage,
+            copy: copy,
+            onOpenRoutingSet: (environmentId) {
+              controller.selectEnvironment(environmentId);
+              controller.selectSection(WorkbenchSection.environments);
+            },
+            onOpenRouting: () =>
+                controller.selectSection(WorkbenchSection.environments),
+          )
+        : null;
+    final showCardServiceFooter =
+        !table && (!grouped || linkedEndpoints.isEmpty);
+    final content = KeyedSubtree(
+      key: rowKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProviderAccountRow(
+            account: account,
+            compact: !table,
+            copy: copy,
+            busy: controller.inventoryMutating,
+            quota: table ? quota : null,
+            service: showServiceColumn ? service : null,
+            showServiceColumn: showServiceColumn,
+            secondaryLine: secondaryLine,
+            usageLine: usageLine,
+            highlighted: highlighted,
+            detailsExpanded: expanded,
+            onToggleDetails: () => setState(() {
+              if (!_expandedAccounts.remove(account.id)) {
+                _expandedAccounts.add(account.id);
+              }
+            }),
+            onAutomaticRefreshChanged: (enabled) => unawaited(
+              controller.setProviderAccountSettings(
+                account,
+                egressProfile: account.egressProfile,
+                automaticRefresh: enabled,
               ),
             ),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
+            onEditNote: () => unawaited(
+              showProviderAccountNoteEditor(
+                context,
+                controller: controller,
+                account: account,
+                copy: copy,
+              ),
+            ),
+            onReplace: account.kind == 'codex_oauth'
+                ? () => unawaited(
+                    showProviderAccountReauthorization(
+                      context,
+                      controller: controller,
+                      copy: copy,
+                      account: account,
+                    ),
+                  )
+                : () => unawaited(
+                    showProviderAccountEditor(
+                      context,
+                      controller: controller,
+                      copy: copy,
+                      account: account,
+                    ),
+                  ),
+            onSignInAgain: account.kind == 'codex_oauth'
+                ? () => unawaited(
+                    showProviderAccountReauthorization(
+                      context,
+                      controller: controller,
+                      copy: copy,
+                      account: account,
+                    ),
+                  )
+                : null,
+            onRenewNow: account.kind == 'codex_oauth'
+                ? () => unawaited(
+                    controller.refreshProviderAccountCredential(account),
+                  )
+                : null,
+            onRetryUnavailable: () => unawaited(_refreshAccounts()),
+            onDelete: () => unawaited(
+              showProviderAccountDeletion(
+                context,
+                controller: controller,
+                copy: copy,
+                account: account,
+              ),
+            ),
+          ),
+          if (!table)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ProviderAccountTokenDetails(account: account, copy: copy),
-                  if (account.tokenInfo != null) const SizedBox(height: 12),
-                  _accountRuntimeSettings(context, account, linkedEndpoints),
-                  if (_supportsQuota(account) || account.kind == 'codex_oauth')
-                    ProviderAccountFactsPanel(
-                      account: account,
-                      controller: controller,
-                      copy: copy,
-                      showQuotaWindows: false,
-                    ),
+                  quota,
+                  if (showCardServiceFooter)
+                    Align(alignment: Alignment.centerLeft, child: service),
                 ],
               ),
             ),
-          ),
-      ],
+          if (expanded)
+            Container(
+              key: Key('provider-account-details-${account.id}'),
+              decoration: BoxDecoration(
+                color: context.viberColors.panelRaised.withValues(alpha: .45),
+                border: Border(
+                  top: BorderSide(color: context.viberColors.dividerSoft),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _accountDetailsSummary(context, account, usage),
+                    const SizedBox(height: 12),
+                    ProviderAccountTokenDetails(account: account, copy: copy),
+                    if (account.tokenInfo != null) const SizedBox(height: 12),
+                    _accountRuntimeSettings(context, account, linkedEndpoints),
+                    if (_supportsQuota(account) ||
+                        account.kind == 'codex_oauth')
+                      ProviderAccountFactsPanel(
+                        account: account,
+                        controller: controller,
+                        copy: copy,
+                        showQuotaWindows: false,
+                      ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
     if (table) {
       return KeyedSubtree(
@@ -634,10 +983,99 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
       decoration: BoxDecoration(
         color: context.viberColors.panel,
         border: Border.all(color: context.viberColors.dividerSoft),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: ViberMetrics.surfaceRadius,
       ),
       clipBehavior: Clip.antiAlias,
       child: content,
+    );
+  }
+
+  Widget _accountDetailsSummary(
+    BuildContext context,
+    ProviderAccount account,
+    AccountRoutingUsage usage,
+  ) {
+    final copy = widget.copy;
+    final controller = widget.controller;
+    final colors = context.viberColors;
+    final headerParts = <String>[
+      if (account.setHeaderNames.isNotEmpty)
+        copy.format('provider_accounts.details.headers.set_list', {
+          'names': account.setHeaderNames.join(', '),
+        }),
+      if (account.deleteHeaderNames.isNotEmpty)
+        copy.format('provider_accounts.details.headers.delete_list', {
+          'names': account.deleteHeaderNames.join(', '),
+        }),
+    ];
+    final headerSummary = headerParts.isEmpty
+        ? copy('provider_accounts.details.headers.none')
+        : headerParts.join(' · ');
+    final canEditHeaders = account.kind != 'codex_oauth';
+    return Container(
+      key: Key('provider-account-summary-${account.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colors.panel.withValues(alpha: .45),
+        border: Border.all(color: colors.dividerSoft),
+        borderRadius: ViberMetrics.surfaceRadius,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AccountUsageLine(
+            accountId: '${account.id}-detail',
+            usage: usage,
+            copy: copy,
+            onOpenRoutingSet: (environmentId) {
+              controller.selectEnvironment(environmentId);
+              controller.selectSection(WorkbenchSection.environments);
+            },
+            onOpenRouting: () =>
+                controller.selectSection(WorkbenchSection.environments),
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                '${copy('provider_accounts.details.headers')}: $headerSummary',
+                key: Key('provider-account-headers-summary-${account.id}'),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+              ),
+              if (canEditHeaders)
+                TextButton(
+                  key: Key('provider-account-headers-edit-${account.id}'),
+                  onPressed: controller.inventoryMutating
+                      ? null
+                      : () => unawaited(
+                          showProviderAccountEditor(
+                            context,
+                            controller: controller,
+                            copy: copy,
+                            account: account,
+                            initialExpandHeaders: true,
+                          ),
+                        ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: colors.route,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    minimumSize: const Size(0, 24),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(copy('common.edit')),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -648,43 +1086,57 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
   ) {
     final copy = widget.copy;
     final controller = widget.controller;
+    // Matches Routing's EgressProfileButton styling: route icon, left-aligned
+    // text, no trailing chevron (`accounts-design-2`).
     final egress = CompactLabeledControl(
       label: copy('provider_accounts.egress.label'),
       help: copy('provider_accounts.egress.detail'),
       copy: copy,
-      child: OutlinedButton(
-        key: Key('account-egress-${account.id}'),
-        onPressed: controller.inventoryMutating
-            ? null
-            : () => unawaited(_selectAccountEgress(account)),
-        child: Row(
-          children: [
-            const Icon(Icons.alt_route_rounded, size: 16),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                account.egressProfile != null
-                    ? egressProfileSummary(copy, account.egressProfile!)
-                    : copy('provider_accounts.egress.inherit'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+      child: SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          key: Key('account-egress-${account.id}'),
+          onPressed: controller.inventoryMutating
+              ? null
+              : () => unawaited(_selectAccountEgress(account)),
+          icon: const Icon(Icons.alt_route_rounded, size: 15),
+          label: Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              account.egressProfile != null
+                  ? egressProfileSummary(copy, account.egressProfile!)
+                  : copy('provider_accounts.egress.inherit'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            const Icon(Icons.expand_more, size: 16),
-          ],
+          ),
+          style: OutlinedButton.styleFrom(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          ),
         ),
       ),
     );
-    final cyber =
-        supportsCodexCapabilities(
-          Uri.parse(account.credentialOrigin),
-          account.kind,
-        )
-        ? ProviderAccountCyberAccess(
-            account: account,
-            linkedEndpoints: linkedEndpoints,
-            controller: controller,
-            copy: copy,
+    final hasCyber = supportsCodexCapabilities(
+      Uri.parse(account.credentialOrigin),
+      account.kind,
+    );
+    final cyberNonStandard = account.cyberAccessProgram != 'standard';
+    final cyber = hasCyber
+        ? CompactDisclosure(
+            key: ValueKey('account-cyber-disclosure-${account.id}'),
+            toggleKey: Key('account-cyber-toggle-${account.id}'),
+            label: copy('provider_accounts.cyber_access.advanced'),
+            initiallyExpanded: cyberNonStandard,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: ProviderAccountCyberAccess(
+                account: account,
+                linkedEndpoints: linkedEndpoints,
+                controller: controller,
+                copy: copy,
+              ),
+            ),
           )
         : null;
     final canUseWithClaudeCode = accountSupportsClaudeCodePreset(
@@ -759,32 +1211,38 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
             ),
           )
         : null;
+    final onlyEgress =
+        cyber == null &&
+        translatedClients == null &&
+        useWithClaudeButton == null;
     return Container(
       key: Key('account-runtime-settings-${account.id}'),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: context.viberColors.panel.withValues(alpha: .45),
         border: Border.all(color: context.viberColors.dividerSoft),
-        borderRadius: ViberMetrics.controlRadius,
+        borderRadius: ViberMetrics.surfaceRadius,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(
-              copy('provider_accounts.details.runtime_settings'),
-              style: Theme.of(context).textTheme.labelMedium,
+          if (!onlyEgress) ...[
+            Semantics(
+              header: true,
+              child: Text(
+                copy('provider_accounts.details.runtime_settings'),
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 10),
+          ],
           LayoutBuilder(
             builder: (context, constraints) {
               if (cyber != null && constraints.maxWidth >= 900) {
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(width: 300, child: egress),
+                    Expanded(child: egress),
                     const SizedBox(width: 24),
                     Expanded(child: cyber),
                   ],
@@ -813,33 +1271,81 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     BuildContext context, {
     required ProviderAccount account,
     required List<UpstreamEndpoint> linkedEndpoints,
+    required List<UpstreamEndpoint> matchingEndpoints,
   }) {
+    final copy = widget.copy;
     final linked = linkedEndpoints.isNotEmpty;
-    final label = linked
-        ? linkedEndpoints.map((endpoint) => endpoint.displayName).join(' · ')
-        : widget.copy('provider_accounts.table.unlinked');
+    if (linked) {
+      final label = linkedEndpoints
+          .map((endpoint) => endpoint.displayName)
+          .join(' · ');
+      return Tooltip(
+        message: label,
+        child: TextButton.icon(
+          key: linkedEndpoints.length == 1
+              ? Key(
+                  'provider-account-service-${account.id}-${linkedEndpoints.single.id}',
+                )
+              : Key('provider-account-service-${account.id}'),
+          onPressed: () {
+            if (linkedEndpoints.length == 1) {
+              widget.controller.selectEndpoint(linkedEndpoints.single.id);
+            }
+            widget.controller.selectSection(WorkbenchSection.routes);
+          },
+          style: TextButton.styleFrom(
+            alignment: Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            minimumSize: const Size(0, 26),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: context.viberColors.textMuted,
+            textStyle: Theme.of(context).textTheme.bodySmall,
+          ),
+          icon: const Icon(Icons.hub_outlined, size: 14),
+          label: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
+      );
+    }
+    final String label;
+    final String tooltip;
+    if (matchingEndpoints.length == 1) {
+      final serviceName = matchingEndpoints.single.displayName;
+      label = copy.format('provider_accounts.link_to_service', {
+        'service': serviceName,
+      });
+      tooltip = copy.format('provider_accounts.unlinked_service', {
+        'service': serviceName,
+      });
+    } else if (matchingEndpoints.length > 1) {
+      label = copy('provider_accounts.link');
+      tooltip = copy('provider_accounts.unlinked');
+    } else {
+      label = copy('provider_accounts.link_no_match');
+      tooltip = label;
+    }
     return Tooltip(
-      message: linked ? label : widget.copy('provider_accounts.unlinked'),
+      message: tooltip,
       child: TextButton.icon(
-        key: linkedEndpoints.length == 1
-            ? Key(
-                'provider-account-service-${account.id}-${linkedEndpoints.single.id}',
-              )
-            : Key('provider-account-service-${account.id}'),
-        onPressed: () {
-          if (linkedEndpoints.length == 1) {
-            widget.controller.selectEndpoint(linkedEndpoints.single.id);
-          }
-          widget.controller.selectSection(WorkbenchSection.routes);
-        },
+        key: Key('provider-account-service-${account.id}'),
+        onPressed: widget.controller.inventoryMutating
+            ? null
+            : () => unawaited(
+                _openInPlaceLinker(context, account, matchingEndpoints),
+              ),
         style: TextButton.styleFrom(
           alignment: Alignment.centerLeft,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-          minimumSize: const Size(0, 30),
-          foregroundColor: context.viberColors.textMuted,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          minimumSize: const Size(0, 22),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: matchingEndpoints.isNotEmpty
+              ? context.viberColors.route
+              : context.viberColors.textMuted,
           textStyle: Theme.of(context).textTheme.bodySmall,
         ),
-        icon: Icon(linked ? Icons.hub_outlined : Icons.add_link, size: 14),
+        icon: Icon(
+          matchingEndpoints.isNotEmpty ? Icons.add_link : Icons.hub_outlined,
+          size: 14,
+        ),
         label: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis),
       ),
     );
@@ -980,16 +1486,122 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
   String _accountIdentity(ProviderAccount account) => account.displayName;
 }
 
+final class _AccountUsageLine extends StatelessWidget {
+  const _AccountUsageLine({
+    required this.accountId,
+    required this.usage,
+    required this.copy,
+    required this.onOpenRoutingSet,
+    required this.onOpenRouting,
+  });
+
+  final String accountId;
+  final AccountRoutingUsage usage;
+  final AppCopy copy;
+  final ValueChanged<String> onOpenRoutingSet;
+  final VoidCallback onOpenRouting;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final mutedStyle = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: colors.textMuted);
+    final linkStyle = TextButton.styleFrom(
+      foregroundColor: colors.route,
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
+      minimumSize: const Size(0, 22),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      textStyle: Theme.of(context).textTheme.bodySmall,
+    );
+    if (usage.isEmpty) {
+      return Wrap(
+        key: Key('provider-account-usage-$accountId'),
+        spacing: 6,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(copy('provider_accounts.used_by.none'), style: mutedStyle),
+          TextButton(
+            key: Key('provider-account-choose-routing-$accountId'),
+            onPressed: onOpenRouting,
+            style: linkStyle,
+            child: Text(copy('provider_accounts.used_by.action')),
+          ),
+        ],
+      );
+    }
+    final primarySets = [...usage.fixedSets, ...usage.mayUseSets];
+    final onlyMayUse = usage.fixedSets.isEmpty && usage.mayUseSets.isNotEmpty;
+    final prefixKey = onlyMayUse
+        ? 'provider_accounts.used_by_may'
+        : 'provider_accounts.used_by';
+    final prefix = copy.format(prefixKey, {'sets': ''}).trimRight();
+    return Wrap(
+      key: Key('provider-account-usage-$accountId'),
+      spacing: 4,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (primarySets.isNotEmpty) ...[
+          Text(prefix, style: mutedStyle),
+          for (final (index, set) in primarySets.indexed) ...[
+            if (index > 0) Text('·', style: mutedStyle),
+            TextButton(
+              key: Key('provider-account-used-by-$accountId-${set.id}'),
+              onPressed: () => onOpenRoutingSet(set.id),
+              style: linkStyle,
+              child: Text(set.name),
+            ),
+          ],
+        ],
+        if (usage.draftSets.isNotEmpty) ...[
+          if (primarySets.isNotEmpty) Text('·', style: mutedStyle),
+          Text(
+            copy.format('provider_accounts.used_by_draft', {
+              'sets': usage.draftSets.map((e) => e.name).join(', '),
+            }),
+            style: mutedStyle,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 final class _ProviderAccountQuotaSummary extends StatelessWidget {
   const _ProviderAccountQuotaSummary({
     required this.account,
     required this.controller,
     required this.copy,
+    required this.refreshing,
+    this.onRefresh,
   });
 
   final ProviderAccount account;
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool refreshing;
+  final VoidCallback? onRefresh;
+
+  Widget _refreshButton(BuildContext context) {
+    if (onRefresh == null) return const SizedBox.shrink();
+    return IconButton(
+      key: Key('account-quota-refresh-${account.id}'),
+      tooltip: copy('provider_accounts.quota.refresh'),
+      onPressed: controller.inventoryMutating || !account.usable
+          ? null
+          : onRefresh,
+      constraints: const BoxConstraints.tightFor(width: 24, height: 24),
+      padding: EdgeInsets.zero,
+      icon: refreshing
+          ? const SizedBox.square(
+              dimension: 13,
+              child: CircularProgressIndicator(strokeWidth: 1.75),
+            )
+          : const Icon(Icons.speed_outlined, size: 15),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1001,45 +1613,84 @@ final class _ProviderAccountQuotaSummary extends StatelessWidget {
     final loading = controller.providerAccountQuotaLoading(account);
     final failed = controller.providerAccountQuotaFailed(account);
     if (facts == null) {
-      return SizedBox(
-        height: 44,
-        child: Row(
-          children: [
-            if (loading) ...[
-              const SizedBox.square(
-                dimension: 13,
-                child: CircularProgressIndicator(strokeWidth: 1.5),
-              ),
-              const SizedBox(width: 7),
-            ],
-            Flexible(
-              child: Text(
-                copy(
-                  failed
-                      ? 'account_facts.failed'
-                      : loading
-                      ? 'account_facts.loading'
-                      : 'account_facts.unavailable',
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: failed
-                      ? context.viberColors.warning
-                      : context.viberColors.textMuted,
-                ),
-              ),
+      final exitProfile =
+          account.egressProfile ?? controller.cachedDefaultEgress?.profile;
+      final exitName = exitProfile != null
+          ? egressProfileSummary(copy, exitProfile)
+          : copy('environment.egress.proxy.direct');
+      return Row(
+        children: [
+          if (loading) ...[
+            const SizedBox.square(
+              dimension: 13,
+              child: CircularProgressIndicator(strokeWidth: 1.5),
             ),
+            const SizedBox(width: 7),
           ],
-        ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  failed
+                      ? copy.format('account_facts.failed_exit', {
+                          'exit': exitName,
+                        })
+                      : copy(
+                          loading
+                              ? 'account_facts.loading'
+                              : 'account_facts.unavailable',
+                        ),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: failed
+                        ? context.viberColors.warning
+                        : context.viberColors.textMuted,
+                  ),
+                ),
+                if (failed)
+                  TextButton(
+                    key: Key('account-quota-open-exits-${account.id}'),
+                    onPressed: () =>
+                        controller.selectSection(WorkbenchSection.networkExits),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 2,
+                        vertical: 1,
+                      ),
+                      minimumSize: const Size(0, 22),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    child: Text(
+                      copy('provider_accounts.oauth.open_network_exits'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (onRefresh != null) ...[
+            const SizedBox(width: 4),
+            _refreshButton(context),
+          ],
+        ],
       );
     }
     if (facts.state == 'unsupported' || facts.state == 'unavailable') {
-      return Text(
-        copy('account_facts.unavailable'),
-        style: Theme.of(
-          context,
-        ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted),
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              copy('account_facts.unavailable'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: context.viberColors.textMuted,
+              ),
+            ),
+          ),
+          if (onRefresh != null) _refreshButton(context),
+        ],
       );
     }
     final windows = <({AccountQuotaLimit limit, AccountQuotaWindow window})>[];
@@ -1110,7 +1761,8 @@ final class _ProviderAccountQuotaSummary extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 560),
               child: LayoutBuilder(
                 builder: (context, constraints) {
-                  final width = constraints.maxWidth >= 300
+                  final textSize = MediaQuery.textScalerOf(context).scale(13);
+                  final width = constraints.maxWidth >= 300 && textSize <= 18
                       ? (constraints.maxWidth - 14) / 2
                       : constraints.maxWidth;
                   return Column(
@@ -1143,7 +1795,7 @@ final class _ProviderAccountQuotaSummary extends StatelessWidget {
                       if (compactFacts.isNotEmpty) ...[
                         const SizedBox(height: 5),
                         Wrap(
-                          spacing: 12,
+                          spacing: 10,
                           runSpacing: 3,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: compactFacts,
@@ -1156,6 +1808,13 @@ final class _ProviderAccountQuotaSummary extends StatelessWidget {
             ),
           ),
         ),
+        if (onRefresh != null) ...[
+          const SizedBox(width: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: _refreshButton(context),
+          ),
+        ],
       ],
     );
   }
@@ -1206,7 +1865,7 @@ final class _QuotaGauge extends StatelessWidget {
     final colors = context.viberColors;
     final window = item.window;
     final color = accountQuotaUsageColor(colors, window.usedPercent);
-    final duration = _quotaDuration(copy, window.windowSeconds);
+    final duration = quotaDurationAdjective(window.windowSeconds, copy);
     final windowLabel = window.windowSeconds == 0
         ? copy('account_facts.window_unknown')
         : copy.format('account_facts.window_title', {'duration': duration});
@@ -1214,8 +1873,11 @@ final class _QuotaGauge extends StatelessWidget {
     final label = multipleLimits || item.limit.id != 'codex'
         ? '$windowLabel · $name'
         : windowLabel;
+    final usedLabel = copy.format('account_facts.window_used_percent', {
+      'percent': window.usedPercent,
+    });
     return Semantics(
-      label: '$label ${window.usedPercent}%',
+      label: '$label · $usedLabel',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
@@ -1233,12 +1895,18 @@ final class _QuotaGauge extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                '${window.usedPercent}%',
-                style: monoStyle.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: color,
+              Flexible(
+                flex: 0,
+                child: Text(
+                  usedLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                    color: color,
+                  ),
                 ),
               ),
             ],
@@ -1274,17 +1942,6 @@ final class _QuotaGauge extends StatelessWidget {
       ),
     );
   }
-}
-
-String _quotaDuration(AppCopy copy, int seconds) {
-  for (final unit in [(86400, 'days'), (3600, 'hours'), (60, 'minutes')]) {
-    if (seconds > 0 && seconds % unit.$1 == 0) {
-      return copy.format('account_facts.${unit.$2}', {
-        'count': seconds ~/ unit.$1,
-      });
-    }
-  }
-  return copy.format('account_facts.seconds', {'count': seconds});
 }
 
 int _compareNullableIntDescending(int? left, int? right) {
@@ -1336,7 +1993,8 @@ final class _ServiceGroupHeader extends StatelessWidget {
         : endpoint.origin.host;
     return Container(
       color: colors.panelRaised,
-      padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
+      constraints: const BoxConstraints(minHeight: 38),
+      padding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         spacing: 12,
@@ -1347,7 +2005,7 @@ final class _ServiceGroupHeader extends StatelessWidget {
             style: text.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
           Text(
-            '$count',
+            copy.plural('routes.accounts', count),
             style: text.bodySmall?.copyWith(color: colors.textMuted),
           ),
           Text(
@@ -1358,6 +2016,11 @@ final class _ServiceGroupHeader extends StatelessWidget {
             TextButton(
               key: Key('provider-accounts-service-settings-${endpoint!.id}'),
               onPressed: onSettings,
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                minimumSize: const Size(0, 24),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
               child: Text(copy('provider_accounts.group.service_settings')),
             ),
         ],

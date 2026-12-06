@@ -232,9 +232,29 @@ Future<WorkbenchController> openAccounts(
   return controller;
 }
 
-Future<void> startAgain(WidgetTester tester) async {
+Future<void> _pumpWaiting(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+Future<void> _ensureCallbackFieldVisible(WidgetTester tester) async {
+  final toggle = find.byKey(const Key('codex-oauth-callback-toggle'));
+  if (toggle.evaluate().isNotEmpty &&
+      find.byKey(const Key('codex-oauth-callback')).evaluate().isEmpty) {
+    await tester.ensureVisible(toggle);
+    await _pumpWaiting(tester);
+    await tester.tap(toggle);
+    await _pumpWaiting(tester);
+  }
+}
+
+Future<void> startAgain(WidgetTester tester, {bool viaKeyIcon = false}) async {
   final action = find.byKey(
-    const Key('account-sign-in-again-account.original'),
+    Key(
+      viaKeyIcon
+          ? 'account-update-account.original'
+          : 'account-sign-in-again-account.original',
+    ),
   );
   expect(action, findsOneWidget);
   await tester.ensureVisible(action);
@@ -247,7 +267,8 @@ Future<void> startAgain(WidgetTester tester) async {
   await tester.runAsync(
     () => Future<void>.delayed(const Duration(milliseconds: 20)),
   );
-  await tester.pumpAndSettle();
+  await _pumpWaiting(tester);
+  await _ensureCallbackFieldVisible(tester);
   expect(
     find.byKey(const Key('codex-oauth-callback')),
     findsOneWidget,
@@ -264,10 +285,20 @@ Future<void> submit(WidgetTester tester) async {
     'http://localhost:1455/auth/callback?code=synthetic&state=${'S' * 43}',
   );
   await tester.ensureVisible(find.byKey(const Key('codex-oauth-submit')));
+  await _pumpWaiting(tester);
   await tester.tap(find.byKey(const Key('codex-oauth-submit')));
-  await tester.runAsync(
-    () => Future<void>.delayed(const Duration(milliseconds: 20)),
-  );
+  for (var attempt = 0; attempt < 20; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump();
+    final startButton = find.byKey(const Key('codex-oauth-start'));
+    if (find.byKey(const Key('codex-oauth-callback')).evaluate().isEmpty &&
+        (startButton.evaluate().isEmpty ||
+            tester.widget<FilledButton>(startButton).onPressed != null)) {
+      break;
+    }
+  }
   await tester.pumpAndSettle();
 }
 
@@ -319,13 +350,14 @@ void main() {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
-        await tester.pumpAndSettle();
+        await _pumpWaiting(tester);
         expect(api.dashboardReads, greaterThan(failedReads));
         expect(controller.data!.accounts.single.credentialEpoch, 8);
         expect(
           api.requests.where((r) => r.url.path == '/api/v1/codex-oauth/logins'),
           hasLength(2),
         );
+        await _ensureCallbackFieldVisible(tester);
         expect(find.byKey(const Key('codex-oauth-callback')), findsOneWidget);
         expect(controller.inventoryNotice, isNull);
         expect(tester.takeException(), isNull);
@@ -412,7 +444,8 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
-      await tester.pumpAndSettle();
+      await _pumpWaiting(tester);
+      await _ensureCallbackFieldVisible(tester);
       expect(find.byKey(const Key('codex-oauth-callback')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -503,25 +536,35 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
-  testWidgets('existing import replacement stays separate and available', (
-    tester,
-  ) async {
-    final api = ReauthorizationApi()..includeEndpoints = true;
-    await openAccounts(tester, api, AppLanguage.english);
-    await tester.tap(find.byKey(const Key('account-update-account.original')));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const Key('account-editor-load-auth-json')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const Key('account-editor-codex-auth-json')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const Key('codex-oauth-start')), findsNothing);
-    expect(api.requests, isEmpty);
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
+  testWidgets(
+    'existing import replacement stays available via in-place toggle',
+    (tester) async {
+      final api = ReauthorizationApi()..includeEndpoints = true;
+      await openAccounts(tester, api, AppLanguage.english);
+      await tester.tap(
+        find.byKey(const Key('account-update-account.original')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('codex-oauth-start')), findsOneWidget);
+      final importInstead = find.byKey(
+        const Key('account-reauth-import-instead'),
+      );
+      expect(importInstead, findsOneWidget);
+      await tester.tap(importInstead);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('account-editor-load-auth-json')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('account-editor-codex-auth-json')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('codex-oauth-start')), findsNothing);
+      expect(api.requests, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
   testWidgets(
     'successful intentional sign-in replaces current quota observations',
     (tester) async {
@@ -531,7 +574,11 @@ void main() {
       final original = controller.data!.accounts.single;
       final oldQuota = controller.providerAccountQuota(original)!;
       expect(oldQuota.credentialEpoch, 7);
-      await startAgain(tester);
+      expect(
+        find.byKey(const Key('account-sign-in-again-account.original')),
+        findsNothing,
+      );
+      await startAgain(tester, viaKeyIcon: true);
       await submit(tester);
       final renewed = controller.data!.accounts.single;
       final quota = controller.providerAccountQuota(renewed)!;

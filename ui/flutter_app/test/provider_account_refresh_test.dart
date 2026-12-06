@@ -152,7 +152,7 @@ void main() {
           2,
         );
         expect(controller.inventoryNotice, 'credential_refreshed');
-        expect(find.text('OAuth 凭据已刷新，账号资料已更新。'), findsOneWidget);
+        expect(find.text('登录已续期，账号资料已更新。'), findsOneWidget);
         expect(find.textContaining('synthetic-refresh'), findsNothing);
 
         await tester.ensureVisible(

@@ -27,12 +27,22 @@ final class DeletionConfirmation extends StatefulWidget {
     this.subjectParts,
     this.confirmLabel,
     this.blocker,
+    this.blockerItems,
     this.technicalDetails,
+    this.refusedTitle,
+    this.refusedTechnicalDetails,
+    this.holderLabelBuilder,
+    this.holderActionLabel,
+    this.onHolderAction,
     super.key,
   });
 
   /// What is being deleted, in the user's words.
   final String title;
+
+  /// Title shown once the runtime refuses deletion (for example,
+  /// '{name} is still in use'). Defaults to [title].
+  final String? refusedTitle;
 
   /// The exact thing: a name, so the user can tell two of them apart.
   final String subject;
@@ -56,8 +66,24 @@ final class DeletionConfirmation extends StatefulWidget {
   /// the runtime refuse.
   final String? blocker;
 
+  /// Names of the known blocking items listed under [blocker].
+  final List<String>? blockerItems;
+
   /// Storage particulars most people never need, behind 'Technical details'.
   final String? technicalDetails;
+
+  /// Optional extra technical details computed from the refused outcome (such
+  /// as route IDs and versions).
+  final String? Function(DeletionOutcome)? refusedTechnicalDetails;
+
+  /// Optional custom display text per holder row.
+  final String Function(DeletionHolder)? holderLabelBuilder;
+
+  /// Optional inline action label per holder row (for example, 'Open routing set').
+  final String? Function(DeletionHolder)? holderActionLabel;
+
+  /// Callback run when the user taps a holder's inline action.
+  final void Function(BuildContext, DeletionHolder)? onHolderAction;
 
   @override
   State<DeletionConfirmation> createState() => _DeletionConfirmationState();
@@ -142,110 +168,169 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
   Widget build(BuildContext context) {
     final copy = widget.copy;
     final refused = _refused;
+    final extraDetails = refused != null
+        ? widget.refusedTechnicalDetails?.call(refused)
+        : null;
+    final combinedTechnicalDetails = [
+      if (widget.technicalDetails != null &&
+          widget.technicalDetails!.isNotEmpty)
+        widget.technicalDetails!,
+      if (extraDetails != null && extraDetails.isNotEmpty) extraDetails,
+    ].join('\n');
     return AlertDialog(
       key: const Key('deletion-confirm-dialog'),
-      title: Text(widget.title),
+      title: Text(
+        refused != null ? (widget.refusedTitle ?? widget.title) : widget.title,
+      ),
       content: SizedBox(
-        width: 420,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _subject(context),
-            const SizedBox(height: ViberSpacing.xs),
-            Text(
-              widget.consequence,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: context.viberColors.textMuted,
-              ),
-            ),
-            if (widget.technicalDetails case final details?) ...[
-              const SizedBox(height: ViberSpacing.xs),
-              CompactDisclosure(
-                key: const Key('deletion-technical-details'),
-                label: copy('common.technical_details'),
-                child: SelectableText(
-                  details,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: context.viberColors.textMuted,
-                  ),
-                ),
-              ),
-            ],
-            if (widget.blocker case final blocker? when refused == null) ...[
-              const SizedBox(height: ViberSpacing.sm),
-              Text(
-                blocker,
-                key: const Key('deletion-known-blocker'),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.viberColors.warning,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-            if (refused != null) ...[
-              const SizedBox(height: ViberSpacing.sm),
-              Text(
-                copy('deletion.blocked'),
-                key: const Key('deletion-blocked'),
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: context.viberColors.warning,
-                ),
-              ),
-              const SizedBox(height: ViberSpacing.xs),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 180),
-                child: SingleChildScrollView(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      for (final holder in refused.holders)
-                        Padding(
-                          key: Key('deletion-holder-${holder.id}'),
-                          padding: const EdgeInsets.only(
-                            bottom: ViberSpacing.xs,
-                          ),
-                          child: Text(
-                            '${copy('deletion.holder.${holder.kind}')} · '
-                            '${holder.label}',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ),
-                      // A truncated list that does not say so reads as the
-                      // whole story, and the user stops looking.
-                      if (refused.truncated)
-                        Text(
-                          copy.format('deletion.more_holders', {
-                            'count':
-                                refused.holderCount - refused.holders.length,
-                          }),
-                          key: const Key('deletion-more-holders'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: context.viberColors.textMuted),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _subject(context),
               const SizedBox(height: ViberSpacing.xs),
               Text(
-                copy('deletion.blocked.next'),
-                key: const Key('deletion-blocked-next'),
+                widget.consequence,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: context.viberColors.textMuted,
                 ),
               ),
+              if (widget.blocker case final blocker? when refused == null) ...[
+                const SizedBox(height: ViberSpacing.sm),
+                Text(
+                  blocker,
+                  key: const Key('deletion-known-blocker'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.warning,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (widget.blockerItems case final items?
+                    when items.isNotEmpty) ...[
+                  const SizedBox(height: ViberSpacing.xs),
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 2),
+                      child: Text(
+                        '· $item',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                ],
+              ],
+              if (refused != null) ...[
+                const SizedBox(height: ViberSpacing.sm),
+                Text(
+                  copy('deletion.blocked'),
+                  key: const Key('deletion-blocked'),
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: context.viberColors.warning,
+                  ),
+                ),
+                const SizedBox(height: ViberSpacing.xs),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 180),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final holder in refused.holders)
+                          Padding(
+                            key: Key('deletion-holder-${holder.id}'),
+                            padding: const EdgeInsets.only(
+                              bottom: ViberSpacing.xs,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    widget.holderLabelBuilder?.call(holder) ??
+                                        '${copy('deletion.holder.${holder.kind}')} · '
+                                            '${holder.label}',
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                ),
+                                if (widget.holderActionLabel?.call(holder)
+                                    case final actionLabel?
+                                    when widget.onHolderAction != null)
+                                  TextButton(
+                                    key: Key(
+                                      'deletion-holder-action-${holder.id}',
+                                    ),
+                                    onPressed: () =>
+                                        widget.onHolderAction!(context, holder),
+                                    style: TextButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      minimumSize: const Size(0, 26),
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    child: Text(actionLabel),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        // A truncated list that does not say so reads as the
+                        // whole story, and the user stops looking.
+                        if (refused.truncated)
+                          Text(
+                            copy.format('deletion.more_holders', {
+                              'count':
+                                  refused.holderCount - refused.holders.length,
+                            }),
+                            key: const Key('deletion-more-holders'),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: context.viberColors.textMuted,
+                                ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: ViberSpacing.xs),
+                Text(
+                  copy('deletion.blocked.next'),
+                  key: const Key('deletion-blocked-next'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                  ),
+                ),
+              ],
+              if (combinedTechnicalDetails.isNotEmpty) ...[
+                const SizedBox(height: ViberSpacing.xs),
+                CompactDisclosure(
+                  key: ValueKey(
+                    'deletion-technical-details-${refused != null}',
+                  ),
+                  toggleKey: const Key('deletion-technical-details'),
+                  label: copy('common.technical_details'),
+                  child: SelectableText(
+                    combinedTechnicalDetails,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.viberColors.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: ViberSpacing.sm),
+                ControlFailureNotice(
+                  key: const Key('deletion-error'),
+                  message: _error!.messageKey,
+                  diagnostic: _error!.diagnostic,
+                  copy: copy,
+                ),
+              ],
             ],
-            if (_error != null) ...[
-              const SizedBox(height: ViberSpacing.sm),
-              ControlFailureNotice(
-                key: const Key('deletion-error'),
-                message: _error!.messageKey,
-                diagnostic: _error!.diagnostic,
-                copy: copy,
-              ),
-            ],
-          ],
+          ),
         ),
       ),
       // Once the runtime has named a holder, confirming again would only ask

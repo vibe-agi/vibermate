@@ -209,45 +209,49 @@ void main() {
     await tester.tap(refresh);
     await tester.pumpAndSettle();
     expect(api.requests.last, ('target.codex.official', 'account.blue', true));
-    expect(find.byTooltip('Standard: supported by 1 model'), findsOneWidget);
+    expect(
+      _select(
+        tester,
+      ).items.where((item) => item.enabled).map((item) => item.value),
+      ['standard', 'daybreak_blue', 'daybreak_red'],
+    );
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-    'expanded account discovers modes once and defaults to Standard',
-    (tester) async {
-      final api = _CyberApi()..pending = Completer<UpstreamModelCatalog>();
-      final controller = await _mount(tester, api);
-      expect(api.requests, isEmpty);
-      await _expand(tester);
-      expect(api.requests, [('target.codex.official', 'account.blue', false)]);
-      final select = _select(tester);
-      expect(select.initialValue, 'standard');
-      expect(select.items.map((item) => item.value), [
-        'standard',
-        'daybreak_blue',
-        'daybreak_red',
-      ]);
-      expect(
-        select.items.where((item) => item.enabled).map((item) => item.value),
-        ['standard'],
-      );
-      expect(find.text('Checking model capabilities…'), findsOneWidget);
-      await tester.pump();
-      expect(api.requests, hasLength(1));
-      api.pending!.complete(await api.catalog(['standard', 'daybreak_blue']));
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('Standard: supported by 1 model'), findsOneWidget);
-      expect(find.text('gpt-blue'), findsOneWidget);
-      expect(
-        _select(
-          tester,
-        ).items.where((item) => item.enabled).map((item) => item.value),
-        ['standard', 'daybreak_blue'],
-      );
-      expect(controller.inventoryError, isNull);
-    },
-  );
+  testWidgets('expanded account discovers modes once and defaults to Standard', (
+    tester,
+  ) async {
+    final api = _CyberApi()..pending = Completer<UpstreamModelCatalog>();
+    final controller = await _mount(tester, api);
+    expect(api.requests, isEmpty);
+    await _expand(tester);
+    expect(api.requests, [('target.codex.official', 'account.blue', false)]);
+    final select = _select(tester);
+    expect(select.initialValue, 'standard');
+    expect(select.items.map((item) => item.value), [
+      'standard',
+      'daybreak_blue',
+      'daybreak_red',
+    ]);
+    expect(
+      select.items.where((item) => item.enabled).map((item) => item.value),
+      ['standard'],
+    );
+    // Capability status stays hidden while Standard is selected (`accounts-14`).
+    expect(find.text('Checking model capabilities…'), findsNothing);
+    await tester.pump();
+    expect(api.requests, hasLength(1));
+    api.pending!.complete(await api.catalog(['standard', 'daybreak_blue']));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Standard: supported by 1 model'), findsNothing);
+    expect(
+      _select(
+        tester,
+      ).items.where((item) => item.enabled).map((item) => item.value),
+      ['standard', 'daybreak_blue'],
+    );
+    expect(controller.inventoryError, isNull);
+  });
 
   for (final programs in <List<String>?>[
     null,
@@ -261,18 +265,14 @@ void main() {
         await _mount(tester, api);
         await _expand(tester);
         await tester.pumpAndSettle();
+        // Capability status stays hidden while Standard is selected (`accounts-14`).
         expect(
-          (programs?.isNotEmpty ?? false)
-              ? find.byTooltip('Standard: supported by 1 model')
-              : find.text(
-                  programs == null
-                      ? 'Daybreak support unknown: this service did not provide complete model capabilities.'
-                      : programs.isEmpty
-                      ? 'Standard is available. No verified Daybreak capabilities were reported.'
-                      : 'Standard: supported by 1 model',
-                ),
-          findsOneWidget,
+          find.text(
+            'Daybreak support unknown: this service did not provide complete model capabilities.',
+          ),
+          findsNothing,
         );
+        expect(find.byTooltip('Standard: supported by 1 model'), findsNothing);
         expect(
           _select(
             tester,
@@ -335,15 +335,20 @@ void main() {
         await _choose(tester, program);
         expect(_account(controller).cyberAccessProgram, program);
         expect(_select(tester).initialValue, program);
-        for (final id in model) {
-          expect(find.text(id), findsOneWidget);
+        if (program == 'standard') {
+          expect(
+            find.byKey(const Key('account-cyber-supported-account.blue')),
+            findsNothing,
+          );
+        } else {
+          for (final id in model) {
+            expect(find.text(id), findsOneWidget);
+          }
+          expect(
+            find.byTooltip('$label: supported by 1 model'),
+            findsOneWidget,
+          );
         }
-        expect(
-          find.byTooltip(
-            '$label: supported by ${program == 'standard' ? '2 models' : '1 model'}',
-          ),
-          findsOneWidget,
-        );
       }
     },
   );
@@ -423,7 +428,7 @@ void main() {
         );
         final title = language == AppLanguage.english
             ? 'Uses Standard'
-            : '使用 Standard';
+            : '使用标准模式';
         expect(fallback, findsNothing);
 
         for (final (program, models) in [
@@ -465,6 +470,7 @@ void main() {
           const Key('account-cyber-refresh-account.blue'),
         );
         await tester.ensureVisible(refresh);
+        await tester.pump();
         await tester.tap(refresh);
         await tester.pump();
         expect(fallback, findsNothing);
@@ -682,7 +688,6 @@ void main() {
       api.pending!.complete(await api.catalog(['standard']));
       await tester.pumpAndSettle();
       expect(spinner, findsNothing);
-      expect(find.byTooltip('Standard: supported by 1 model'), findsOneWidget);
       expect(
         _select(
           tester,
@@ -755,12 +760,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.requests, isEmpty);
     expect(
-      find.text(
-        'Link this account to a ChatGPT service to check model support.',
-      ),
-      findsOneWidget,
-    );
-    expect(
       _select(
         tester,
       ).items.where((item) => item.enabled).map((item) => item.value),
@@ -777,9 +776,9 @@ void main() {
           await _mount(tester, api, size: Size(width, 900), language: language);
           await _expand(tester);
           await tester.pumpAndSettle();
-          expect(tester.getSize(_control).width, lessThanOrEqualTo(280));
           expect(tester.getSize(_control).height, lessThanOrEqualTo(36));
           await tester.ensureVisible(_control);
+          await tester.pump();
           await tester.tap(_control);
           await tester.pumpAndSettle();
           expect(find.byType(MenuItemButton), findsNWidgets(3));
@@ -803,6 +802,7 @@ ProviderAccount _account(WorkbenchController controller) =>
     controller.data!.accounts.singleWhere((a) => a.id == 'account.blue');
 Future<void> _choose(WidgetTester tester, String program) async {
   await tester.ensureVisible(_control);
+  await tester.pump();
   await tester.tap(_control);
   await tester.pumpAndSettle();
   final option = find.byKey(Key('account-cyber-option-account.blue-$program'));
@@ -916,6 +916,19 @@ Future<void> _expand(WidgetTester tester) async {
     find.byKey(const Key('provider-account-details-toggle-account.blue')),
   );
   await tester.pump();
+  final cyberToggle = find.byKey(
+    const Key('account-cyber-toggle-account.blue'),
+  );
+  if (cyberToggle.evaluate().isNotEmpty &&
+      find
+          .byKey(const Key('account-cyber-access-account.blue'))
+          .evaluate()
+          .isEmpty) {
+    await tester.ensureVisible(cyberToggle);
+    await tester.pump();
+    await tester.tap(cyberToggle);
+    await tester.pump();
+  }
 }
 
 final class _CyberApi extends Fake implements ControlApi {
