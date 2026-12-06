@@ -177,10 +177,13 @@ final class _CapturesViewState extends State<CapturesView> {
           content = Row(
             children: [
               if (_masterVisible) ...[
-                SizedBox(
-                  key: const Key('capture-master-pane'),
-                  width: masterWidth,
-                  child: master,
+                FocusTraversalGroup(
+                  policy: ReadingOrderTraversalPolicy(),
+                  child: SizedBox(
+                    key: const Key('capture-master-pane'),
+                    width: masterWidth,
+                    child: master,
+                  ),
                 ),
                 WorkbenchPaneDivider(
                   key: const Key('capture-master-divider'),
@@ -192,7 +195,12 @@ final class _CapturesViewState extends State<CapturesView> {
                   }),
                 ),
               ],
-              Expanded(child: detail),
+              Expanded(
+                child: FocusTraversalGroup(
+                  policy: ReadingOrderTraversalPolicy(),
+                  child: detail,
+                ),
+              ),
             ],
           );
         }
@@ -978,181 +986,205 @@ final class _CaptureDetail extends StatelessWidget {
     final notice = controller.operationNotice;
     return ColoredBox(
       color: context.viberColors.canvas,
-      child: Column(
-        children: [
-          // The way back stays while the session opened from the guide
-          // shows its Connected notice, so its header does not jump up the
-          // moment the first request arrives.
-          if (guideActive ||
-              (!showBack && controller.keepsSetupBack(capture.key)))
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
-              color: context.viberColors.panel,
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: const Key('setup-back'),
-                onPressed: controller.backToSetupGuide,
-                icon: const Icon(Icons.arrow_back, size: 14),
-                label: Text(copy('setup.back')),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(200, constraints.maxHeight * 0.62),
               ),
-            ),
-          if (pendingApprovals.isNotEmpty)
-            Container(
-              key: const Key('capture-approval-banner'),
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(
-                horizontal: ViberSpacing.lg,
-                vertical: ViberSpacing.sm,
-              ),
-              decoration: BoxDecoration(
-                color: context.viberColors.warning.withValues(alpha: 0.10),
-                border: Border(
-                  bottom: BorderSide(
-                    color: context.viberColors.warning.withValues(alpha: 0.32),
-                  ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // The way back stays while the session opened from the guide
+                    // shows its Connected notice, so its header does not jump up the
+                    // moment the first request arrives.
+                    if (guideActive ||
+                        (!showBack && controller.keepsSetupBack(capture.key)))
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+                        color: context.viberColors.panel,
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          key: const Key('setup-back'),
+                          onPressed: controller.backToSetupGuide,
+                          icon: const Icon(Icons.arrow_back, size: 14),
+                          label: Text(copy('setup.back')),
+                        ),
+                      ),
+                    if (pendingApprovals.isNotEmpty)
+                      Container(
+                        key: const Key('capture-approval-banner'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: ViberSpacing.lg,
+                          vertical: ViberSpacing.sm,
+                        ),
+                        decoration: BoxDecoration(
+                          color: context.viberColors.warning.withValues(
+                            alpha: 0.10,
+                          ),
+                          border: Border(
+                            bottom: BorderSide(
+                              color: context.viberColors.warning.withValues(
+                                alpha: 0.32,
+                              ),
+                            ),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.pending_actions_outlined,
+                              size: 16,
+                              color: context.viberColors.warning,
+                            ),
+                            const SizedBox(width: ViberSpacing.sm),
+                            Expanded(
+                              child: Text(
+                                copy.format('capture.approval_banner', {
+                                  'target':
+                                      pendingApprovals.first.target ??
+                                      pendingApprovals
+                                          .first
+                                          .subjectLabels
+                                          .firstOrNull ??
+                                      pendingApprovals.first.kind,
+                                }),
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(fontWeight: FontWeight.w500),
+                              ),
+                            ),
+                            const SizedBox(width: ViberSpacing.sm),
+                            TextButton(
+                              key: const Key('capture-approval-banner-review'),
+                              onPressed: controller.openApprovalsSection,
+                              child: Text(
+                                copy('capture.approval_banner.review'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (controller.captureInspectionFailure case final failure?)
+                      ControlFailureNotice(
+                        message: failure.messageKey,
+                        diagnostic: failure.diagnostic,
+                        copy: copy,
+                      ),
+                    if (notice case final value?
+                        when copy.maybe('notice.$value') != null)
+                      InlineNotice(
+                        message: copy('notice.$value'),
+                        onDismiss: controller.clearNotice,
+                        dismissLabel: copy('common.dismiss'),
+                      ),
+                    _CaptureContext(
+                      controller: controller,
+                      acp: controller.selectedACP,
+                      capture: capture,
+                      assignment: assignment,
+                      protections: controller.selectedCaptureProtections,
+                      environments: controller.data?.environments ?? const [],
+                      conversations: controller.captureConversations,
+                      conversationsLoaded:
+                          controller.selectedCaptureConversations != null,
+                      hasEarlierConversations:
+                          controller.selectedCaptureConversations?.nextCursor !=
+                          null,
+                      copy: copy,
+                      showBack: showBack,
+                      confirmRevoke: confirmRevoke,
+                      mutating: controller.mutating,
+                      onBack: onBack,
+                      onConfirmRevoke: onConfirmRevoke,
+                      onRotate: onRotateManual,
+                      onDelete: onDeleteCapture,
+                      onApplyLatestEnvironment: () => unawaited(
+                        controller.applyLatestSelectedCaptureEnvironment(),
+                      ),
+                      routeDetail: [
+                        if (endpoint != null) endpoint.displayName,
+                        accountAuthority,
+                      ].join('  ·  '),
+                      masterVisible: masterVisible,
+                      onToggleMaster: onToggleMaster,
+                      onSearch: () => unawaited(
+                        showEvidenceSearchDialog(
+                          context,
+                          controller: controller,
+                          copy: copy,
+                        ),
+                      ),
+                      onRevoke: () async {
+                        final success = await controller
+                            .revokeSelectedManualCapture();
+                        if (success) onConfirmRevoke(false);
+                      },
+                    ),
+                    if (controller.setupConnectedCaptureKey == capture.key)
+                      SetupConnectedNotice(
+                        capture: capture,
+                        controller: controller,
+                        copy: copy,
+                      ),
+                    if (!accountMatches)
+                      InlineNotice(
+                        message: copy('environment.account.invalid'),
+                        error: true,
+                      ),
+                  ],
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.pending_actions_outlined,
-                    size: 16,
-                    color: context.viberColors.warning,
-                  ),
-                  const SizedBox(width: ViberSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      copy.format('capture.approval_banner', {
-                        'target':
-                            pendingApprovals.first.target ??
-                            pendingApprovals.first.subjectLabels.firstOrNull ??
-                            pendingApprovals.first.kind,
-                      }),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
+            ),
+            Expanded(
+              child: controller.detailLoading
+                  ? const Center(child: CompactProgressIndicator())
+                  : controller.captureDetailError != null &&
+                        (controller.selectedCaptureConversations == null ||
+                            controller.selectedCapturePage == null) &&
+                        controller.selectedACP == null
+                  ? CenteredMessage(
+                      icon: Icons.error_outline,
+                      title: copy('capture.detail.unavailable'),
+                      detail: copy('capture.detail.unavailable.detail'),
+                      action: OutlinedButton.icon(
+                        key: const Key('capture-detail-retry'),
+                        onPressed: () => unawaited(controller.refresh()),
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: Text(copy('common.retry')),
                       ),
+                    )
+                  : controller.selectedCaptureLaunchIncomplete
+                  ? _LaunchStoppedMessage(
+                      capture: capture,
+                      controller: controller,
+                      copy: copy,
+                    )
+                  : controller.selectedACP == null &&
+                        controller.captureConversations.isEmpty &&
+                        agentCannotConnect(capture, environment)
+                  ? _CannotConnectMessage(
+                      capture: capture,
+                      controller: controller,
+                      copy: copy,
+                    )
+                  : controller.selectedACP != null
+                  ? ACPObservationView(
+                      record: controller.selectedACP!,
+                      copy: copy,
+                      running: capture.running,
+                    )
+                  : _CaptureConversationWorkspace(
+                      controller: controller,
+                      copy: copy,
+                      onInspectorChanged: onInspectorChanged,
                     ),
-                  ),
-                  const SizedBox(width: ViberSpacing.sm),
-                  TextButton(
-                    key: const Key('capture-approval-banner-review'),
-                    onPressed: controller.openApprovalsSection,
-                    child: Text(copy('capture.approval_banner.review')),
-                  ),
-                ],
-              ),
             ),
-          if (controller.captureInspectionFailure case final failure?)
-            ControlFailureNotice(
-              message: failure.messageKey,
-              diagnostic: failure.diagnostic,
-              copy: copy,
-            ),
-          if (controller.errorMessage case final message?)
-            InlineNotice(message: message, error: true),
-          if (notice case final value? when copy.maybe('notice.$value') != null)
-            InlineNotice(
-              message: copy('notice.$value'),
-              onDismiss: controller.clearNotice,
-              dismissLabel: copy('common.dismiss'),
-            ),
-          _CaptureContext(
-            controller: controller,
-            acp: controller.selectedACP,
-            capture: capture,
-            assignment: assignment,
-            protections: controller.selectedCaptureProtections,
-            environments: controller.data?.environments ?? const [],
-            conversations: controller.captureConversations,
-            conversationsLoaded:
-                controller.selectedCaptureConversations != null,
-            hasEarlierConversations:
-                controller.selectedCaptureConversations?.nextCursor != null,
-            copy: copy,
-            showBack: showBack,
-            confirmRevoke: confirmRevoke,
-            mutating: controller.mutating,
-            onBack: onBack,
-            onConfirmRevoke: onConfirmRevoke,
-            onRotate: onRotateManual,
-            onDelete: onDeleteCapture,
-            onApplyLatestEnvironment: () =>
-                unawaited(controller.applyLatestSelectedCaptureEnvironment()),
-            routeDetail: [
-              if (endpoint != null) endpoint.displayName,
-              accountAuthority,
-            ].join('  ·  '),
-            masterVisible: masterVisible,
-            onToggleMaster: onToggleMaster,
-            onSearch: () => unawaited(
-              showEvidenceSearchDialog(
-                context,
-                controller: controller,
-                copy: copy,
-              ),
-            ),
-            onRevoke: () async {
-              final success = await controller.revokeSelectedManualCapture();
-              if (success) onConfirmRevoke(false);
-            },
-          ),
-          if (controller.setupConnectedCaptureKey == capture.key)
-            SetupConnectedNotice(
-              capture: capture,
-              controller: controller,
-              copy: copy,
-            ),
-          if (!accountMatches)
-            InlineNotice(
-              message: copy('environment.account.invalid'),
-              error: true,
-            ),
-          Expanded(
-            child: controller.detailLoading
-                ? const Center(child: CompactProgressIndicator())
-                : controller.captureDetailError != null &&
-                      (controller.selectedCaptureConversations == null ||
-                          controller.selectedCapturePage == null) &&
-                      controller.selectedACP == null
-                ? CenteredMessage(
-                    icon: Icons.error_outline,
-                    title: copy('capture.detail.unavailable'),
-                    detail: copy('capture.detail.unavailable.detail'),
-                    action: OutlinedButton.icon(
-                      key: const Key('capture-detail-retry'),
-                      onPressed: () => unawaited(controller.refresh()),
-                      icon: const Icon(Icons.refresh, size: 16),
-                      label: Text(copy('common.retry')),
-                    ),
-                  )
-                : controller.selectedCaptureLaunchIncomplete
-                ? _LaunchStoppedMessage(
-                    capture: capture,
-                    controller: controller,
-                    copy: copy,
-                  )
-                : controller.selectedACP == null &&
-                      controller.captureConversations.isEmpty &&
-                      agentCannotConnect(capture, environment)
-                ? _CannotConnectMessage(
-                    capture: capture,
-                    controller: controller,
-                    copy: copy,
-                  )
-                : controller.selectedACP != null
-                ? ACPObservationView(
-                    record: controller.selectedACP!,
-                    copy: copy,
-                    running: capture.running,
-                  )
-                : _CaptureConversationWorkspace(
-                    controller: controller,
-                    copy: copy,
-                    onInspectorChanged: onInspectorChanged,
-                  ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -2842,18 +2874,6 @@ final class _CaptureContextState extends State<_CaptureContext> {
                 const SizedBox(height: 7),
                 Align(alignment: Alignment.centerLeft, child: headerActions),
               ],
-              if (showExpandedBody && acp == null && !capture.isACP) ...[
-                const SizedBox(height: 6),
-                _RequestPathStrip(
-                  controller: widget.controller,
-                  capture: capture,
-                  assignment: widget.assignment,
-                  environments: widget.environments,
-                  copy: copy,
-                  mutating: widget.mutating,
-                  onApplyLatest: widget.onApplyLatestEnvironment,
-                ),
-              ],
               if (widget.confirmRevoke) ...[
                 const SizedBox(height: 9),
                 Container(
@@ -2970,6 +2990,18 @@ final class _CaptureContextState extends State<_CaptureContext> {
                             ),
                           ],
                         ),
+                ),
+              ],
+              if (showExpandedBody && acp == null && !capture.isACP) ...[
+                const SizedBox(height: 6),
+                _RequestPathStrip(
+                  controller: widget.controller,
+                  capture: capture,
+                  assignment: widget.assignment,
+                  environments: widget.environments,
+                  copy: copy,
+                  mutating: widget.mutating,
+                  onApplyLatest: widget.onApplyLatestEnvironment,
                 ),
               ],
             ],

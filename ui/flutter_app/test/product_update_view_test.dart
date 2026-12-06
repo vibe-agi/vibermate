@@ -132,6 +132,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      // Waiting approvals outrank build mismatch in the single attention slot;
+      // expanding +more reveals the build mismatch notice without stacking by default.
+      expect(
+        find.byKey(const Key('attention-slot-toggle-more')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('attention-slot-toggle-more')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('product-build-mismatch')), findsOneWidget);
       expect(find.byKey(const Key('product-update-panel')), findsOneWidget);
       expect(updates.calls, 0);

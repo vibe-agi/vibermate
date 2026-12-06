@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -159,16 +161,23 @@ void main() {
       expect(controller.serverIpAllowlistDraft?.text, '198.51.100.0/24');
       expect(dot, findsOneWidget);
       // The row's tooltip and its spoken name say so.
-      const name = 'Settings: unsaved changes  ⌘,';
+      final shortcut =
+          defaultTargetPlatform == TargetPlatform.macOS ||
+              defaultTargetPlatform == TargetPlatform.iOS
+          ? '⌘,'
+          : 'Ctrl+,';
+      const semanticName = 'Settings: unsaved changes';
+      final tooltipName = '$semanticName  $shortcut';
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is Semantics && widget.properties.label == name,
+          (widget) =>
+              widget is Semantics && widget.properties.label == semanticName,
         ),
         findsOneWidget,
       );
       expect(
         find.byWidgetPredicate(
-          (widget) => widget is Tooltip && widget.message == name,
+          (widget) => widget is Tooltip && widget.message == tooltipName,
         ),
         findsOneWidget,
       );

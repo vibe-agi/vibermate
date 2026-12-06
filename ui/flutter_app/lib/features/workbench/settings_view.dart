@@ -509,52 +509,92 @@ final class _GeneralSettingsPane extends StatelessWidget {
       ],
       _SettingsSurface(
         accent: true,
-        child: Wrap(
-          spacing: 28,
-          runSpacing: 12,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _PreferenceControl(
-              label: copy('settings.appearance'),
-              child: CompactSegmentedControl<WorkbenchTheme>(
-                key: const Key('settings-theme'),
-                segments: [
-                  CompactSegment(
-                    value: WorkbenchTheme.system,
-                    label: copy('settings.auto'),
+            Wrap(
+              spacing: 28,
+              runSpacing: 12,
+              children: [
+                _PreferenceControl(
+                  label: copy('settings.appearance'),
+                  child: CompactSegmentedControl<WorkbenchTheme>(
+                    key: const Key('settings-theme'),
+                    segments: [
+                      CompactSegment(
+                        value: WorkbenchTheme.system,
+                        label: copy('settings.auto'),
+                      ),
+                      CompactSegment(
+                        value: WorkbenchTheme.light,
+                        label: copy('settings.light'),
+                      ),
+                      CompactSegment(
+                        value: WorkbenchTheme.dark,
+                        label: copy('settings.dark'),
+                      ),
+                    ],
+                    minSegmentWidth: 42,
+                    expanded: true,
+                    selected: controller.theme,
+                    onSelected: controller.setTheme,
                   ),
-                  CompactSegment(
-                    value: WorkbenchTheme.light,
-                    label: copy('settings.light'),
+                ),
+                _PreferenceControl(
+                  label: copy('settings.language'),
+                  child: CompactSegmentedControl<AppLanguage>(
+                    key: const Key('settings-language'),
+                    segments: [
+                      CompactSegment(
+                        value: AppLanguage.english,
+                        label: copy('settings.english'),
+                      ),
+                      CompactSegment(
+                        value: AppLanguage.simplifiedChinese,
+                        label: copy('settings.chinese'),
+                      ),
+                    ],
+                    expanded: true,
+                    selected: controller.language,
+                    onSelected: controller.setLanguage,
                   ),
-                  CompactSegment(
-                    value: WorkbenchTheme.dark,
-                    label: copy('settings.dark'),
-                  ),
-                ],
-                minSegmentWidth: 42,
-                expanded: true,
-                selected: controller.theme,
-                onSelected: controller.setTheme,
-              ),
+                ),
+              ],
             ),
-            _PreferenceControl(
-              label: copy('settings.language'),
-              child: CompactSegmentedControl<AppLanguage>(
-                key: const Key('settings-language'),
-                segments: [
-                  CompactSegment(
-                    value: AppLanguage.english,
-                    label: copy('settings.english'),
+            const SizedBox(height: 12),
+            const Divider(height: 1),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        copy('settings.preferences.notify_approvals'),
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        copy('settings.preferences.notify_approvals.detail'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.viberColors.textMuted,
+                        ),
+                      ),
+                    ],
                   ),
-                  CompactSegment(
-                    value: AppLanguage.simplifiedChinese,
-                    label: copy('settings.chinese'),
+                ),
+                const SizedBox(width: 12),
+                Semantics(
+                  label: copy('settings.preferences.notify_approvals'),
+                  child: CompactSwitch(
+                    switchKey: const Key('settings-notify-approvals'),
+                    value: controller.notifyApprovals,
+                    onChanged: controller.setNotifyApprovals,
                   ),
-                ],
-                expanded: true,
-                selected: controller.language,
-                onSelected: controller.setLanguage,
-              ),
+                ),
+              ],
             ),
           ],
         ),
@@ -762,6 +802,7 @@ final class _ProductUpdatePanel extends StatelessWidget {
           Wrap(
             spacing: 18,
             runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _UpdateBuildFact(
                 label: copy('updates.app'),
@@ -775,6 +816,18 @@ final class _ProductUpdatePanel extends StatelessWidget {
                 _UpdateBuildFact(
                   label: copy('updates.terminal'),
                   value: terminalBuild,
+                ),
+              if (controller.data?.status.instanceId.trim()
+                  case final instanceId? when instanceId.isNotEmpty)
+                _CopyableBuildFact(
+                  key: const Key('updates-instance-id'),
+                  copyButtonKey: const Key('updates-instance-id-copy'),
+                  label: copy('updates.instance_id'),
+                  value: instanceId,
+                  copyTooltip: copy.format('common.copy', {
+                    'field': copy('updates.instance_id'),
+                  }),
+                  copiedLabel: copy('common.copied'),
                 ),
             ],
           ),
@@ -885,6 +938,84 @@ final class _UpdateBuildFact extends StatelessWidget {
     ),
     style: Theme.of(context).textTheme.bodySmall,
   );
+}
+
+final class _CopyableBuildFact extends StatefulWidget {
+  const _CopyableBuildFact({
+    required this.label,
+    required this.value,
+    required this.copyTooltip,
+    required this.copiedLabel,
+    this.copyButtonKey,
+    super.key,
+  });
+
+  final String label;
+  final String value;
+  final String copyTooltip;
+  final String copiedLabel;
+  final Key? copyButtonKey;
+
+  @override
+  State<_CopyableBuildFact> createState() => _CopyableBuildFactState();
+}
+
+final class _CopyableBuildFactState extends State<_CopyableBuildFact> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.value));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _resetTimer?.cancel();
+    _resetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: '${widget.label}  '),
+                TextSpan(text: widget.value, style: monoStyle),
+              ],
+            ),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
+        const SizedBox(width: 2),
+        Tooltip(
+          message: _copied ? widget.copiedLabel : widget.copyTooltip,
+          child: IconButton(
+            key: widget.copyButtonKey,
+            onPressed: () => unawaited(_copy()),
+            icon: Icon(
+              _copied ? Icons.check_rounded : Icons.copy_rounded,
+              size: 13,
+              color: _copied ? colors.verified : colors.textMuted,
+            ),
+            padding: const EdgeInsets.all(4),
+            constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+            visualDensity: VisualDensity.compact,
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 final class _AccessSettingsPane extends StatefulWidget {

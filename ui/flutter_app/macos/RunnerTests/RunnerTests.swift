@@ -94,6 +94,18 @@ final class RunnerTests: XCTestCase {
     XCTAssertEqual(try reopened.read(), accounts)
   }
 
+  func testApprovalNotificationPreferenceValidatesOptionalBoolean() throws {
+    let bridge = try WorkbenchPreferencesBridge(directory: temporaryDirectory)
+    var payload = validPreferencesPayload(section: "captures", language: "en-US")
+    payload["notifyApprovals"] = false
+    let encoded = encode(payload)
+    try bridge.write(encoded)
+    XCTAssertEqual(try bridge.read(), encoded)
+
+    payload["notifyApprovals"] = "yes"
+    XCTAssertThrowsError(try bridge.write(encode(payload)))
+  }
+
   func testPreferencesBridgeRefusesASymbolicLinkWithoutReplacingItsTarget() throws {
     try FileManager.default.createDirectory(
       at: temporaryDirectory,

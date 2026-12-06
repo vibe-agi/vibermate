@@ -33,7 +33,11 @@
                                 </connections>
                             </menuItem>
                             <menuItem isSeparatorItem="YES" id="VOq-y0-SEH"/>
-                            <menuItem title="Preferences…" keyEquivalent="," id="BOF-NM-1cW"/>
+                            <menuItem title="Settings…" keyEquivalent="," id="BOF-NM-1cW">
+                                <connections>
+                                    <action selector="openSettings:" target="QvC-M9-y7g" id="set-m0-001"/>
+                                </connections>
+                            </menuItem>
                             <menuItem isSeparatorItem="YES" id="wFC-TO-SCJ"/>
                             <menuItem title="Services" id="NMo-om-nkz">
                                 <modifierMask key="keyEquivalentModifierMask"/>
@@ -293,6 +297,54 @@
                                 <modifierMask key="keyEquivalentModifierMask" control="YES" command="YES"/>
                                 <connections>
                                     <action selector="toggleFullScreen:" target="-1" id="dU3-MA-1Rq"/>
+                                </connections>
+                            </menuItem>
+                        </items>
+                    </menu>
+                </menuItem>
+                <menuItem title="Go" id="goM-00-001">
+                    <modifierMask key="keyEquivalentModifierMask"/>
+                    <menu key="submenu" title="Go" id="goM-00-002">
+                        <items>
+                            <menuItem title="Sessions" keyEquivalent="1" id="goM-01-001">
+                                <connections>
+                                    <action selector="goSessions:" target="QvC-M9-y7g" id="goM-01-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Approvals" keyEquivalent="2" id="goM-02-001">
+                                <connections>
+                                    <action selector="goApprovals:" target="QvC-M9-y7g" id="goM-02-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Usage and cost" keyEquivalent="3" id="goM-03-001">
+                                <connections>
+                                    <action selector="goUsage:" target="QvC-M9-y7g" id="goM-03-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Routing" keyEquivalent="4" id="goM-04-001">
+                                <connections>
+                                    <action selector="goRouting:" target="QvC-M9-y7g" id="goM-04-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Accounts" keyEquivalent="5" id="goM-05-001">
+                                <connections>
+                                    <action selector="goAccounts:" target="QvC-M9-y7g" id="goM-05-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Scripts" keyEquivalent="6" id="goM-06-001">
+                                <connections>
+                                    <action selector="goScripts:" target="QvC-M9-y7g" id="goM-06-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem title="Network exits" keyEquivalent="7" id="goM-07-001">
+                                <connections>
+                                    <action selector="goNetworkExits:" target="QvC-M9-y7g" id="goM-07-002"/>
+                                </connections>
+                            </menuItem>
+                            <menuItem isSeparatorItem="YES" id="goM-08-001"/>
+                            <menuItem title="Search requests" keyEquivalent="k" id="goM-09-001">
+                                <connections>
+                                    <action selector="openSearchRequests:" target="QvC-M9-y7g" id="goM-09-002"/>
                                 </connections>
                             </menuItem>
                         </items>

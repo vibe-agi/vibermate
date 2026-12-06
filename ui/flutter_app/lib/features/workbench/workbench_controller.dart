@@ -16,6 +16,7 @@ import '../../core/api/provider_origin.dart';
 import '../../core/api/control_models.dart';
 import '../../core/api/native_tool_models.dart';
 import '../../core/api/runtime_storage.dart';
+import '../../core/bootstrap/desktop_shell_bridge.dart';
 import '../../core/bootstrap/root_trust_installer.dart';
 import '../../core/bootstrap/public_certificate_exporter.dart';
 import '../../core/bootstrap/runtime_connection.dart';
@@ -385,6 +386,8 @@ final class WorkbenchController extends ChangeNotifier
     bool preferencesWritable = true,
     WorkbenchPreferencesIssue? initialPreferencesIssue,
     ValueChanged<WorkbenchTheme>? onThemeChanged,
+    ValueChanged<AppLanguage>? onLanguageChanged,
+    DesktopShellBridge? shellBridge,
     DateTime Function()? clock,
     ProductUpdateService? productUpdateService,
     this.webPrincipal,
@@ -409,6 +412,8 @@ final class WorkbenchController extends ChangeNotifier
        _preferencesStore = preferencesStore,
        _preferencesWritable = preferencesWritable,
        _onThemeChanged = onThemeChanged,
+       _onLanguageChanged = onLanguageChanged,
+       _shellBridge = shellBridge ?? PlatformDesktopShellBridge(),
        _desiredPreferences = initialPreferences,
        section =
            !serverManagement &&
@@ -417,6 +422,7 @@ final class WorkbenchController extends ChangeNotifier
            : initialPreferences.section,
        language = initialPreferences.language,
        theme = initialPreferences.theme,
+       notifyApprovals = initialPreferences.notifyApprovals,
        selectedCaptureKey = initialPreferences.selectedCaptureKey,
        selectedEnvironmentId = initialPreferences.selectedEnvironmentId,
        selectedEnvironmentRevision =
@@ -424,6 +430,7 @@ final class WorkbenchController extends ChangeNotifier
        selectedEndpointId = initialPreferences.selectedEndpointId,
        preferenceWarning = initialPreferencesIssue?.copyKey {
     transparentCapture?.addListener(_transparentCaptureChanged);
+    _shellBridge.setNavigationHandler(_handleShellNavigation);
   }
 
   final TransparentCaptureController? transparentCapture;
@@ -456,6 +463,9 @@ final class WorkbenchController extends ChangeNotifier
   final WorkbenchPreferencesStore _preferencesStore;
   final bool _preferencesWritable;
   final ValueChanged<WorkbenchTheme>? _onThemeChanged;
+  final ValueChanged<AppLanguage>? _onLanguageChanged;
+  final DesktopShellBridge _shellBridge;
+  VoidCallback? onSearchRequestsRequested;
   final bool previewMode;
   final bool serverManagement;
   final bool terminalManagement;
@@ -1022,6 +1032,8 @@ final class WorkbenchController extends ChangeNotifier
     } finally {
       if (current()) {
         nativeApprovalsLoading = false;
+        _syncShellBridge();
+        _maybeNotifyNewApprovals();
         if (_nativeApprovalVisible ||
             previousComplete != nativeApprovalScanComplete ||
             previousError != nativeApprovalError ||
@@ -1127,6 +1139,220 @@ final class WorkbenchController extends ChangeNotifier
   bool _captureViewChosen = false;
   bool summarizeClientSession = false;
   int captureOverviewRefresh = 0;
+  int manualRefreshGeneration = 0;
+  bool manualRefreshInFlight = false;
+  bool _manualRefreshCheckVisible = false;
+  DateTime? lastManualRefreshSucceededAt;
+  ControlFailure? manualRefreshFailure;
+  DateTime? lastSyncedAt;
+  int consecutivePollFailures = 0;
+  DateTime? _pollFailingSince;
+  DateTime? _pollStartedAt;
+  bool _wasConnectionStale = false;
+  bool _lastNotifiedStale = false;
+  bool _lastNotifiedLongStale = false;
+  Timer? _refreshCheckTimer;
+  bool notifyApprovals;
+  int? _lastBadgeCount;
+  int? _lastActiveRunCount;
+  AppLanguage? _lastActiveRunLanguage;
+  bool _approvalNotificationsSeeded = false;
+  final Set<String> _notifiedApprovalIds = <String>{};
+
+  bool get connectionStale =>
+      _pollFailingSince != null &&
+      _clock().difference(_pollFailingSince!) >= const Duration(seconds: 15);
+
+  bool get connectionStaleLong =>
+      _pollFailingSince != null &&
+      _clock().difference(_pollFailingSince!) >= const Duration(seconds: 60);
+
+  bool get manualRefreshRecentlySucceeded => _manualRefreshCheckVisible;
+
+  bool get canRestartRuntime =>
+      _restartRuntime != null && !previewMode && !kIsWeb;
+
+  bool get isLocalDesktopRuntime => !kIsWeb && !connectionGuide.isRemote;
+
+  String? get remoteHostDisplay {
+    if (connectionGuide.isRemote && connectionGuide.address != null) {
+      return connectionGuide.address!.host;
+    }
+    if (kIsWeb && runtimeTarget.isNotEmpty && runtimeTarget != 'This Mac') {
+      return runtimeTarget;
+    }
+    return null;
+  }
+
+  int get activeManagedRunCount =>
+      runningCaptures.where((capture) => !capture.isManual).length;
+
+  Future<void> restartRuntime() async {
+    final restart = _restartRuntime;
+    if (_disposed || restart == null) return;
+    await restart();
+  }
+
+  void openStorageSettings() => openSafetySettings();
+
+  void _handleShellNavigation(String target) {
+    if (_disposed) return;
+    if (target == 'search') {
+      onSearchRequestsRequested?.call();
+      return;
+    }
+    final destination = WorkbenchSection.fromWire(target);
+    if (destination == null) return;
+    if (destination == WorkbenchSection.usage && !serverManagement) return;
+    selectSection(destination);
+  }
+
+  void _tickConnectionHealth() {
+    if (_disposed) return;
+    final allowed =
+        _pollingVisible &&
+        data != null &&
+        !loading &&
+        !mutating &&
+        !networkMutating &&
+        !inventoryMutating &&
+        !environmentMutating;
+    if (!allowed) {
+      if (_pollFailingSince != null || _pollStartedAt != null) {
+        _pollFailingSince = null;
+        _pollStartedAt = null;
+        _syncStaleNotification();
+      }
+      return;
+    }
+    if (_pollInFlight && _pollStartedAt != null && _pollFailingSince == null) {
+      if (_clock().difference(_pollStartedAt!) >= const Duration(seconds: 15)) {
+        _pollFailingSince = _pollStartedAt;
+      }
+    }
+    _syncStaleNotification();
+  }
+
+  void _syncStaleNotification() {
+    final stale = connectionStale;
+    final longStale = connectionStaleLong;
+    if (stale) _wasConnectionStale = true;
+    if (stale != _lastNotifiedStale || longStale != _lastNotifiedLongStale) {
+      _lastNotifiedStale = stale;
+      _lastNotifiedLongStale = longStale;
+      notifyListeners();
+    }
+  }
+
+  void _recordSyncSuccess({bool fromManual = false}) {
+    final recoveredFromStale = connectionStale || _wasConnectionStale;
+    lastSyncedAt = _clock();
+    consecutivePollFailures = 0;
+    _pollFailingSince = null;
+    _wasConnectionStale = false;
+    _lastNotifiedStale = false;
+    _lastNotifiedLongStale = false;
+    manualRefreshFailure = null;
+    if (recoveredFromStale && !fromManual && !_disposed) {
+      unawaited(_refreshDashboard(awaitDetail: false, manual: false));
+    }
+  }
+
+  void _recordPollFailure() {
+    consecutivePollFailures += 1;
+    _pollFailingSince ??= _clock();
+    _syncStaleNotification();
+  }
+
+  void _syncShellBridge() {
+    if (_disposed) return;
+    final badgeCount = pendingApprovalCount ?? 0;
+    if (_lastBadgeCount != badgeCount) {
+      _lastBadgeCount = badgeCount;
+      unawaited(_shellBridge.setApprovalBadge(badgeCount));
+    }
+    final activeRuns = activeManagedRunCount;
+    if (_lastActiveRunCount != activeRuns ||
+        _lastActiveRunLanguage != language) {
+      _lastActiveRunCount = activeRuns;
+      _lastActiveRunLanguage = language;
+      final copy = AppCopy.forLanguage(language);
+      final body = activeRuns == 1
+          ? copy('app.quit.body_one')
+          : copy.format('app.quit.body', {'count': activeRuns});
+      unawaited(
+        _shellBridge.setActiveRuns(
+          count: activeRuns,
+          quitTitle: copy('app.quit.title'),
+          quitBody: body,
+          cancelLabel: copy('common.cancel'),
+          quitLabel: copy('app.quit.confirm'),
+        ),
+      );
+    }
+  }
+
+  void _maybeNotifyNewApprovals() {
+    if (_disposed || previewMode) return;
+    final items = pendingApprovals;
+    if (items == null) return;
+    final ids = <String>{
+      for (final item in items) 'net:${item.id}',
+      for (final id in _nativePending.keys) 'native:$id',
+    };
+    if (!_approvalNotificationsSeeded) {
+      _approvalNotificationsSeeded = true;
+      _notifiedApprovalIds
+        ..clear()
+        ..addAll(ids);
+      return;
+    }
+    final fresh = ids.difference(_notifiedApprovalIds);
+    _notifiedApprovalIds
+      ..clear()
+      ..addAll(ids);
+    if (fresh.isEmpty || !notifyApprovals) return;
+    final copy = AppCopy.forLanguage(language);
+    final freshNet = items
+        .where((item) => fresh.contains('net:${item.id}'))
+        .toList(growable: false);
+    final String body;
+    final String notificationId;
+    if (fresh.length == 1 && freshNet.length == 1) {
+      final first = freshNet.first;
+      final host =
+          first.target?.host ?? first.subjectLabels.firstOrNull ?? first.id;
+      notificationId = 'approval-${first.id}';
+      body = copy.format('approval.notification.connection', {'host': host});
+    } else if (fresh.length == 1) {
+      final nativeId = fresh.first.substring('native:'.length);
+      final native = nativeApprovals
+          .where((item) => item.id == nativeId)
+          .firstOrNull;
+      final toolName =
+          native?.intents.firstOrNull?.toolName ??
+          native?.intents.firstOrNull?.action ??
+          '';
+      notificationId = 'approval-native-$nativeId';
+      body = toolName.isNotEmpty
+          ? copy.format('approval.notification.tool', {'tool': toolName})
+          : copy.format('approval.notification.several', {'count': 1});
+    } else {
+      notificationId =
+          'approval-burst-${fresh.length}-${_clock().millisecondsSinceEpoch}';
+      body = copy.format('approval.notification.several', {
+        'count': fresh.length,
+      });
+    }
+    unawaited(
+      _shellBridge.notifyApproval(
+        id: notificationId,
+        title: copy('approval.notification.title'),
+        body: body,
+      ),
+    );
+  }
+
   EnvironmentDraft? reviewedEnvironmentDraft;
   EnvironmentImpact? reviewedEnvironmentImpact;
   EnvironmentRecord? historicalEnvironment;
@@ -2045,10 +2271,16 @@ final class WorkbenchController extends ChangeNotifier
       if (!more) {
         unawaited(refreshCaptureHeaderSummary(includeUsage: current == null));
       }
+      if (quiet) _recordSyncSuccess();
     } catch (error) {
       if (_disposed || generation != _captureLedgerGeneration) return;
-      // A failed quiet refresh keeps what is on screen.
-      if (!quiet) captureLedgerFailed = true;
+      // A failed quiet refresh keeps what is on screen and feeds the shared
+      // connection-staleness counter without adding a separate error surface.
+      if (quiet) {
+        _recordPollFailure();
+      } else {
+        captureLedgerFailed = true;
+      }
     }
     captureLedgerLoading = false;
     notifyListeners();
@@ -2242,7 +2474,7 @@ final class WorkbenchController extends ChangeNotifier
       WidgetsFlutterBinding.ensureInitialized().addObserver(this);
       _observingLifecycle = true;
     }
-    await _refreshDashboard(awaitDetail: false);
+    await _refreshDashboard(awaitDetail: false, manual: false);
     if (_disposed) return;
     if (terminalManagement) await _maintainTerminalCommand();
     if (_disposed) return;
@@ -2263,6 +2495,7 @@ final class WorkbenchController extends ChangeNotifier
     // Follow the visible live conversation independently of slow inventory
     // reads. This bounded point query never reloads accounts or credentials.
     _evidencePoller ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      _tickConnectionHealth();
       unawaited(_pollSelectedEvidence());
       _pollCaptureLedger();
     });
@@ -2435,34 +2668,51 @@ final class WorkbenchController extends ChangeNotifier
     }
   }
 
-  Future<void> refresh({bool selectDefaults = false}) async {
-    await _refreshDashboard(selectDefaults: selectDefaults);
+  Future<void> refresh({
+    bool selectDefaults = false,
+    bool manual = false,
+  }) async {
+    await _refreshDashboard(selectDefaults: selectDefaults, manual: manual);
   }
 
   Future<bool> refreshCodexReauthorizationAccount() =>
-      _refreshDashboard(awaitDetail: false);
+      _refreshDashboard(awaitDetail: false, manual: false);
 
   Future<bool> _refreshDashboard({
     bool selectDefaults = false,
     bool awaitDetail = true,
+    bool manual = false,
   }) async {
     if (_disposed || inventoryMutating || environmentMutating) return false;
     unawaited(transparentCapture?.refresh());
     final generation = ++_dashboardGeneration;
     captureOverviewRefresh += 1;
+    if (manual) {
+      manualRefreshGeneration += 1;
+      manualRefreshInFlight = true;
+      manualRefreshFailure = null;
+    }
     if (data == null) loading = true;
     errorMessage = null;
     errorDiagnostic = null;
     notifyListeners();
     try {
       final updated = await _api.loadDashboard();
-      if (_disposed || generation != _dashboardGeneration) return false;
+      if (_disposed || generation != _dashboardGeneration) {
+        if (manual && manualRefreshInFlight) {
+          manualRefreshInFlight = false;
+          if (!_disposed) notifyListeners();
+        }
+        return false;
+      }
       _inventoryFailureStatus = null;
       data = updated;
       _repairDashboardSelections(updated, forceCaptureDefault: selectDefaults);
       // The detail of the selected session loads below either way.
       _selectionChangedForSetup = false;
       loading = false;
+      _recordSyncSuccess(fromManual: manual);
+      _syncShellBridge();
       _startProviderAccountQuotaPolling();
       notifyListeners();
       final refreshes = <Future<void>>[
@@ -2494,9 +2744,32 @@ final class WorkbenchController extends ChangeNotifier
           await refreshRootCA();
         }
       }
+      if (manual && !_disposed && generation == _dashboardGeneration) {
+        manualRefreshInFlight = false;
+        _manualRefreshCheckVisible = true;
+        lastManualRefreshSucceededAt = _clock();
+        _refreshCheckTimer?.cancel();
+        _refreshCheckTimer = Timer(const Duration(seconds: 2), () {
+          _manualRefreshCheckVisible = false;
+          if (!_disposed) notifyListeners();
+        });
+        notifyListeners();
+      }
     } catch (error) {
-      if (_disposed || generation != _dashboardGeneration) return false;
+      if (_disposed || generation != _dashboardGeneration) {
+        if (manual && manualRefreshInFlight) {
+          manualRefreshInFlight = false;
+          if (!_disposed) notifyListeners();
+        }
+        return false;
+      }
       loading = false;
+      if (manual) {
+        manualRefreshInFlight = false;
+        if (data != null) {
+          manualRefreshFailure = ControlFailure.from(error);
+        }
+      }
       if (error is DashboardUnavailable) _inventoryFailureStatus = error.status;
       errorMessage = _describeError(error);
       errorDiagnostic = _describeDiagnostic(error);
@@ -2527,6 +2800,7 @@ final class WorkbenchController extends ChangeNotifier
       return;
     }
     _pollInFlight = true;
+    _pollStartedAt = _clock();
     final generation = _dashboardGeneration;
     try {
       // Off Captures/Settings/Usage/Accounts, only refresh readiness —
@@ -2546,13 +2820,20 @@ final class WorkbenchController extends ChangeNotifier
       }
       final previous = data;
       final hadInventoryFailure = _inventoryFailureStatus != null;
+      final hadStaleOrRefreshFailure =
+          connectionStale ||
+          _wasConnectionStale ||
+          manualRefreshFailure != null;
       _inventoryFailureStatus = null;
       data = _mergePolledDashboard(previous, updated);
       _repairDashboardSelections(data!);
+      _recordSyncSuccess();
+      _syncShellBridge();
       _startProviderAccountQuotaPolling();
       final setupSelection = _selectionChangedForSetup;
       _selectionChangedForSetup = false;
       if (hadInventoryFailure ||
+          hadStaleOrRefreshFailure ||
           setupSelection ||
           !_sameDashboard(previous, data!)) {
         notifyListeners();
@@ -2617,17 +2898,19 @@ final class WorkbenchController extends ChangeNotifier
     } catch (error) {
       // A transient poll must not replace useful evidence with an error page.
       // Valid health evidence must still survive failed inventory reads.
-      if (!_disposed &&
-          generation == _dashboardGeneration &&
-          error is DashboardUnavailable) {
-        final previous = runtimeStatus;
-        _inventoryFailureStatus = error.status;
-        if (previous == null || !_sameRuntimeStatus(previous, error.status)) {
-          notifyListeners();
+      if (!_disposed && generation == _dashboardGeneration) {
+        _recordPollFailure();
+        if (error is DashboardUnavailable) {
+          final previous = runtimeStatus;
+          _inventoryFailureStatus = error.status;
+          if (previous == null || !_sameRuntimeStatus(previous, error.status)) {
+            notifyListeners();
+          }
         }
       }
     } finally {
       _pollInFlight = false;
+      _pollStartedAt = null;
     }
   }
 
@@ -2638,8 +2921,13 @@ final class WorkbenchController extends ChangeNotifier
     }
     final previous = data!;
     final hadInventoryFailure = _inventoryFailureStatus != null;
+    final hadStaleOrRefreshFailure =
+        connectionStale || _wasConnectionStale || manualRefreshFailure != null;
     _inventoryFailureStatus = null;
-    if (_sameRuntimeStatus(previous.status, status) && !hadInventoryFailure) {
+    _recordSyncSuccess();
+    if (_sameRuntimeStatus(previous.status, status) &&
+        !hadInventoryFailure &&
+        !hadStaleOrRefreshFailure) {
       return;
     }
     data = DashboardData(
@@ -3797,6 +4085,8 @@ final class WorkbenchController extends ChangeNotifier
       final clearedError = approvalAttentionError != null;
       approvalAttentionError = null;
       pendingApprovalsLoading = false;
+      _syncShellBridge();
+      _maybeNotifyNewApprovals();
       if (!quiet || changed || clearedError) notifyListeners();
     } catch (error) {
       if (_disposed || quiet) return;
@@ -5990,6 +6280,8 @@ final class WorkbenchController extends ChangeNotifier
   void setLanguage(AppLanguage value) {
     if (language == value) return;
     language = value;
+    _onLanguageChanged?.call(value);
+    _syncShellBridge();
     notifyListeners();
   }
 
@@ -5997,6 +6289,12 @@ final class WorkbenchController extends ChangeNotifier
     if (theme == value) return;
     theme = value;
     _onThemeChanged?.call(value);
+    notifyListeners();
+  }
+
+  void setNotifyApprovals(bool value) {
+    if (notifyApprovals == value) return;
+    notifyApprovals = value;
     notifyListeners();
   }
 
@@ -6008,6 +6306,7 @@ final class WorkbenchController extends ChangeNotifier
     selectedEnvironmentId: selectedEnvironmentId,
     selectedEnvironmentRevision: selectedEnvironmentRevision,
     selectedEndpointId: selectedEndpointId,
+    notifyApprovals: notifyApprovals,
   );
 
   void retryPreferenceSave() {
@@ -6998,6 +7297,8 @@ final class WorkbenchController extends ChangeNotifier
     _evidencePoller?.cancel();
     _accountQuotaPoller?.cancel();
     _conversationHighlightTimer?.cancel();
+    _refreshCheckTimer?.cancel();
+    _shellBridge.dispose();
     for (final load in _providerAccountQuotaLoads.values) {
       if (!load.result.isCompleted) load.result.complete(null);
     }
@@ -7020,10 +7321,13 @@ final class WorkbenchController extends ChangeNotifier
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
       _pollingVisible = false;
+      _pollFailingSince = null;
+      _pollStartedAt = null;
+      _syncStaleNotification();
     } else if (state == AppLifecycleState.resumed && !_pollingVisible) {
       _pollingVisible = true;
       unawaited(_refreshDueProviderAccountQuotas());
-      unawaited(refresh());
+      unawaited(refresh(manual: false));
     }
   }
 

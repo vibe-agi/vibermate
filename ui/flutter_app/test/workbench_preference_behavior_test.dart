@@ -157,7 +157,7 @@ void main() {
           preferencesStore: store,
         ),
       );
-      await _pumpUntil(tester, find.text('设置'));
+      await _pumpUntil(tester, find.byTooltip('关于设置'));
 
       expect(find.text('管理这套 Runtime 的偏好、接入、安全与网络行为'), findsNothing);
       await tester.tap(find.byTooltip('关于设置'));

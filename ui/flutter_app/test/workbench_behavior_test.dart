@@ -737,50 +737,55 @@ void main() {
 
     expect(find.byKey(const Key('offline-hold-command')), findsNothing);
     expect(find.byKey(const Key('approval-attention')), findsOneWidget);
-    expect(find.byIcon(Icons.science_outlined), findsOneWidget);
+    expect(find.byKey(const Key('workbench-footer-status')), findsOneWidget);
     expect(find.byIcon(Icons.refresh), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('keyboard navigation and screen-reader authority stay explicit', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 760));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final semantics = tester.ensureSemantics();
-    await tester.pumpWidget(
-      const ViberMateApp(previewMode: true, preferChinese: false),
-    );
-    await tester.pumpAndSettle();
+  testWidgets(
+    'keyboard navigation and screen-reader authority stay explicit',
+    variant: TargetPlatformVariant.only(TargetPlatform.macOS),
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 760));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final semantics = tester.ensureSemantics();
+      await tester.pumpWidget(
+        const ViberMateApp(previewMode: true, preferChinese: false),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.bySemanticsLabel(RegExp(r'^Sessions\s+⌘1$')), findsOneWidget);
-    final scaffoldContext = tester.element(find.byType(Scaffold).first);
-    final theme = Theme.of(scaffoldContext);
-    final colors = theme.brightness == Brightness.dark
-        ? ViberColors.dark
-        : ViberColors.light;
-    expect(theme.focusColor, isNot(colors.selection));
-    final focusedSide = theme.outlinedButtonTheme.style?.side?.resolve({
-      WidgetState.focused,
-    });
-    final restingSide = theme.outlinedButtonTheme.style?.side?.resolve({});
-    expect(focusedSide?.color, colors.focus);
-    expect(focusedSide?.width, 1.5);
-    expect(restingSide?.color, colors.divider);
+      expect(
+        find.bySemanticsLabel(RegExp(r'^Sessions, \d+ running$')),
+        findsOneWidget,
+      );
+      final scaffoldContext = tester.element(find.byType(Scaffold).first);
+      final theme = Theme.of(scaffoldContext);
+      final colors = theme.brightness == Brightness.dark
+          ? ViberColors.dark
+          : ViberColors.light;
+      expect(theme.focusColor, isNot(colors.selection));
+      final focusedSide = theme.outlinedButtonTheme.style?.side?.resolve({
+        WidgetState.focused,
+      });
+      final restingSide = theme.outlinedButtonTheme.style?.side?.resolve({});
+      expect(focusedSide?.color, colors.focus);
+      expect(focusedSide?.width, 1.5);
+      expect(restingSide?.color, colors.divider);
 
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.digit3);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
-    await tester.pumpAndSettle();
-    // Retiring Conversations moved every later section up one slot.
-    expect(find.byKey(const Key('environment-master-pane')), findsOneWidget);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit4);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pumpAndSettle();
+      // B11 `shell-8`: shortcuts follow sidebar order (⌘4 = Routing).
+      expect(find.byKey(const Key('environment-master-pane')), findsOneWidget);
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-    await tester.pump();
-    expect(FocusManager.instance.primaryFocus, isNotNull);
-    expect(tester.takeException(), isNull);
-    semantics.dispose();
-  });
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      expect(FocusManager.instance.primaryFocus, isNotNull);
+      expect(tester.takeException(), isNull);
+      semantics.dispose();
+    },
+  );
 
   testWidgets('workbench navigation shows every destination in one sidebar', (
     tester,
@@ -821,7 +826,18 @@ void main() {
     for (final key in destinations) {
       expect(find.byKey(Key(key)), findsOneWidget, reason: key);
     }
-    expect(find.text('Watch'), findsNothing, reason: 'icon rail at 1180px');
+    // B11 `shell-5`: 600-1199px uses a 72px captioned rail with Watch/Control
+    // group captions; <600px uses the 52px icon rail with a Menu drawer button.
+    expect(
+      find.text('Watch'),
+      findsOneWidget,
+      reason: 'captioned rail at 1180px',
+    );
+    expect(
+      find.text('Control'),
+      findsOneWidget,
+      reason: 'captioned rail at 1180px',
+    );
 
     await tester.tap(find.byKey(const Key('workbench-tab-environments')));
     await tester.pumpAndSettle();
@@ -842,6 +858,8 @@ void main() {
 
     await tester.binding.setSurfaceSize(const Size(390, 760));
     await tester.pumpAndSettle();
+    expect(find.text('Watch'), findsNothing, reason: 'icon rail at 390px');
+    expect(find.byKey(const Key('workbench-nav-menu-button')), findsOneWidget);
     for (final key in destinations) {
       expect(find.byKey(Key(key)), findsOneWidget, reason: key);
     }
@@ -873,7 +891,7 @@ void main() {
 
     expect(
       find.text(
-        'ViberMate Runtime is unavailable. No retained evidence was changed. Check the Runtime process, then try again.',
+        "ViberMate Runtime isn't responding. Your recorded sessions are safe.",
       ),
       findsOneWidget,
     );

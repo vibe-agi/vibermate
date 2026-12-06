@@ -1311,31 +1311,60 @@ final class PageHeading extends StatelessWidget {
   }
 }
 
+enum InlineNoticeTone { info, warning, error }
+
 final class InlineNotice extends StatelessWidget {
   const InlineNotice({
     required this.message,
     this.error = false,
+    this.tone,
     this.actionLabel,
     this.onAction,
     this.actionEnabled = true,
+    this.secondaryActionLabel,
+    this.onSecondaryAction,
+    this.secondaryActionEnabled = true,
+    this.trailing,
+    this.technicalDetails,
+    this.technicalDetailsLabel,
     this.onDismiss,
     this.dismissLabel = 'Close',
     super.key,
-  }) : assert((actionLabel == null) == (onAction == null));
+  }) : assert((actionLabel == null) == (onAction == null)),
+       assert((secondaryActionLabel == null) == (onSecondaryAction == null));
 
   final String message;
   final bool error;
+  final InlineNoticeTone? tone;
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool actionEnabled;
+  final String? secondaryActionLabel;
+  final VoidCallback? onSecondaryAction;
+  final bool secondaryActionEnabled;
+  final Widget? trailing;
+  final String? technicalDetails;
+  final String? technicalDetailsLabel;
   final VoidCallback? onDismiss;
   final String dismissLabel;
 
+  InlineNoticeTone get _effectiveTone =>
+      tone ?? (error ? InlineNoticeTone.error : InlineNoticeTone.info);
+
   @override
   Widget build(BuildContext context) {
-    final color = error
-        ? context.viberColors.danger
-        : context.viberColors.route;
+    final colors = context.viberColors;
+    final effectiveTone = _effectiveTone;
+    final color = switch (effectiveTone) {
+      InlineNoticeTone.error => colors.danger,
+      InlineNoticeTone.warning => colors.warning,
+      InlineNoticeTone.info => colors.route,
+    };
+    final iconData = switch (effectiveTone) {
+      InlineNoticeTone.error => Icons.error_outline,
+      InlineNoticeTone.warning => Icons.warning_amber_rounded,
+      InlineNoticeTone.info => Icons.info_outline,
+    };
     return Semantics(
       liveRegion: true,
       label: message,
@@ -1349,20 +1378,48 @@ final class InlineNotice extends StatelessWidget {
           color: color.withValues(alpha: 0.1),
           border: Border(
             left: BorderSide(color: color, width: 2),
-            bottom: BorderSide(color: context.viberColors.dividerSoft),
+            bottom: BorderSide(color: colors.dividerSoft),
           ),
         ),
         child: Builder(
           builder: (context) {
+            final actionCount =
+                (onAction != null ? 1 : 0) +
+                (onSecondaryAction != null ? 1 : 0) +
+                (trailing != null ? 1 : 0);
+            final hasActions = actionCount > 0;
+            final viewportWidth = MediaQuery.sizeOf(context).width;
             final compact =
-                onAction != null &&
-                (MediaQuery.sizeOf(context).width < 520 ||
+                hasActions &&
+                (viewportWidth < 760 ||
+                    (actionCount >= 2 && viewportWidth < 960) ||
                     MediaQuery.textScalerOf(context).scale(1) > 1.25);
+            final actionStyle = compact
+                ? TextButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 28),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                  )
+                : null;
             final actionButton = onAction == null
                 ? null
                 : TextButton(
+                    style: actionStyle,
                     onPressed: actionEnabled ? onAction : null,
                     child: Text(actionLabel!),
+                  );
+            final secondaryButton = onSecondaryAction == null
+                ? null
+                : TextButton(
+                    style: actionStyle,
+                    onPressed: secondaryActionEnabled
+                        ? onSecondaryAction
+                        : null,
+                    child: Text(secondaryActionLabel!),
                   );
             final dismissButton = onDismiss == null
                 ? null
@@ -1383,11 +1440,7 @@ final class InlineNotice extends StatelessWidget {
               children: [
                 Padding(
                   padding: EdgeInsets.only(top: compact ? 2 : 0),
-                  child: Icon(
-                    error ? Icons.error_outline : Icons.info_outline,
-                    size: 14,
-                    color: color,
-                  ),
+                  child: Icon(iconData, size: 14, color: color),
                 ),
                 const SizedBox(width: ViberSpacing.md),
                 Expanded(
@@ -1396,21 +1449,55 @@ final class InlineNotice extends StatelessWidget {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ),
+                if (!compact && secondaryButton != null) ...[
+                  const SizedBox(width: ViberSpacing.sm),
+                  secondaryButton,
+                ],
                 if (!compact && actionButton != null) ...[
                   const SizedBox(width: ViberSpacing.sm),
                   actionButton,
                 ],
+                if (!compact && trailing != null) ...[
+                  const SizedBox(width: ViberSpacing.sm),
+                  trailing!,
+                ],
                 ?dismissButton,
               ],
             );
-            if (!compact) return headerRow;
+            final hasDetails =
+                technicalDetails != null && technicalDetails!.trim().isNotEmpty;
+            if (!compact && !hasDetails) return headerRow;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 headerRow,
-                const SizedBox(height: ViberSpacing.xs),
-                actionButton!,
+                if (compact) ...[
+                  const SizedBox(height: ViberSpacing.xs),
+                  Wrap(
+                    spacing: ViberSpacing.sm,
+                    runSpacing: ViberSpacing.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [?actionButton, ?secondaryButton, ?trailing],
+                  ),
+                ],
+                if (hasDetails)
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      left: 14 + ViberSpacing.md,
+                      top: ViberSpacing.xs,
+                    ),
+                    child: CompactDisclosure(
+                      label: technicalDetailsLabel ?? 'Technical details',
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: SelectableText(
+                          technicalDetails!,
+                          style: monoStyle.copyWith(color: colors.textMuted),
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },

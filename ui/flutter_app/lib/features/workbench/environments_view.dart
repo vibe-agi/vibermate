@@ -246,10 +246,13 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
               return Row(
                 children: [
                   if (_masterVisible) ...[
-                    SizedBox(
-                      key: const Key('environment-master-pane'),
-                      width: masterWidth,
-                      child: directory,
+                    FocusTraversalGroup(
+                      policy: ReadingOrderTraversalPolicy(),
+                      child: SizedBox(
+                        key: const Key('environment-master-pane'),
+                        width: masterWidth,
+                        child: directory,
+                      ),
                     ),
                     WorkbenchPaneDivider(
                       key: const Key('environment-master-divider'),
@@ -261,7 +264,12 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
                       }),
                     ),
                   ],
-                  Expanded(child: detail),
+                  Expanded(
+                    child: FocusTraversalGroup(
+                      policy: ReadingOrderTraversalPolicy(),
+                      child: detail,
+                    ),
+                  ),
                 ],
               );
             },
@@ -1619,7 +1627,7 @@ final class _OriginalDestinationRow extends StatelessWidget {
 /// scripts, where it is sent, the account, and the network exit.
 /// Larger text needs proportionally more room.
 bool _fullPathTable(BuildContext context, double width) =>
-    width >= MediaQuery.textScalerOf(context).scale(14) / 14 * 660;
+    width >= MediaQuery.textScalerOf(context).scale(14) / 14 * 620;
 
 final class _PathAgentCell extends StatelessWidget {
   const _PathAgentCell({

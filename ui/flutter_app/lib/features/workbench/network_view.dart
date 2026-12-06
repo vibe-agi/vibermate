@@ -29,9 +29,12 @@ final class _NetworkViewState extends State<NetworkView> {
   @override
   void initState() {
     super.initState();
-    widget.controller.setNativeApprovalsVisible(
-      widget.controller.networkPanel == NetworkViewPanel.approvals,
-    );
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      widget.controller.setNativeApprovalsVisible(
+        widget.controller.networkPanel == NetworkViewPanel.approvals,
+      );
+    });
   }
 
   @override
@@ -39,9 +42,12 @@ final class _NetworkViewState extends State<NetworkView> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.setNativeApprovalsVisible(false);
-      widget.controller.setNativeApprovalsVisible(
-        widget.controller.networkPanel == NetworkViewPanel.approvals,
-      );
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        widget.controller.setNativeApprovalsVisible(
+          widget.controller.networkPanel == NetworkViewPanel.approvals,
+        );
+      });
     }
   }
 
