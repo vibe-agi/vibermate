@@ -192,50 +192,53 @@ final class _NetworkTabs extends StatelessWidget {
             final showDot =
                 panel == NetworkViewPanel.rules &&
                 controller.connectionRulesDraftDirty;
-            return Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (badge != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    '·',
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodySmall?.copyWith(color: colors.textFaint),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    badge,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: highlightWarn && warn
-                          ? colors.warning
-                          : colors.textMuted,
-                      fontWeight: highlightWarn && warn
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+            return ColoredBox(
+              color: Colors.transparent,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
-                ],
-                if (showDot) ...[
-                  const SizedBox(width: 6),
-                  Container(
-                    key: const Key('network-tab-rules-draft-dot'),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: colors.warning,
-                      shape: BoxShape.circle,
+                  if (badge != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '·',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: colors.textFaint),
                     ),
-                  ),
+                    const SizedBox(width: 6),
+                    Text(
+                      badge,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: highlightWarn && warn
+                            ? colors.warning
+                            : colors.textMuted,
+                        fontWeight: highlightWarn && warn
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                  if (showDot) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      key: const Key('network-tab-rules-draft-dot'),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: colors.warning,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
                 ],
-              ],
+              ),
             );
           }
 

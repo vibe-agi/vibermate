@@ -109,6 +109,8 @@ final class _CapturesViewState extends State<CapturesView> {
         final master = _CaptureMaster(
           controller: widget.controller,
           copy: widget.copy,
+          showLabelledActions:
+              constraints.maxWidth >= 600 && constraints.maxHeight >= 700,
           guide: guideActive && narrow,
           guideActive: guideActive,
           onConnectOtherApp: connectOtherApp,
@@ -303,6 +305,7 @@ final class _CaptureMaster extends StatelessWidget {
   const _CaptureMaster({
     required this.controller,
     required this.copy,
+    required this.showLabelledActions,
     required this.guide,
     required this.guideActive,
     required this.onConnectOtherApp,
@@ -318,6 +321,7 @@ final class _CaptureMaster extends StatelessWidget {
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool showLabelledActions;
 
   /// Narrow layout: the setup guide sits at the top of the list body.
   final bool guide;
@@ -394,7 +398,6 @@ final class _CaptureMaster extends StatelessWidget {
       onPressed: controller.showSetupGuide,
       child: Text(copy('setup.show')),
     );
-    final showLabelledActions = MediaQuery.sizeOf(context).width >= 600;
     return ColoredBox(
       color: context.viberColors.panel,
       child: Column(
@@ -413,17 +416,25 @@ final class _CaptureMaster extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      OutlinedButton.icon(
-                        key: const Key('evidence-search-open'),
-                        onPressed: onSearch,
-                        icon: const Icon(Icons.manage_search, size: 15),
-                        label: Text(copy('evidence_search.open')),
+                      Tooltip(
+                        message: copy('evidence_search.open'),
+                        excludeFromSemantics: true,
+                        child: OutlinedButton.icon(
+                          key: const Key('evidence-search-open'),
+                          onPressed: onSearch,
+                          icon: const Icon(Icons.manage_search, size: 15),
+                          label: Text(copy('evidence_search.open')),
+                        ),
                       ),
-                      OutlinedButton.icon(
-                        key: const Key('manual-capture-create'),
-                        onPressed: canCreateManual ? onCreateManual : null,
-                        icon: const Icon(Icons.add_link, size: 15),
-                        label: Text(copy('capture.manual.create')),
+                      Tooltip(
+                        message: copy('capture.manual.create'),
+                        excludeFromSemantics: true,
+                        child: OutlinedButton.icon(
+                          key: const Key('manual-capture-create'),
+                          onPressed: canCreateManual ? onCreateManual : null,
+                          icon: const Icon(Icons.add_link, size: 15),
+                          label: Text(copy('capture.manual.create')),
+                        ),
                       ),
                     ],
                   )

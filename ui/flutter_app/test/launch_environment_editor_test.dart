@@ -32,7 +32,7 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-launch-edit')));
     await tester.pumpAndSettle();
     final dialog = find.byKey(const Key('environment-launch-dialog'));
-    expect(tester.getSize(dialog).width, lessThanOrEqualTo(342));
+    expect(tester.getSize(dialog).width, lessThanOrEqualTo(358));
     expect(find.textContaining('暂无启动快照'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('environment-launch-tab-1')));

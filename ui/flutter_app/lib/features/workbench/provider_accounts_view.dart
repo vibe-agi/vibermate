@@ -354,6 +354,11 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                 key: const Key('provider-accounts-refresh-all'),
                 tooltip: copy('provider_accounts.refresh_all.hint'),
                 onPressed: onRefresh,
+                constraints: const BoxConstraints.tightFor(
+                  width: ViberMetrics.controlHeight,
+                  height: ViberMetrics.controlHeight,
+                ),
+                padding: EdgeInsets.zero,
                 icon: icon,
               )
             : Tooltip(
@@ -382,6 +387,11 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
                 key: const Key('provider-accounts-manage-services'),
                 tooltip: copy('provider_accounts.manage_services'),
                 onPressed: openServices,
+                constraints: const BoxConstraints.tightFor(
+                  width: ViberMetrics.controlHeight,
+                  height: ViberMetrics.controlHeight,
+                ),
+                padding: EdgeInsets.zero,
                 icon: const Icon(Icons.hub_outlined, size: 16),
               )
             : OutlinedButton.icon(

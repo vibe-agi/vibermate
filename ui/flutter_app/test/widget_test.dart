@@ -32,7 +32,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('RUNNING NOW'), findsOneWidget);
+    final listScrollable = find.descendant(
+      of: find.descendant(
+        of: find.byKey(const Key('capture-master')),
+        matching: find.byType(ListView),
+      ),
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('HISTORY'),
+      200,
+      scrollable: listScrollable,
+    );
     expect(find.text('HISTORY'), findsOneWidget);
+    await tester.drag(listScrollable, const Offset(0, 400));
+    await tester.pumpAndSettle();
     expect(find.text('Claude Code'), findsWidgets);
 
     await tester.tap(find.text('Claude Code').first);
