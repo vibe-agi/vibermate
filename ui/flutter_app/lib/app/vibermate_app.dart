@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/api/control_api.dart';
@@ -55,6 +57,7 @@ final class _ViberMateAppState extends State<ViberMateApp> {
       : AppLanguage.english;
   late final WorkbenchPreferencesStore _preferencesStore;
   LoadedWorkbenchPreferences? _loadedPreferences;
+  FocusHighlightMode _highlightMode = FocusManager.instance.highlightMode;
 
   @override
   void initState() {
@@ -64,11 +67,51 @@ final class _ViberMateAppState extends State<ViberMateApp> {
         (widget.previewMode
             ? MemoryWorkbenchPreferencesStore()
             : const PlatformWorkbenchPreferencesStore());
+    GestureBinding.instance.pointerRouter.addGlobalRoute(_handleGlobalPointer);
+    HardwareKeyboard.instance.addHandler(_handleGlobalKey);
+    FocusManager.instance.addHighlightModeListener(_handleHighlightModeChanged);
     unawaited(_loadPreferences());
   }
 
   @override
+  void dispose() {
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _handleGlobalPointer,
+    );
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
+    FocusManager.instance.removeHighlightModeListener(
+      _handleHighlightModeChanged,
+    );
+    super.dispose();
+  }
+
+  // Show button focus rings only after keyboard input, like browser
+  // :focus-visible (`shell-and-states-design-1`).
+  void _handleGlobalPointer(PointerEvent event) {
+    if (event is PointerDownEvent &&
+        (event.kind == PointerDeviceKind.mouse ||
+            event.kind == PointerDeviceKind.trackpad)) {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTouch;
+    }
+  }
+
+  bool _handleGlobalKey(KeyEvent event) {
+    if (event is KeyDownEvent) {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+    }
+    return false;
+  }
+
+  void _handleHighlightModeChanged(FocusHighlightMode mode) {
+    if (mode == _highlightMode || !mounted) return;
+    setState(() => _highlightMode = mode);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final keyboardFocus = _highlightMode == FocusHighlightMode.traditional;
     return MaterialApp(
       title: 'ViberMate',
       debugShowCheckedModeBanner: false,
@@ -85,8 +128,8 @@ final class _ViberMateAppState extends State<ViberMateApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       themeAnimationDuration: Duration.zero,
-      theme: ViberTheme.light(),
-      darkTheme: ViberTheme.dark(),
+      theme: ViberTheme.light(keyboardFocus: keyboardFocus),
+      darkTheme: ViberTheme.dark(keyboardFocus: keyboardFocus),
       themeMode: switch (_theme) {
         WorkbenchTheme.system => ThemeMode.system,
         WorkbenchTheme.light => ThemeMode.light,

@@ -372,14 +372,20 @@ final class _EgressProfileSelectionDialogState
     final colors = context.viberColors;
     final theme = Theme.of(context).textTheme;
     return AlertDialog(
-      insetPadding: const EdgeInsets.all(24),
-      titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-      contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-      actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-      title: Text(copy('environment.egress.profile.title')),
+      insetPadding: ViberDialogInsets.inset,
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+      ),
+      title: ViberDialogHeader(
+        title: copy('environment.egress.profile.title'),
+        copy: copy,
+      ),
       content: SizedBox(
         key: Key('environment-egress-profile-dialog-${widget.planId}'),
-        width: 520,
+        width: ViberMetrics.dialogStandardWidth,
         child: _loading
             ? Padding(
                 padding: const EdgeInsets.symmetric(vertical: 28),
@@ -1078,16 +1084,24 @@ final class _EgressProfileEditorDialogState<T>
         unawaited(_handlePopAttempt());
       },
       child: AlertDialog(
-        insetPadding: const EdgeInsets.all(24),
-        titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-        contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-        actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-        title: Text(
-          copy(_isEditing ? 'settings.egress.edit' : 'settings.egress.create'),
+        insetPadding: ViberDialogInsets.inset,
+        titlePadding: ViberDialogInsets.title,
+        contentPadding: ViberDialogInsets.content,
+        actionsPadding: ViberDialogInsets.actions,
+        constraints: const BoxConstraints(
+          maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+        ),
+        title: ViberDialogHeader(
+          title: copy(
+            _isEditing ? 'settings.egress.edit' : 'settings.egress.create',
+          ),
+          copy: copy,
+          closeEnabled: !_saving,
+          onClose: () => unawaited(_handlePopAttempt()),
         ),
         content: SizedBox(
           key: const Key('settings-egress-profile-dialog'),
-          width: 520,
+          width: ViberMetrics.dialogStandardWidth,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: Form(

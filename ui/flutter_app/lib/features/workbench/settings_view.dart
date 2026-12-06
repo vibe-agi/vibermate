@@ -151,84 +151,58 @@ final class SettingsView extends StatelessWidget {
                               ],
                             ),
                           )
-                        : Row(
-                            children: [
-                              Expanded(
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: TabBar(
-                                    isScrollable: true,
-                                    tabAlignment: TabAlignment.start,
-                                    dividerHeight: 0,
-                                    onTap: controller.selectSettingsTab,
-                                    tabs: <Widget>[
-                                      for (final destination in destinations)
-                                        switch (destination) {
-                                          SettingsDestination.preferences =>
-                                            _SettingsTab(
-                                              key: const Key(
-                                                'settings-tab-general',
-                                              ),
-                                              icon: Icons.tune,
-                                              label: copy(
-                                                'settings.tab.preferences',
-                                              ),
-                                              hasDraft: draftDestinations
-                                                  .contains(destination),
-                                              copy: copy,
-                                            ),
-                                          SettingsDestination.access =>
-                                            _SettingsTab(
-                                              key: const Key(
-                                                'settings-tab-access',
-                                              ),
-                                              icon: Icons.link,
-                                              label: copy(
-                                                'settings.tab.access',
-                                              ),
-                                              hasDraft: draftDestinations
-                                                  .contains(destination),
-                                              copy: copy,
-                                            ),
-                                          SettingsDestination.users =>
-                                            _SettingsTab(
-                                              key: const Key(
-                                                'settings-tab-users',
-                                              ),
-                                              icon: Icons.group_outlined,
-                                              label: copy('settings.tab.users'),
-                                              hasDraft: draftDestinations
-                                                  .contains(destination),
-                                              copy: copy,
-                                            ),
-                                          SettingsDestination.safety =>
-                                            _SettingsTab(
-                                              key: const Key(
-                                                'settings-tab-safety',
-                                              ),
-                                              icon: Icons.shield_outlined,
-                                              label: copy(
-                                                'settings.tab.safety',
-                                              ),
-                                              hasDraft: draftDestinations
-                                                  .contains(destination),
-                                              copy: copy,
-                                            ),
-                                        },
-                                    ],
+                        : UnderlineTabBar<SettingsDestination>(
+                            selected: activeDestination,
+                            onSelected: (destination) =>
+                                controller.selectSettingsTab(
+                                  destinations.indexOf(destination),
+                                ),
+                            items: [
+                              for (final destination in destinations)
+                                UnderlineTabItem<SettingsDestination>(
+                                  key: Key(
+                                    'settings-tab-${_settingsTabKey(destination)}',
                                   ),
+                                  value: destination,
+                                  icon: switch (destination) {
+                                    SettingsDestination.preferences =>
+                                      Icons.tune,
+                                    SettingsDestination.access => Icons.link,
+                                    SettingsDestination.users =>
+                                      Icons.group_outlined,
+                                    SettingsDestination.safety =>
+                                      Icons.shield_outlined,
+                                  },
+                                  label: _settingsDestinationLabel(
+                                    copy,
+                                    destination,
+                                  ),
+                                  showDraftDot: draftDestinations.contains(
+                                    destination,
+                                  ),
+                                  draftDotKey: const Key(
+                                    'settings-tab-unsaved-dot',
+                                  ),
+                                  semanticsLabel:
+                                      draftDestinations.contains(destination)
+                                      ? copy.format('nav.unsaved', {
+                                          'page': _settingsDestinationLabel(
+                                            copy,
+                                            destination,
+                                          ),
+                                        })
+                                      : null,
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.only(right: 10),
-                                child: ContextHelpButton(
-                                  key: const Key('settings-section-help'),
-                                  title: activeTitle,
-                                  message: activeDetail,
-                                  copy: copy,
-                                ),
-                              ),
                             ],
+                            trailing: Padding(
+                              padding: const EdgeInsets.only(right: 10),
+                              child: ContextHelpButton(
+                                key: const Key('settings-section-help'),
+                                title: activeTitle,
+                                message: activeDetail,
+                                copy: copy,
+                              ),
+                            ),
                           ),
                   ),
                 ),
@@ -451,49 +425,6 @@ String _settingsDestinationLabel(
     copy('settings.safety.detail'),
   ),
 };
-
-final class _SettingsTab extends StatelessWidget {
-  const _SettingsTab({
-    required this.icon,
-    required this.label,
-    required this.copy,
-    this.hasDraft = false,
-    super.key,
-  });
-
-  final IconData icon;
-  final String label;
-  final AppCopy copy;
-  final bool hasDraft;
-
-  @override
-  Widget build(BuildContext context) => Tab(
-    height: ViberMetrics.toolbarHeight,
-    child: Semantics(
-      label: hasDraft ? copy.format('nav.unsaved', {'page': label}) : null,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 15),
-          const SizedBox(width: 6),
-          Text(label),
-          if (hasDraft) ...[
-            const SizedBox(width: 6),
-            Container(
-              key: const Key('settings-tab-unsaved-dot'),
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                color: context.viberColors.warning,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ],
-        ],
-      ),
-    ),
-  );
-}
 
 final class _SettingsPaneLayout extends StatelessWidget {
   const _SettingsPaneLayout({

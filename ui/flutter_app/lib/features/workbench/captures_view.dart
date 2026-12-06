@@ -394,10 +394,42 @@ final class _CaptureMaster extends StatelessWidget {
       onPressed: controller.showSetupGuide,
       child: Text(copy('setup.show')),
     );
+    final showLabelledActions = MediaQuery.sizeOf(context).width >= 600;
     return ColoredBox(
       color: context.viberColors.panel,
       child: Column(
         children: [
+          PageHeading(
+            title: copy('nav.captures'),
+            help: copy('capture.help'),
+            copy: copy,
+            compactTitle: true,
+            summary: copy.format('capture.heading.counts', {
+              'running': controller.runningCaptures.length,
+              'finished': controller.historicalCaptures.length,
+            }),
+            trailing: showLabelledActions
+                ? Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('evidence-search-open'),
+                        onPressed: onSearch,
+                        icon: const Icon(Icons.manage_search, size: 15),
+                        label: Text(copy('evidence_search.open')),
+                      ),
+                      OutlinedButton.icon(
+                        key: const Key('manual-capture-create'),
+                        onPressed: canCreateManual ? onCreateManual : null,
+                        icon: const Icon(Icons.add_link, size: 15),
+                        label: Text(copy('capture.manual.create')),
+                      ),
+                    ],
+                  )
+                : null,
+          ),
+          const Divider(height: 1),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 6, 6),
             child: Row(
@@ -416,30 +448,32 @@ final class _CaptureMaster extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
-                IconButton(
-                  key: const Key('evidence-search-open'),
-                  onPressed: onSearch,
-                  tooltip: copy('evidence_search.open'),
-                  constraints: const BoxConstraints.tightFor(
-                    width: ViberMetrics.controlHeight,
-                    height: ViberMetrics.controlHeight,
+                if (!showLabelledActions) ...[
+                  const SizedBox(width: 4),
+                  IconButton(
+                    key: const Key('evidence-search-open'),
+                    onPressed: onSearch,
+                    tooltip: copy('evidence_search.open'),
+                    constraints: const BoxConstraints.tightFor(
+                      width: ViberMetrics.controlHeight,
+                      height: ViberMetrics.controlHeight,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.manage_search, size: 17),
                   ),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.manage_search, size: 17),
-                ),
-                const SizedBox(width: 2),
-                IconButton(
-                  key: const Key('manual-capture-create'),
-                  onPressed: canCreateManual ? onCreateManual : null,
-                  tooltip: copy('capture.manual.create'),
-                  constraints: const BoxConstraints.tightFor(
-                    width: ViberMetrics.controlHeight,
-                    height: ViberMetrics.controlHeight,
+                  const SizedBox(width: 2),
+                  IconButton(
+                    key: const Key('manual-capture-create'),
+                    onPressed: canCreateManual ? onCreateManual : null,
+                    tooltip: copy('capture.manual.create'),
+                    constraints: const BoxConstraints.tightFor(
+                      width: ViberMetrics.controlHeight,
+                      height: ViberMetrics.controlHeight,
+                    ),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.add_link, size: 17),
                   ),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.add_link, size: 17),
-                ),
+                ],
               ],
             ),
           ),

@@ -185,7 +185,17 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
       ].any((value) => value.toLowerCase().contains(_query));
     }).toList()..sort((a, b) => a.displayName.compareTo(b.displayName));
     return AlertDialog(
-      title: Text(copy('environment.account.configure')),
+      insetPadding: ViberDialogInsets.inset,
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+      ),
+      title: ViberDialogHeader(
+        title: copy('environment.account.configure'),
+        copy: copy,
+      ),
       content: SizedBox(
         width: ViberMetrics.dialogStandardWidth,
         height: (MediaQuery.sizeOf(context).height * 0.55).clamp(200, 480),

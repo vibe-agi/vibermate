@@ -171,31 +171,25 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
           trailing: _newScriptMenu(context),
         ),
         const Divider(height: 1),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: CompactSegmentedControl<_LibraryKind>(
-                expanded: true,
-                segments: [
-                  CompactSegment(
-                    value: _LibraryKind.transforms,
-                    label: copy('code_library.kind.transforms'),
-                    icon: Icons.data_object_rounded,
-                  ),
-                  CompactSegment(
-                    value: _LibraryKind.accountSelectors,
-                    label: copy('code_library.kind.account_selectors'),
-                    icon: Icons.account_tree_outlined,
-                  ),
-                ],
-                selected: _kind,
-                onSelected: (value) => setState(() => _kind = value),
-              ),
+        UnderlineTabBar<_LibraryKind>(
+          selected: _kind,
+          onSelected: (value) => setState(() => _kind = value),
+          items: [
+            UnderlineTabItem<_LibraryKind>(
+              key: const Key('code-library-kind-transforms'),
+              value: _LibraryKind.transforms,
+              label: copy('code_library.kind.transforms'),
+              icon: Icons.data_object_rounded,
+              count: _catalog?.transforms.length,
             ),
-          ),
+            UnderlineTabItem<_LibraryKind>(
+              key: const Key('code-library-kind-selectors'),
+              value: _LibraryKind.accountSelectors,
+              label: copy('code_library.kind.account_selectors'),
+              icon: Icons.account_tree_outlined,
+              count: _catalog?.accountSelectors.length,
+            ),
+          ],
         ),
         const Divider(height: 1),
         if (_errorKey case final errorKey?)
@@ -1860,11 +1854,11 @@ final class _CapturedExchangePickerDialogState
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         key: const Key('code-library-captured-exchange-picker'),
-        width: math.max(280, math.min(720, viewport.width - 48)),
+        width: math.max(280, math.min(720, viewport.width - 32)),
         height: math.max(420, math.min(620, viewport.height - 48)),
         child: AnimatedBuilder(
           animation: widget.controller,
@@ -1889,40 +1883,23 @@ final class _CapturedExchangePickerDialogState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-          child: Row(
+          padding: ViberDialogInsets.title,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.history_rounded,
-                size: 19,
-                color: context.viberColors.route,
+              ViberDialogHeader(
+                title: copy('code_library.sample.picker.title'),
+                copy: copy,
+                closeEnabled: _loadingExchangeId == null,
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      copy('code_library.sample.picker.title'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    Text(
-                      copy('code_library.sample.picker.detail'),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.viberColors.textMuted,
-                      ),
-                    ),
-                  ],
+              const SizedBox(height: 2),
+              Text(
+                copy('code_library.sample.picker.detail'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: context.viberColors.textMuted,
                 ),
-              ),
-              IconButton(
-                tooltip: copy('common.dismiss'),
-                onPressed: _loadingExchangeId == null
-                    ? () => Navigator.of(context).pop()
-                    : null,
-                icon: const Icon(Icons.close, size: 18),
               ),
             ],
           ),
@@ -2255,7 +2232,7 @@ final class _StarterGallery extends StatelessWidget {
                     children: [
                       Text(
                         copy('code_library.starters.title'),
-                        style: Theme.of(context).textTheme.titleLarge,
+                        style: Theme.of(context).textTheme.titleSmall,
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -2446,7 +2423,7 @@ final class _AccountSelectorStarterGallery extends StatelessWidget {
           children: [
             Text(
               copy('code_library.selector.starters.title'),
-              style: Theme.of(context).textTheme.titleLarge,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 4),
             Text(

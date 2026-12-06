@@ -151,42 +151,21 @@ final class _CaptureScopeDialogState extends State<_CaptureScopeDialog> {
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         key: const Key('environment-capture-scope-dialog'),
-        width: math.min(760, viewport.width - 48),
+        width: math.min(760, viewport.width - 32),
         height: math.min(640, viewport.height - 48),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.alt_route_rounded,
-                    size: 18,
-                    color: context.viberColors.route,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      copy('label'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  ContextHelpButton(
-                    title: copy('label'),
-                    message: copy('security'),
-                    copy: widget.copy,
-                  ),
-                  IconButton(
-                    tooltip: widget.copy('common.dismiss'),
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
-                ],
+              padding: ViberDialogInsets.title,
+              child: ViberDialogHeader(
+                title: copy('label'),
+                help: copy('security'),
+                copy: widget.copy,
               ),
             ),
             Expanded(

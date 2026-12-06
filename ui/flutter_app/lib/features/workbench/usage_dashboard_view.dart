@@ -490,7 +490,13 @@ Future<void> _editUsageCollection(
           titlePadding: ViberDialogInsets.title,
           contentPadding: ViberDialogInsets.content,
           actionsPadding: ViberDialogInsets.actions,
-          title: Text(copy('usage.collection.settings')),
+          constraints: const BoxConstraints(
+            maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+          ),
+          title: ViberDialogHeader(
+            title: copy('usage.collection.settings'),
+            copy: copy,
+          ),
           content: SizedBox(
             width: ViberMetrics.dialogStandardWidth,
             child: SingleChildScrollView(
@@ -3382,7 +3388,10 @@ Future<void> showUsageCostExplanation(
       titlePadding: ViberDialogInsets.title,
       contentPadding: ViberDialogInsets.content,
       actionsPadding: ViberDialogInsets.actions,
-      title: Text(copy('usage.cost.title')),
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+      ),
+      title: ViberDialogHeader(title: copy('usage.cost.title'), copy: copy),
       content: SizedBox(
         width: ViberMetrics.dialogStandardWidth,
         child: SingleChildScrollView(

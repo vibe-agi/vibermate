@@ -222,37 +222,21 @@ final class _EnvironmentDryRunDialogState
     final width = MediaQuery.sizeOf(context).width;
     return Dialog(
       key: const Key('environment-dry-run-dialog'),
-      insetPadding: const EdgeInsets.all(12),
+      insetPadding: ViberDialogInsets.inset,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: 760,
-          maxHeight: MediaQuery.sizeOf(context).height - 24,
+          maxHeight: MediaQuery.sizeOf(context).height - 48,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 14, 10, 12),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.route_outlined,
-                    size: 20,
-                    color: context.viberColors.route,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      copy('environment.dry_run.title'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: copy('common.dismiss'),
-                    onPressed: _running ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 19),
-                  ),
-                ],
+              padding: ViberDialogInsets.title,
+              child: ViberDialogHeader(
+                title: copy('environment.dry_run.title'),
+                copy: copy,
+                closeEnabled: !_running,
               ),
             ),
             const Divider(height: 1),

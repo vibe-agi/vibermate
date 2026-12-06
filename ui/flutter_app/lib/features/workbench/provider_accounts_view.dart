@@ -335,336 +335,325 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
       accounts,
     );
 
-    return Column(
-      children: [
-        PageHeading(
-          title: copy('provider_accounts.title'),
-          help: copy('provider_accounts.subtitle'),
-          summary: copy('provider_accounts.summary'),
-          copy: copy,
-          trailing: LayoutBuilder(
-            builder: (context, constraints) {
-              // The heading gives its actions unbounded width, so three
-              // labelled buttons only fit beside the title on a wide window.
-              final compactActions =
-                  constraints.maxWidth < 360 ||
-                  (!constraints.hasBoundedWidth &&
-                      (MediaQuery.textScalerOf(context).scale(12) > 18 ||
-                          MediaQuery.sizeOf(context).width < 1200));
-              final onRefresh =
-                  _refreshingAccounts || controller.inventoryMutating
-                  ? null
-                  : () => unawaited(_refreshAccounts());
-              final icon = _refreshingAccounts
-                  ? const SizedBox.square(
-                      dimension: 14,
-                      child: CircularProgressIndicator(strokeWidth: 1.5),
-                    )
-                  : const Icon(Icons.refresh, size: 16);
-              final refresh = compactActions
-                  ? IconButton.outlined(
-                      key: const Key('provider-accounts-refresh-all'),
-                      tooltip: copy('provider_accounts.refresh_all.hint'),
-                      onPressed: onRefresh,
-                      icon: icon,
-                    )
-                  : Tooltip(
-                      message: copy('provider_accounts.refresh_all.hint'),
-                      child: OutlinedButton.icon(
-                        key: const Key('provider-accounts-refresh-all'),
-                        onPressed: onRefresh,
-                        icon: icon,
-                        label: Text(copy('provider_accounts.refresh_all')),
-                      ),
-                    );
-              final onAdd = controller.inventoryMutating || endpoints.isEmpty
-                  ? null
-                  : () => unawaited(_openAddAccount(context));
-              final add = compactActions
-                  ? IconButton.filled(
-                      key: const Key('provider-accounts-add'),
-                      tooltip: copy('routes.add_account'),
-                      onPressed: onAdd,
-                      style: IconButton.styleFrom(
-                        foregroundColor: Theme.of(
-                          context,
-                        ).colorScheme.onPrimary,
-                      ),
-                      icon: const Icon(Icons.add, size: 16),
-                    )
-                  : Tooltip(
-                      message: copy('routes.add_account'),
-                      child: FilledButton.icon(
-                        key: const Key('provider-accounts-add'),
-                        onPressed: onAdd,
-                        icon: const Icon(Icons.add, size: 16),
-                        label: Text(copy('routes.add_account')),
-                      ),
-                    );
-              void openServices() =>
-                  controller.selectSection(WorkbenchSection.routes);
-              final servicesButton = compactActions
-                  ? IconButton.outlined(
-                      key: const Key('provider-accounts-manage-services'),
-                      tooltip: copy('provider_accounts.manage_services'),
-                      onPressed: openServices,
-                      icon: const Icon(Icons.hub_outlined, size: 16),
-                    )
-                  : Tooltip(
-                      message: copy('provider_accounts.manage_services'),
-                      child: OutlinedButton.icon(
-                        key: const Key('provider-accounts-manage-services'),
-                        onPressed: openServices,
-                        icon: const Icon(Icons.hub_outlined, size: 16),
-                        label: Text(copy('provider_accounts.manage_services')),
-                      ),
-                    );
-              return Wrap(
+    return LayoutBuilder(
+      builder: (context, paneConstraints) {
+        final compactSecondary =
+            paneConstraints.maxWidth < 760 ||
+            MediaQuery.textScalerOf(context).scale(12) > 18;
+        final onRefresh = _refreshingAccounts || controller.inventoryMutating
+            ? null
+            : () => unawaited(_refreshAccounts());
+        final icon = _refreshingAccounts
+            ? const SizedBox.square(
+                dimension: 14,
+                child: CircularProgressIndicator(strokeWidth: 1.5),
+              )
+            : const Icon(Icons.refresh, size: 16);
+        final refresh = compactSecondary
+            ? IconButton.outlined(
+                key: const Key('provider-accounts-refresh-all'),
+                tooltip: copy('provider_accounts.refresh_all.hint'),
+                onPressed: onRefresh,
+                icon: icon,
+              )
+            : Tooltip(
+                message: copy('provider_accounts.refresh_all.hint'),
+                child: OutlinedButton.icon(
+                  key: const Key('provider-accounts-refresh-all'),
+                  onPressed: onRefresh,
+                  icon: icon,
+                  label: Text(copy('provider_accounts.refresh_all')),
+                ),
+              );
+        final onAdd = controller.inventoryMutating || endpoints.isEmpty
+            ? null
+            : () => unawaited(_openAddAccount(context));
+        // Primary action stays labelled at every width (`accounts-4`).
+        final add = FilledButton.icon(
+          key: const Key('provider-accounts-add'),
+          onPressed: onAdd,
+          icon: const Icon(Icons.add, size: 16),
+          label: Text(copy('routes.add_account')),
+        );
+        void openServices() =>
+            controller.selectSection(WorkbenchSection.routes);
+        final servicesButton = compactSecondary
+            ? IconButton.outlined(
+                key: const Key('provider-accounts-manage-services'),
+                tooltip: copy('provider_accounts.manage_services'),
+                onPressed: openServices,
+                icon: const Icon(Icons.hub_outlined, size: 16),
+              )
+            : OutlinedButton.icon(
+                key: const Key('provider-accounts-manage-services'),
+                onPressed: openServices,
+                icon: const Icon(Icons.hub_outlined, size: 16),
+                label: Text(copy('provider_accounts.manage_services')),
+              );
+        return Column(
+          children: [
+            PageHeading(
+              title: copy('provider_accounts.title'),
+              help: copy('provider_accounts.subtitle'),
+              summary: copy('provider_accounts.summary'),
+              copy: copy,
+              trailing: Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [servicesButton, refresh, add],
-              );
-            },
-          ),
-        ),
-        const Divider(height: 1),
-        if (controller.inventoryError case final error?)
-          ControlFailureNotice(
-            message: error,
-            copy: copy,
-            diagnostic: controller.inventoryErrorDiagnostic,
-          ),
-        if (controller.inventoryNotice case final notice?)
-          if (copy.maybe('notice.inventory.$notice') case final text?)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final formatted = controller.inventoryNoticeParams.isEmpty
-                    ? text
-                    : copy.format(
-                        'notice.inventory.$notice',
-                        controller.inventoryNoticeParams,
-                      );
-                String? actionLabel;
-                VoidCallback? onAction;
-                if (notice == 'account_created_linked') {
-                  actionLabel = copy(
-                    'notice.inventory.account_created_linked.action',
-                  );
-                  onAction = () =>
-                      controller.selectSection(WorkbenchSection.environments);
-                } else if (notice == 'account_linked') {
-                  actionLabel = copy('notice.inventory.account_linked.action');
-                  onAction = () =>
-                      controller.selectSection(WorkbenchSection.environments);
-                } else if (notice == 'account_created' &&
-                    constraints.maxWidth >= 600) {
-                  actionLabel = copy('notice.inventory.account_created.action');
-                  onAction = () {
-                    final target = _lastCreatedAccountId != null
-                        ? accounts
-                              .where((a) => a.id == _lastCreatedAccountId)
-                              .firstOrNull
-                        : null;
-                    if (target != null) {
-                      final matches = matchingServicesForAccount(
-                        target,
-                        endpoints,
-                      );
-                      unawaited(_openInPlaceLinker(context, target, matches));
-                    } else {
-                      controller.selectSection(WorkbenchSection.routes);
-                    }
-                  };
-                }
-                return InlineNotice(
-                  message: formatted,
-                  actionLabel: actionLabel,
-                  onAction: onAction,
-                  onDismiss: controller.clearInventoryNotice,
-                  dismissLabel: copy('common.dismiss'),
-                );
-              },
+              ),
             ),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final search = TextField(
-                key: const Key('provider-accounts-search'),
-                controller: _search,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: copy('provider_accounts.search'),
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                  suffixIcon: query.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: copy('provider_accounts.clear_search'),
-                          onPressed: () => setState(_search.clear),
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
-                ),
-              );
-              final sort = SizedBox(
-                width: constraints.maxWidth < 560 ? constraints.maxWidth : 220,
-                child: Tooltip(
-                  message: copy('provider_accounts.sort.label'),
-                  child: CompactSelectField<_ProviderAccountSort>(
-                    key: const Key('provider-accounts-sort'),
-                    initialValue: _sort,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      prefixIcon: Icon(Icons.sort, size: 18),
-                    ),
-                    items: [
-                      for (final value in _ProviderAccountSort.values)
-                        DropdownMenuItem(
-                          value: value,
-                          child: Text(
-                            copy('provider_accounts.sort.${value.name}'),
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => _sort = value);
-                    },
-                  ),
-                ),
-              );
-              if (constraints.maxWidth < 560) {
-                return Column(
-                  children: [search, const SizedBox(height: 8), sort],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: search),
-                  const SizedBox(width: 10),
-                  sort,
-                ],
-              );
-            },
-          ),
-        ),
-        Expanded(
-          child: filtered.isEmpty
-              ? CenteredMessage(
-                  icon: Icons.key_outlined,
-                  title: copy(
-                    query.isEmpty
-                        ? 'provider_accounts.empty'
-                        : 'provider_accounts.no_results',
-                  ),
-                  // Accounts are optional; say so before anyone pastes a
-                  // key they did not need to share.
-                  detail: query.isEmpty
-                      ? '${copy('provider_accounts.empty.detail')}\n\n'
-                            '${copy('provider_accounts.empty.when')}'
-                      : null,
-                  action: query.isEmpty && endpoints.isNotEmpty
-                      ? OutlinedButton.icon(
-                          onPressed: controller.inventoryMutating
-                              ? null
-                              : () => unawaited(_openAddAccount(context)),
-                          icon: const Icon(Icons.add, size: 16),
-                          label: Text(copy('routes.add_account')),
-                        )
-                      : null,
-                )
-              : LayoutBuilder(
+            const Divider(height: 1),
+            if (controller.inventoryError case final error?)
+              ControlFailureNotice(
+                message: error,
+                copy: copy,
+                diagnostic: controller.inventoryErrorDiagnostic,
+              ),
+            if (controller.inventoryNotice case final notice?)
+              if (copy.maybe('notice.inventory.$notice') case final text?)
+                LayoutBuilder(
                   builder: (context, constraints) {
-                    // Lowered table breakpoint so a 1280px window stays tabular
-                    // and switching sort never flips between table and cards.
-                    final table = constraints.maxWidth >= 960;
-                    final grouped = _sort == _ProviderAccountSort.defaultOrder;
-                    final showServiceColumn =
-                        table && !grouped && constraints.maxWidth >= 1100;
-                    final entries = <Object>[
-                      if (table) const _AccountTableHeaderEntry(),
-                      if (grouped)
-                        ..._groupedEntries(filtered, endpoints)
-                      else
-                        ...filtered,
-                    ];
-                    _lastEntries = entries;
-                    final count = entries.length;
-                    final list = ListView.separated(
-                      key: const Key('provider-accounts-list'),
-                      controller: _scrollController,
-                      padding: table
-                          ? EdgeInsets.zero
-                          : const EdgeInsets.only(bottom: 24),
-                      itemCount: count,
-                      separatorBuilder: (_, _) => table
-                          ? Divider(
-                              height: 1,
-                              color: context.viberColors.dividerSoft,
-                            )
-                          : const SizedBox.shrink(),
-                      itemBuilder: (context, index) {
-                        final entry = entries[index];
-                        if (entry is _AccountTableHeaderEntry) {
-                          return _accountTableHeader(
-                            context,
-                            showServiceColumn: showServiceColumn,
+                    final formatted = controller.inventoryNoticeParams.isEmpty
+                        ? text
+                        : copy.format(
+                            'notice.inventory.$notice',
+                            controller.inventoryNoticeParams,
                           );
-                        }
-                        if (entry is _ServiceGroupEntry) {
-                          return _ServiceGroupHeader(
-                            key: Key(
-                              'provider-accounts-group-${entry.endpoint?.id ?? 'unlinked'}',
-                            ),
-                            endpoint: entry.endpoint,
-                            count: entry.count,
-                            copy: copy,
-                            onSettings: entry.endpoint == null
-                                ? null
-                                : () {
-                                    controller.selectEndpoint(
-                                      entry.endpoint!.id,
-                                    );
-                                    controller.selectSection(
-                                      WorkbenchSection.routes,
-                                    );
-                                  },
+                    String? actionLabel;
+                    VoidCallback? onAction;
+                    if (notice == 'account_created_linked') {
+                      actionLabel = copy(
+                        'notice.inventory.account_created_linked.action',
+                      );
+                      onAction = () => controller.selectSection(
+                        WorkbenchSection.environments,
+                      );
+                    } else if (notice == 'account_linked') {
+                      actionLabel = copy(
+                        'notice.inventory.account_linked.action',
+                      );
+                      onAction = () => controller.selectSection(
+                        WorkbenchSection.environments,
+                      );
+                    } else if (notice == 'account_created' &&
+                        constraints.maxWidth >= 600) {
+                      actionLabel = copy(
+                        'notice.inventory.account_created.action',
+                      );
+                      onAction = () {
+                        final target = _lastCreatedAccountId != null
+                            ? accounts
+                                  .where((a) => a.id == _lastCreatedAccountId)
+                                  .firstOrNull
+                            : null;
+                        if (target != null) {
+                          final matches = matchingServicesForAccount(
+                            target,
+                            endpoints,
                           );
+                          unawaited(
+                            _openInPlaceLinker(context, target, matches),
+                          );
+                        } else {
+                          controller.selectSection(WorkbenchSection.routes);
                         }
-                        final account = entry as ProviderAccount;
-                        final linkedEndpoints = endpoints
-                            .where((value) => account.isLinkedTo(value.id))
-                            .toList(growable: false);
-                        final matchingEndpoints = linkedEndpoints.isEmpty
-                            ? matchingServicesForAccount(account, endpoints)
-                            : const <UpstreamEndpoint>[];
-                        return _accountEntry(
-                          context,
-                          account: account,
-                          linkedEndpoints: linkedEndpoints,
-                          matchingEndpoints: matchingEndpoints,
-                          environments: environments,
-                          table: table,
-                          grouped: grouped,
-                          showServiceColumn: showServiceColumn,
-                        );
-                      },
-                    );
-                    if (!table) return list;
-                    return Container(
-                      margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                      decoration: BoxDecoration(
-                        color: context.viberColors.panel,
-                        border: Border.all(
-                          color: context.viberColors.dividerSoft,
-                        ),
-                      ),
-                      child: list,
+                      };
+                    }
+                    return InlineNotice(
+                      message: formatted,
+                      actionLabel: actionLabel,
+                      onAction: onAction,
+                      onDismiss: controller.clearInventoryNotice,
+                      dismissLabel: copy('common.dismiss'),
                     );
                   },
                 ),
-        ),
-      ],
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final search = TextField(
+                    key: const Key('provider-accounts-search'),
+                    controller: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: copy('provider_accounts.search'),
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      suffixIcon: query.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: copy('provider_accounts.clear_search'),
+                              onPressed: () => setState(_search.clear),
+                              icon: const Icon(Icons.close, size: 16),
+                            ),
+                    ),
+                  );
+                  final sort = SizedBox(
+                    width: constraints.maxWidth < 560
+                        ? constraints.maxWidth
+                        : 220,
+                    child: Tooltip(
+                      message: copy('provider_accounts.sort.label'),
+                      child: CompactSelectField<_ProviderAccountSort>(
+                        key: const Key('provider-accounts-sort'),
+                        initialValue: _sort,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          prefixIcon: Icon(Icons.sort, size: 18),
+                        ),
+                        items: [
+                          for (final value in _ProviderAccountSort.values)
+                            DropdownMenuItem(
+                              value: value,
+                              child: Text(
+                                copy('provider_accounts.sort.${value.name}'),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) setState(() => _sort = value);
+                        },
+                      ),
+                    ),
+                  );
+                  if (constraints.maxWidth < 560) {
+                    return Column(
+                      children: [search, const SizedBox(height: 8), sort],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: search),
+                      const SizedBox(width: 10),
+                      sort,
+                    ],
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: filtered.isEmpty
+                  ? CenteredMessage(
+                      icon: Icons.key_outlined,
+                      title: copy(
+                        query.isEmpty
+                            ? 'provider_accounts.empty'
+                            : 'provider_accounts.no_results',
+                      ),
+                      // Accounts are optional; say so before anyone pastes a
+                      // key they did not need to share.
+                      detail: query.isEmpty
+                          ? '${copy('provider_accounts.empty.detail')}\n\n'
+                                '${copy('provider_accounts.empty.when')}'
+                          : null,
+                      action: query.isEmpty && endpoints.isNotEmpty
+                          ? OutlinedButton.icon(
+                              onPressed: controller.inventoryMutating
+                                  ? null
+                                  : () => unawaited(_openAddAccount(context)),
+                              icon: const Icon(Icons.add, size: 16),
+                              label: Text(copy('routes.add_account')),
+                            )
+                          : null,
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Lowered table breakpoint so a 1280px window stays tabular
+                        // and switching sort never flips between table and cards.
+                        final table = constraints.maxWidth >= 960;
+                        final grouped =
+                            _sort == _ProviderAccountSort.defaultOrder;
+                        final showServiceColumn =
+                            table && !grouped && constraints.maxWidth >= 1100;
+                        final entries = <Object>[
+                          if (table) const _AccountTableHeaderEntry(),
+                          if (grouped)
+                            ..._groupedEntries(filtered, endpoints)
+                          else
+                            ...filtered,
+                        ];
+                        _lastEntries = entries;
+                        final count = entries.length;
+                        final list = ListView.separated(
+                          key: const Key('provider-accounts-list'),
+                          controller: _scrollController,
+                          padding: table
+                              ? EdgeInsets.zero
+                              : const EdgeInsets.only(bottom: 24),
+                          itemCount: count,
+                          separatorBuilder: (_, _) => table
+                              ? Divider(
+                                  height: 1,
+                                  color: context.viberColors.dividerSoft,
+                                )
+                              : const SizedBox.shrink(),
+                          itemBuilder: (context, index) {
+                            final entry = entries[index];
+                            if (entry is _AccountTableHeaderEntry) {
+                              return _accountTableHeader(
+                                context,
+                                showServiceColumn: showServiceColumn,
+                              );
+                            }
+                            if (entry is _ServiceGroupEntry) {
+                              return _ServiceGroupHeader(
+                                key: Key(
+                                  'provider-accounts-group-${entry.endpoint?.id ?? 'unlinked'}',
+                                ),
+                                endpoint: entry.endpoint,
+                                count: entry.count,
+                                copy: copy,
+                                onSettings: entry.endpoint == null
+                                    ? null
+                                    : () {
+                                        controller.selectEndpoint(
+                                          entry.endpoint!.id,
+                                        );
+                                        controller.selectSection(
+                                          WorkbenchSection.routes,
+                                        );
+                                      },
+                              );
+                            }
+                            final account = entry as ProviderAccount;
+                            final linkedEndpoints = endpoints
+                                .where((value) => account.isLinkedTo(value.id))
+                                .toList(growable: false);
+                            final matchingEndpoints = linkedEndpoints.isEmpty
+                                ? matchingServicesForAccount(account, endpoints)
+                                : const <UpstreamEndpoint>[];
+                            return _accountEntry(
+                              context,
+                              account: account,
+                              linkedEndpoints: linkedEndpoints,
+                              matchingEndpoints: matchingEndpoints,
+                              environments: environments,
+                              table: table,
+                              grouped: grouped,
+                              showServiceColumn: showServiceColumn,
+                            );
+                          },
+                        );
+                        if (!table) return list;
+                        return Container(
+                          margin: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                          decoration: BoxDecoration(
+                            color: context.viberColors.panel,
+                            border: Border.all(
+                              color: context.viberColors.dividerSoft,
+                            ),
+                          ),
+                          child: list,
+                        );
+                      },
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -707,11 +696,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
     required bool showServiceColumn,
   }) {
     final copy = widget.copy;
-    final style = Theme.of(context).textTheme.labelSmall?.copyWith(
-      fontSize: 11,
-      color: context.viberColors.textMuted,
-      fontWeight: FontWeight.w600,
-    );
+    final style = ViberTableHeader.labelStyle(context);
     Widget label(String key, {TextAlign align = TextAlign.left}) =>
         Text(copy(key), textAlign: align, style: style);
     return Container(
