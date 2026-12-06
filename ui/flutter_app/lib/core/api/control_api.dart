@@ -386,6 +386,7 @@ abstract interface class ControlApi {
     required String upstreamEndpointId,
     required String displayName,
     required String callbackMode,
+    bool unlinked = true,
   });
   Future<CodexLogin> codexLoginStatus(String loginId);
   Future<CodexLogin> startCodexReauthorization({
@@ -2464,6 +2465,7 @@ final class HttpControlApi
     required String upstreamEndpointId,
     required String displayName,
     required String callbackMode,
+    bool unlinked = true,
   }) async {
     if (!_validResourceId(accountId) ||
         !_validResourceId(upstreamEndpointId) ||
@@ -2482,6 +2484,7 @@ final class HttpControlApi
           'upstreamEndpointId': upstreamEndpointId,
           'displayName': displayName,
           'callbackMode': callbackMode,
+          if (!unlinked) 'unlinked': false,
         },
       ),
     );

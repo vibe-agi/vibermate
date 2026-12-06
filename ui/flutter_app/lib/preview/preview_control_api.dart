@@ -2890,7 +2890,7 @@ final class PreviewControlApi
   final _codexLogins = <String, CodexLogin>{};
   final _codexReauthorizations = <String, ProviderAccount>{};
   final _codexLoginTargets =
-      <String, ({String id, String endpoint, String name})>{};
+      <String, ({String id, String endpoint, String name, bool unlinked})>{};
 
   @override
   Future<CodexLogin> startCodexLogin({
@@ -2898,6 +2898,7 @@ final class PreviewControlApi
     required String upstreamEndpointId,
     required String displayName,
     required String callbackMode,
+    bool unlinked = true,
   }) async {
     _requireOpen();
     final endpoint = _endpoints.singleWhere(
@@ -2926,6 +2927,7 @@ final class PreviewControlApi
       id: accountId,
       endpoint: upstreamEndpointId,
       name: displayName,
+      unlinked: unlinked,
     );
     return view;
   }
@@ -3059,7 +3061,7 @@ final class PreviewControlApi
       id: target.id,
       displayName: target.name.isEmpty ? 'Codex · Preview' : target.name,
       upstreamEndpointId: target.endpoint,
-      unlinked: true,
+      unlinked: target.unlinked,
       kind: 'codex_oauth',
       secret: '',
       headerPolicy: const ProviderAccountHeaderPolicy(),

@@ -68,6 +68,7 @@ final class AccountHeaderPolicyEditor extends StatefulWidget {
     required this.draft,
     required this.copy,
     required this.enabled,
+    this.onChanged,
     super.key,
   });
 
@@ -75,6 +76,7 @@ final class AccountHeaderPolicyEditor extends StatefulWidget {
   final AccountHeaderPolicyDraft draft;
   final AppCopy copy;
   final bool enabled;
+  final VoidCallback? onChanged;
 
   @override
   State<AccountHeaderPolicyEditor> createState() =>
@@ -159,7 +161,10 @@ final class _AccountHeaderPolicyEditorState
             key: const Key('account-header-add-set'),
             tooltip: copy('routes.account.headers.add_set'),
             onPressed: widget.enabled
-                ? () => setState(widget.draft.addSet)
+                ? () {
+                    setState(widget.draft.addSet);
+                    widget.onChanged?.call();
+                  }
                 : null,
             icon: const Icon(Icons.add, size: 16),
           ),
@@ -177,7 +182,10 @@ final class _AccountHeaderPolicyEditorState
             key: const Key('account-header-add-delete'),
             tooltip: copy('routes.account.headers.add_delete'),
             onPressed: widget.enabled
-                ? () => setState(() => widget.draft.deleteHeaders.add(''))
+                ? () {
+                    setState(() => widget.draft.deleteHeaders.add(''));
+                    widget.onChanged?.call();
+                  }
                 : null,
             icon: const Icon(Icons.add, size: 16),
           ),
@@ -212,7 +220,10 @@ final class _AccountHeaderPolicyEditorState
       decoration: InputDecoration(
         hintText: copy('routes.account.headers.name'),
       ),
-      onChanged: (value) => entry.name = value,
+      onChanged: (value) {
+        entry.name = value;
+        widget.onChanged?.call();
+      },
       validator: (value) => value == null || value.isEmpty
           ? copy('routes.account.headers.validation')
           : null,
@@ -241,7 +252,10 @@ final class _AccountHeaderPolicyEditorState
           ),
         ),
       ),
-      onChanged: (next) => entry.value = next,
+      onChanged: (next) {
+        entry.value = next;
+        widget.onChanged?.call();
+      },
       validator: (next) =>
           next != null && next.contains(RegExp(r'[\u0000\r\n]'))
           ? copy('routes.account.headers.validation')
@@ -273,9 +287,10 @@ final class _AccountHeaderPolicyEditorState
                 key: Key('account-header-remove-set-$index'),
                 tooltip: copy('common.remove'),
                 onPressed: widget.enabled
-                    ? () => setState(
-                        () => widget.draft.setHeaders.removeAt(index),
-                      )
+                    ? () {
+                        setState(() => widget.draft.setHeaders.removeAt(index));
+                        widget.onChanged?.call();
+                      }
                     : null,
                 icon: const Icon(Icons.close, size: 15),
               ),
@@ -300,7 +315,10 @@ final class _AccountHeaderPolicyEditorState
             decoration: InputDecoration(
               hintText: copy('routes.account.headers.name'),
             ),
-            onChanged: (value) => widget.draft.deleteHeaders[index] = value,
+            onChanged: (value) {
+              widget.draft.deleteHeaders[index] = value;
+              widget.onChanged?.call();
+            },
             validator: (value) => value == null || value.isEmpty
                 ? copy('routes.account.headers.validation')
                 : null,
@@ -310,7 +328,10 @@ final class _AccountHeaderPolicyEditorState
           key: Key('account-header-remove-delete-$index'),
           tooltip: copy('common.remove'),
           onPressed: widget.enabled
-              ? () => setState(() => widget.draft.deleteHeaders.removeAt(index))
+              ? () {
+                  setState(() => widget.draft.deleteHeaders.removeAt(index));
+                  widget.onChanged?.call();
+                }
               : null,
           icon: const Icon(Icons.close, size: 15),
         ),

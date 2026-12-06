@@ -1269,6 +1269,9 @@ final class WorkbenchController extends ChangeNotifier
   String? inventoryError;
   String? inventoryErrorDiagnostic;
   String? inventoryNotice;
+  Map<String, Object> inventoryNoticeParams = const {};
+  EgressDefaultSetting? cachedDefaultEgress;
+  Future<EgressDefaultSetting?>? _loadingDefaultEgress;
   String? environmentError;
   String? environmentErrorDiagnostic;
   String? environmentNotice;
@@ -1640,7 +1643,33 @@ final class WorkbenchController extends ChangeNotifier
 
   Future<EgressProfileCatalog> egressProfiles() => _api.egressProfiles();
 
-  Future<EgressDefaultSetting> egressDefault() => _api.egressDefault();
+  Future<EgressDefaultSetting> egressDefault() async {
+    final setting = await _api.egressDefault();
+    if (!_disposed) {
+      cachedDefaultEgress = setting;
+    }
+    return setting;
+  }
+
+  /// Best-effort read of the runtime's default network exit so account sign-in
+  /// and quota errors can name the exit ViberMate connects through.
+  Future<EgressDefaultSetting?> ensureDefaultEgressLoaded() {
+    if (cachedDefaultEgress != null) return Future.value(cachedDefaultEgress);
+    return _loadingDefaultEgress ??= () async {
+      try {
+        final setting = await _api.egressDefault();
+        if (!_disposed) {
+          cachedDefaultEgress = setting;
+          notifyListeners();
+        }
+        return setting;
+      } catch (_) {
+        return null;
+      } finally {
+        _loadingDefaultEgress = null;
+      }
+    }();
+  }
 
   Future<EgressDefaultSetting> setEgressDefault(
     EgressDefaultSetting current,
@@ -4334,7 +4363,11 @@ final class WorkbenchController extends ChangeNotifier
         ..sort((left, right) => left.id.compareTo(right.id));
       data = _dashboardWith(current, accounts: accounts);
       inventoryMutating = false;
-      inventoryNotice = 'account_created';
+      final isLinked = !unlinked && created.isLinkedTo(endpoint.id);
+      inventoryNotice = isLinked ? 'account_created_linked' : 'account_created';
+      inventoryNoticeParams = isLinked
+          ? {'service': endpoint.displayName}
+          : const {};
       notifyListeners();
       return created;
     } catch (error) {
@@ -4483,12 +4516,58 @@ final class WorkbenchController extends ChangeNotifier
     required UpstreamEndpoint endpoint,
     required String displayName,
     required String callbackMode,
+    bool unlinked = true,
   }) => _api.startCodexLogin(
     accountId: 'account.codex.${_newUuid()}',
     upstreamEndpointId: endpoint.id,
     displayName: displayName.trim(),
     callbackMode: callbackMode,
+    unlinked: unlinked,
   );
+
+  /// Refreshes after browser sign-in completes, ensures the chosen link when
+  /// requested (falling back if an older server left it unlinked), and sets
+  /// the visible inventory notice (`accounts-1`).
+  Future<ProviderAccount?> finishCodexCreate({
+    required UpstreamEndpoint endpoint,
+    required bool linkToService,
+    required String? accountId,
+  }) async {
+    await refresh();
+    if (_disposed) return null;
+    final accounts = data?.accounts ?? const <ProviderAccount>[];
+    var created = accountId != null && accountId.isNotEmpty
+        ? accounts.where((a) => a.id == accountId).firstOrNull
+        : null;
+    created ??= accounts
+        .where((a) => a.kind == 'codex_oauth' && a.usable)
+        .lastOrNull;
+    var linked = created != null && created.isLinkedTo(endpoint.id);
+    if (linkToService && created != null && !linked) {
+      linked = await setProviderAccountAssociation(
+        account: created,
+        endpoint: endpoint,
+        linked: true,
+      );
+      if (_disposed) return null;
+      created =
+          data?.accounts.where((a) => a.id == created!.id).firstOrNull ??
+          created;
+      if (!linked) {
+        // Keep the account unlinked and leave the link failure error visible.
+        inventoryNotice = 'account_created';
+        inventoryNoticeParams = const {};
+        notifyListeners();
+        return created;
+      }
+    }
+    inventoryNotice = linked ? 'account_created_linked' : 'account_created';
+    inventoryNoticeParams = linked
+        ? {'service': endpoint.displayName}
+        : const {};
+    notifyListeners();
+    return created;
+  }
 
   Future<CodexLogin> codexLoginStatus(String loginId) =>
       _api.codexLoginStatus(loginId);
@@ -5079,6 +5158,7 @@ final class WorkbenchController extends ChangeNotifier
 
   void clearInventoryNotice() {
     inventoryNotice = null;
+    inventoryNoticeParams = const {};
     notifyListeners();
   }
 
@@ -6225,6 +6305,7 @@ final class WorkbenchController extends ChangeNotifier
     inventoryError = null;
     inventoryErrorDiagnostic = null;
     inventoryNotice = null;
+    inventoryNoticeParams = const {};
     notifyListeners();
     return true;
   }

@@ -243,19 +243,6 @@ final class _ProviderAccountCyberAccessState
     final style = Theme.of(
       context,
     ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted);
-    final heading = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Flexible(
-          child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-        ),
-        ContextHelpButton(
-          title: label,
-          message: copy('provider_accounts.cyber_access.detail'),
-          copy: copy,
-        ),
-      ],
-    );
     final refresh = IconButton.outlined(
       key: Key('account-cyber-refresh-${account.id}'),
       onPressed: !_manuallyRefreshing && _endpoint != null && account.usable
@@ -279,76 +266,62 @@ final class _ProviderAccountCyberAccessState
       key: Key('provider-account-cyber-access-${account.id}'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final select = SizedBox(
-              key: Key('account-cyber-access-${account.id}'),
-              width: constraints.maxWidth < 260 ? constraints.maxWidth : 260,
-              child: Semantics(
-                label: '$label: ${account.displayName}',
-                child: CompactSelectField<String>(
-                  key: ValueKey((
-                    account.settingsRevision,
-                    selected,
-                    _selectionGeneration,
-                  )),
-                  initialValue: selected,
-                  isExpanded: true,
-                  items: [
-                    for (final program in providerAccountCyberAccessPrograms)
-                      DropdownMenuItem(
-                        key: Key('account-cyber-option-${account.id}-$program'),
-                        value: program,
-                        enabled:
-                            program == 'standard' ||
-                            program == selected ||
-                            support[program]!.isNotEmpty,
-                        child: Text(
-                          option(program),
-                          style:
-                              program == 'standard' ||
-                                  program == selected ||
-                                  support[program]!.isNotEmpty
-                              ? null
-                              : TextStyle(color: context.viberColors.textFaint),
-                        ),
-                      ),
-                  ],
-                  onChanged: widget.controller.inventoryMutating
-                      ? null
-                      : (program) => unawaited(_selectProgram(program)),
+        CompactLabeledControl(
+          label: label,
+          help: copy('provider_accounts.cyber_access.detail'),
+          detail: copy('provider_accounts.cyber_access.help_line'),
+          copy: copy,
+          child: Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  key: Key('account-cyber-access-${account.id}'),
+                  child: Semantics(
+                    label: '$label: ${account.displayName}',
+                    child: CompactSelectField<String>(
+                      key: ValueKey((
+                        account.settingsRevision,
+                        selected,
+                        _selectionGeneration,
+                      )),
+                      initialValue: selected,
+                      isExpanded: true,
+                      items: [
+                        for (final program
+                            in providerAccountCyberAccessPrograms)
+                          DropdownMenuItem(
+                            key: Key(
+                              'account-cyber-option-${account.id}-$program',
+                            ),
+                            value: program,
+                            enabled:
+                                program == 'standard' ||
+                                program == selected ||
+                                support[program]!.isNotEmpty,
+                            child: Text(
+                              option(program),
+                              style:
+                                  program == 'standard' ||
+                                      program == selected ||
+                                      support[program]!.isNotEmpty
+                                  ? null
+                                  : TextStyle(
+                                      color: context.viberColors.textFaint,
+                                    ),
+                            ),
+                          ),
+                      ],
+                      onChanged: widget.controller.inventoryMutating
+                          ? null
+                          : (program) => unawaited(_selectProgram(program)),
+                    ),
+                  ),
                 ),
               ),
-            );
-            if (constraints.maxWidth >= 560) {
-              return ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 680),
-                child: Row(
-                  children: [
-                    Expanded(child: heading),
-                    const SizedBox(width: 12),
-                    select,
-                    const SizedBox(width: 8),
-                    refresh,
-                  ],
-                ),
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                heading,
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    Expanded(child: select),
-                    const SizedBox(width: 8),
-                    refresh,
-                  ],
-                ),
-              ],
-            );
-          },
+              const SizedBox(width: 8),
+              refresh,
+            ],
+          ),
         ),
         if (endpoints.length > 1)
           Padding(
@@ -376,35 +349,36 @@ final class _ProviderAccountCyberAccessState
               ),
             ),
           ),
-        if (supported.isEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text(status, style: style),
-          )
-        else
-          _CyberModelGroup(
-            key: Key('account-cyber-supported-${account.id}'),
-            title: selected == 'standard'
-                ? copy('provider_accounts.cyber_access.uses_standard')
-                : copy.format('provider_accounts.cyber_access.supports_mode', {
-                    'mode': option(selected),
-                  }),
-            countHint: status,
-            models: supported,
-            preferred: selected != 'standard',
-          ),
-        if (standardFallback.isNotEmpty)
-          _CyberModelGroup(
-            key: Key('account-cyber-standard-fallback-${account.id}'),
-            title: copy('provider_accounts.cyber_access.uses_standard'),
-            countHint: copy.format(
-              standardFallback.length == 1
-                  ? 'provider_accounts.cyber_access.supported_one'
-                  : 'provider_accounts.cyber_access.supported',
-              {'mode': option('standard'), 'count': standardFallback.length},
+        if (selected != 'standard') ...[
+          if (supported.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(status, style: style),
+            )
+          else
+            _CyberModelGroup(
+              key: Key('account-cyber-supported-${account.id}'),
+              title: copy.format(
+                'provider_accounts.cyber_access.supports_mode',
+                {'mode': option(selected)},
+              ),
+              countHint: status,
+              models: supported,
+              preferred: true,
             ),
-            models: standardFallback,
-          ),
+          if (standardFallback.isNotEmpty)
+            _CyberModelGroup(
+              key: Key('account-cyber-standard-fallback-${account.id}'),
+              title: copy('provider_accounts.cyber_access.uses_standard'),
+              countHint: copy.format(
+                standardFallback.length == 1
+                    ? 'provider_accounts.cyber_access.supported_one'
+                    : 'provider_accounts.cyber_access.supported',
+                {'mode': option('standard'), 'count': standardFallback.length},
+              ),
+              models: standardFallback,
+            ),
+        ],
       ],
     );
   }

@@ -57,6 +57,37 @@ bool isCanonicalProviderOrigin(String value) {
 bool isCleartextProviderOrigin(String value) =>
     Uri.tryParse(value)?.scheme == 'http';
 
+/// Suggests a canonical base URL when the only problem with [value] is
+/// surrounding whitespace, a default port (:443 / :80), a trailing slash, or
+/// a query/fragment suffix. Never strips a path such as `/v1`.
+String? suggestCanonicalProviderOrigin(String value) {
+  if (value.isEmpty || isCanonicalProviderOrigin(value)) return null;
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  final parsed = Uri.tryParse(trimmed);
+  if (parsed == null ||
+      !const {'http', 'https'}.contains(parsed.scheme) ||
+      parsed.host.isEmpty ||
+      parsed.userInfo.isNotEmpty) {
+    return null;
+  }
+  final defaultPort = parsed.scheme == 'https' ? 443 : 80;
+  final host = parsed.host.toLowerCase();
+  final portSegment = parsed.hasPort && parsed.port != defaultPort
+      ? ':${parsed.port}'
+      : '';
+  var path = parsed.path;
+  while (path.endsWith('/')) {
+    path = path.substring(0, path.length - 1);
+  }
+  final hostPart = host.contains(':') ? '[$host]' : host;
+  final candidate = '${parsed.scheme}://$hostPart$portSegment$path';
+  if (candidate == value || !isCanonicalProviderOrigin(candidate)) {
+    return null;
+  }
+  return candidate;
+}
+
 /// Mirrors the service path boundary in internal/upstreamendpoint/paths.go.
 /// A Responses-compatible relay is not implicitly the ChatGPT Codex service.
 bool isChatGPTCodexOrigin(Uri origin) =>

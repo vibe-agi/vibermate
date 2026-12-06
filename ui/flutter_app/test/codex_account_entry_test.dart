@@ -100,6 +100,11 @@ Future<WorkbenchController> _openEditor(
   return controller;
 }
 
+Future<void> _pumpWaiting(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
 void main() {
   testWidgets('file and clipboard imports warn before credential entry', (
     tester,
@@ -113,8 +118,8 @@ void main() {
     await tester.pumpAndSettle();
     final warning = find.byKey(const Key('account-editor-codex-ownership'));
     expect(warning, findsOneWidget);
-    expect(find.textContaining('新导入默认关闭自动刷新；替换凭据保留当前设置'), findsOneWidget);
-    expect(find.textContaining('请避免与其他会刷新的客户端共用该文件或其副本'), findsOneWidget);
+    expect(find.textContaining('新导入默认关闭「保持登录」，替换凭据时保留当前设置'), findsOneWidget);
+    expect(find.textContaining('导入的文件仍与生成它的应用'), findsOneWidget);
     for (final key in [
       'account-editor-load-auth-json',
       'account-editor-paste-auth-json',
@@ -153,7 +158,7 @@ void main() {
     });
   }
 
-  testWidgets('Codex login opens the browser only after an explicit click', (
+  testWidgets('Codex login opens the browser on start and reopens on click', (
     tester,
   ) async {
     const channel = MethodChannel('plugins.flutter.io/url_launcher');
@@ -164,12 +169,26 @@ void main() {
       calls.add(call);
       return true;
     });
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    String? copiedUrl;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedUrl = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
         channel,
         null,
-      ),
-    );
+      );
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      );
+    });
     final controller = await _openEditor(
       tester,
       1180,
@@ -177,21 +196,30 @@ void main() {
       previewMode: false,
     );
     await tester.tap(find.byKey(const Key('codex-oauth-start')));
-    await tester.pumpAndSettle();
-    expect(calls, isEmpty);
-    expect(find.byKey(const Key('codex-oauth-copy')), findsOneWidget);
-    final url = tester
-        .widget<SelectableText>(find.byKey(const Key('codex-oauth-url')))
-        .data!;
-    await tester.pump(const Duration(seconds: 4));
-    await tester.pumpAndSettle();
-    expect(calls, isEmpty, reason: 'status polling must not open a browser');
-    await tester.tap(find.byKey(const Key('codex-oauth-open')));
-    await tester.pumpAndSettle();
+    await _pumpWaiting(tester);
     expect(calls, hasLength(1));
     expect(calls.single.method, 'launch');
-    expect(calls.single.arguments['url'], url);
     expect(calls.single.arguments['useWebView'], isFalse);
+    expect(find.byKey(const Key('codex-oauth-url')), findsNothing);
+    expect(find.byKey(const Key('codex-oauth-destination')), findsOneWidget);
+    expect(find.byKey(const Key('codex-oauth-copy')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('codex-oauth-copy')));
+    await _pumpWaiting(tester);
+    final url = copiedUrl!;
+    expect(calls.single.arguments['url'], url);
+    await tester.pump(const Duration(seconds: 4));
+    await _pumpWaiting(tester);
+    expect(
+      calls,
+      hasLength(1),
+      reason: 'status polling must not open a browser',
+    );
+    await tester.tap(find.byKey(const Key('codex-oauth-open')));
+    await _pumpWaiting(tester);
+    expect(calls, hasLength(2));
+    expect(calls.last.method, 'launch');
+    expect(calls.last.arguments['url'], url);
+    expect(calls.last.arguments['useWebView'], isFalse);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
@@ -220,9 +248,7 @@ void main() {
       const supported = ['target.codex.official', 'profile.chatgpt'];
       expect(services().items.map((item) => item.value), supported);
       expect(
-        find.text(
-          language == AppLanguage.english ? 'Import auth file' : '导入授权文件',
-        ),
+        find.text(language == AppLanguage.english ? 'Login file' : '登录文件'),
         findsOneWidget,
       );
       await tester.tap(find.byKey(const Key('account-entry-manual')));
@@ -284,15 +310,30 @@ void main() {
         expect(find.byKey(const Key('account-editor-save')), findsNothing);
         await _review(tester, 'codex-start-${width.toInt()}');
         final initialCount = controller.data!.accounts.length;
-        await tester.tap(find.byKey(const Key('codex-oauth-start')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('codex-oauth-open')), findsOneWidget);
-        await _review(tester, 'codex-login-${width.toInt()}');
-        final authorization = Uri.parse(
-          tester
-              .widget<SelectableText>(find.byKey(const Key('codex-oauth-url')))
-              .data!,
+        String? copiedUrl;
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copiedUrl = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          },
         );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        await tester.tap(find.byKey(const Key('codex-oauth-start')));
+        await _pumpWaiting(tester);
+        expect(find.byKey(const Key('codex-oauth-open')), findsOneWidget);
+        expect(find.byKey(const Key('codex-oauth-url')), findsNothing);
+        await _review(tester, 'codex-login-${width.toInt()}');
+        await tester.tap(find.byKey(const Key('codex-oauth-copy')));
+        await _pumpWaiting(tester);
+        final authorization = Uri.parse(copiedUrl!);
         final callback =
             Uri.parse(authorization.queryParameters['redirect_uri']!).replace(
               queryParameters: {
@@ -306,7 +347,7 @@ void main() {
           callback.toString(),
         );
         await tester.ensureVisible(find.byKey(const Key('codex-oauth-submit')));
-        await tester.pumpAndSettle();
+        await _pumpWaiting(tester);
         await tester.tap(find.byKey(const Key('codex-oauth-submit')));
         await tester.pumpAndSettle();
         expect(find.byType(AlertDialog), findsNothing);
@@ -314,7 +355,7 @@ void main() {
         final account = controller.data!.accounts.singleWhere(
           (value) => value.kind == 'codex_oauth' && value.id != 'codex-pro',
         );
-        expect(account.linkedEndpointIds, isEmpty);
+        expect(account.linkedEndpointIds, ['target.codex.official']);
         expect(account.codexOAuth!.chatgptAccountId, 'workspace-preview');
         expect(find.textContaining('synthetic-access'), findsNothing);
         expect(find.textContaining('synthetic-refresh'), findsNothing);
@@ -331,9 +372,9 @@ void main() {
       final controller = await _openEditor(tester, 390, AppLanguage.english);
       final initialCount = controller.data!.accounts.length;
       await tester.tap(find.byKey(const Key('codex-oauth-start')));
-      await tester.pumpAndSettle();
+      await _pumpWaiting(tester);
       await tester.ensureVisible(find.byKey(const Key('codex-oauth-cancel')));
-      await tester.pumpAndSettle();
+      await _pumpWaiting(tester);
       await tester.tap(find.byKey(const Key('codex-oauth-cancel')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('account-entry-manual')));
@@ -429,7 +470,7 @@ void main() {
     );
     expect(account.kind, 'codex_oauth');
     expect(account.codexOAuth!.chatgptAccountId, 'workspace-file');
-    expect(account.linkedEndpointIds, isEmpty);
+    expect(account.linkedEndpointIds, ['target.codex.official']);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

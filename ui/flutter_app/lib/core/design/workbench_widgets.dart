@@ -607,25 +607,33 @@ final class CompactCheckboxOption extends StatelessWidget {
     required this.label,
     required this.detail,
     required this.onChanged,
+    this.subtitle,
     super.key,
   });
 
   final bool value;
   final String label;
   final String detail;
+  final String? subtitle;
   final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final hasSubtitle = subtitle != null && subtitle!.isNotEmpty;
     return MergeSemantics(
       child: InkWell(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-        child: SizedBox(
-          height: ViberMetrics.optionRowHeight,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: hasSubtitle ? 44 : ViberMetrics.optionRowHeight,
+          ),
           child: ColoredBox(
             color: value ? context.viberColors.selection : Colors.transparent,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: ViberSpacing.md),
+              padding: EdgeInsets.symmetric(
+                horizontal: ViberSpacing.md,
+                vertical: hasSubtitle ? 6 : 0,
+              ),
               child: Row(
                 children: [
                   SizedBox.square(
@@ -645,12 +653,34 @@ final class CompactCheckboxOption extends StatelessWidget {
                   const SizedBox(width: ViberSpacing.md),
                   Expanded(
                     flex: 5,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
+                    child: hasSubtitle
+                        ? Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodyMedium,
+                              ),
+                              Text(
+                                subtitle!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: context.viberColors.textMuted,
+                                    ),
+                              ),
+                            ],
+                          )
+                        : Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
                   ),
                   const SizedBox(width: ViberSpacing.md),
                   Flexible(
@@ -1814,6 +1844,14 @@ final class CompactDisclosure extends StatefulWidget {
 
 final class _CompactDisclosureState extends State<CompactDisclosure> {
   late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  void didUpdateWidget(covariant CompactDisclosure oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.initiallyExpanded && widget.initiallyExpanded) {
+      _expanded = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {

@@ -681,7 +681,7 @@ void main() {
             findsNothing,
           );
           expect(
-            find.descendant(of: voucher, matching: find.text('2')),
+            find.descendant(of: voucher, matching: find.textContaining('2')),
             findsOneWidget,
           );
           await replace(_alignmentQuota(balance: null, count: null));
@@ -991,7 +991,7 @@ void main() {
     await _query(tester, history: true);
     api.failQuota = true;
     await _query(tester);
-    final stale = find.text('刷新失败 · 已保留上次成功采集的数据。');
+    final stale = find.text('更新失败 · 已保留上次成功采集的数据。');
     final quota = find.byKey(const Key('account-facts-quota'));
     final history = find.byKey(const Key('account-facts-history'));
     expect(find.descendant(of: quota, matching: stale), findsOneWidget);
@@ -1602,7 +1602,10 @@ void _expectQuotaAlignment(
     of: root,
     matching: find.byKey(const Key('provider-account-resets-account.facts')),
   );
-  final voucher = find.descendant(of: button, matching: find.text('$count'));
+  final voucher = find.descendant(
+    of: button,
+    matching: find.textContaining('$count'),
+  );
   expect(credits, findsOneWidget);
   expect(voucher, findsOneWidget);
   final creditRect = tester.getRect(credits),

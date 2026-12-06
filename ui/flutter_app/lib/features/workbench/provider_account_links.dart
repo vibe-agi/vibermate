@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
+import 'provider_account_editor.dart';
 import 'workbench_controller.dart';
 import 'control_failure_notice.dart';
 
@@ -127,6 +130,59 @@ final class _AccountLinkDialogState extends State<_AccountLinkDialog> {
                 copy: copy,
                 diagnostic: controller.inventoryErrorDiagnostic,
               ),
+            if (query.isEmpty &&
+                widget.endpoint.state == 'active' &&
+                !accounts.any(
+                  (account) =>
+                      account.isLinkedTo(widget.endpoint.id) ||
+                      account.canLinkTo(widget.endpoint),
+                )) ...[
+              const SizedBox(height: 12),
+              Container(
+                key: const Key('account-link-none-compatible'),
+                width: double.infinity,
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: context.viberColors.panelRaised,
+                  border: Border.all(color: context.viberColors.dividerSoft),
+                  borderRadius: ViberMetrics.controlRadius,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      copy('provider_accounts.link_none_compatible'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      key: const Key('account-link-add-for-service'),
+                      onPressed:
+                          _linking != null || controller.inventoryMutating
+                          ? null
+                          : () {
+                              final hostContext = Navigator.of(context).context;
+                              Navigator.pop(context);
+                              unawaited(
+                                showProviderAccountEditor(
+                                  hostContext,
+                                  controller: controller,
+                                  copy: copy,
+                                  endpoint: widget.endpoint,
+                                ),
+                              );
+                            },
+                      icon: const Icon(Icons.add, size: 15),
+                      label: Text(
+                        copy.format('provider_accounts.add_for_service', {
+                          'service': widget.endpoint.displayName,
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Flexible(
               child: candidates.isEmpty

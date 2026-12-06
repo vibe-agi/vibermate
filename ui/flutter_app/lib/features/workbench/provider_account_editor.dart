@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'account_header_policy_editor.dart';
 import 'codex_oauth_login_panel.dart';
+import 'deletion_dialog.dart';
 import 'workbench_controller.dart';
 import 'control_failure_notice.dart';
 
@@ -23,6 +25,7 @@ Future<ProviderAccount?> showProviderAccountEditor(
   required AppCopy copy,
   UpstreamEndpoint? endpoint,
   ProviderAccount? account,
+  bool initialExpandHeaders = false,
 }) => showDialog<ProviderAccount>(
   context: context,
   builder: (_) => _AccountEditorDialog(
@@ -30,6 +33,7 @@ Future<ProviderAccount?> showProviderAccountEditor(
     endpoint: endpoint,
     account: account,
     copy: copy,
+    initialExpandHeaders: initialExpandHeaders,
   ),
 );
 
@@ -38,14 +42,83 @@ Future<void> showProviderAccountDeletion(
   required WorkbenchController controller,
   required AppCopy copy,
   required ProviderAccount account,
-}) => showDialog<void>(
-  context: context,
-  builder: (_) => _DeleteAccountDialog(
-    controller: controller,
-    account: account,
-    copy: copy,
-  ),
-);
+}) {
+  var lastReferences = const <ProviderAccountReference>[];
+  return showDialog<DeletionOutcome>(
+    context: context,
+    builder: (_) => DeletionConfirmation(
+      copy: copy,
+      title: copy.format('routes.account.delete.title', {
+        'name': account.displayName,
+      }),
+      refusedTitle: copy.format('deletion.in_use_title', {
+        'name': account.displayName,
+      }),
+      subject: account.displayName,
+      consequence: copy('routes.account.delete.detail'),
+      confirmLabel: copy('routes.account.delete.action'),
+      technicalDetails:
+          '${account.id} · ${copy.format('routes.credentials.epoch', {'epoch': account.credentialEpoch})}',
+      holderLabelBuilder: (holder) => holder.label,
+      holderActionLabel: (holder) => holder.kind == 'environment_route'
+          ? copy('deletion.open_environment')
+          : null,
+      onHolderAction: (dialogContext, holder) {
+        Navigator.of(dialogContext).pop();
+        controller.selectEnvironment(holder.id);
+        controller.selectSection(WorkbenchSection.environments);
+      },
+      refusedTechnicalDetails: (_) {
+        if (lastReferences.isEmpty) return null;
+        return lastReferences
+            .map(
+              (ref) => copy.format('routes.account.delete.reference_detail', {
+                'environment': ref.environmentName,
+                'revision': ref.environmentRevision,
+                'route': ref.routeId,
+              }),
+            )
+            .join('\n');
+      },
+      onConfirm: () async {
+        final result = await controller.deleteProviderAccount(account);
+        if (result == null) {
+          throw controller.inventoryFailure;
+        }
+        lastReferences = result.references;
+        final seenEnvironments = <String>{};
+        final holders = <DeletionHolder>[];
+        for (final reference in result.references) {
+          if (seenEnvironments.add(reference.environmentId)) {
+            holders.add(
+              DeletionHolder(
+                kind: 'environment_route',
+                id: reference.environmentId,
+                label: copy.format('routes.account.delete.reference', {
+                  'environment': reference.environmentName,
+                }),
+                detail: copy.format('routes.account.delete.reference_detail', {
+                  'environment': reference.environmentName,
+                  'revision': reference.environmentRevision,
+                  'route': reference.routeId,
+                }),
+              ),
+            );
+          }
+        }
+        final extraHolders = result.referenceCount > result.references.length
+            ? result.referenceCount - result.references.length
+            : 0;
+        return DeletionOutcome(
+          deleted: result.deleted,
+          holderCount: holders.length + extraHolders,
+          holders: holders,
+          released: null,
+        );
+      },
+    ),
+  );
+}
 
 Future<void> showProviderAccountReauthorization(
   BuildContext context, {
@@ -77,56 +150,328 @@ final class _AccountReauthorizationDialog extends StatefulWidget {
 
 final class _AccountReauthorizationDialogState
     extends State<_AccountReauthorizationDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _secret = TextEditingController();
+  late final AccountHeaderPolicyDraft _headers;
+  bool _importInstead = false;
+  bool _loginActive = false;
+  bool _revealCodexAuthJSON = false;
+  bool _fileLoading = false;
+  bool _submitted = false;
+  bool _headerInvalid = false;
+  String? _fileError;
+
+  bool get _busy => widget.controller.inventoryMutating || _fileLoading;
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    constraints: const BoxConstraints(
-      maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
-    ),
-    insetPadding: ViberDialogInsets.inset,
-    titlePadding: ViberDialogInsets.title,
-    contentPadding: ViberDialogInsets.content,
-    actionsPadding: ViberDialogInsets.actions,
-    title: Text(widget.copy('provider_accounts.oauth.sign_in_again')),
-    content: SizedBox(
-      width: ViberMetrics.dialogStandardWidth,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.account.displayName,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 8),
-            _CodexOAuthIdentityCard(
-              account: widget.account.codexOAuth,
-              copy: widget.copy,
-            ),
-            const SizedBox(height: 12),
-            if (widget.account.credentialEpoch <= 0)
-              InlineNotice(
-                message: widget.copy('provider_accounts.oauth.enable_first'),
-              )
-            else
-              CodexOAuthLoginPanel.reauthorize(
-                controller: widget.controller,
-                account: widget.account,
-                copy: widget.copy,
-                onActiveChanged: (_) {},
-                onCompleted: () => Navigator.pop(context),
+  void initState() {
+    super.initState();
+    _headers = AccountHeaderPolicyDraft(
+      existingSetHeaderNames: widget.account.setHeaderNames,
+      initialDeleteHeaderNames: widget.account.deleteHeaderNames,
+    );
+  }
+
+  @override
+  void dispose() {
+    _secret.clear();
+    _secret.dispose();
+    _headers.clearSensitiveValues();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = widget.copy;
+    final hasExistingHeaders =
+        widget.account.setHeaderNames.isNotEmpty ||
+        widget.account.deleteHeaderNames.isNotEmpty;
+    return AlertDialog(
+      alignment: Alignment.topCenter,
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+      ),
+      insetPadding: const EdgeInsets.fromLTRB(
+        ViberSpacing.lg,
+        56,
+        ViberSpacing.lg,
+        ViberSpacing.lg,
+      ),
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      title: Text(copy('provider_accounts.oauth.replace')),
+      content: SizedBox(
+        width: ViberMetrics.dialogStandardWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.account.displayName,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-          ],
+              const SizedBox(height: 8),
+              _CodexOAuthIdentityCard(
+                account: widget.account.codexOAuth,
+                copy: copy,
+              ),
+              const SizedBox(height: 12),
+              if (!_importInstead) ...[
+                if (widget.account.credentialEpoch <= 0)
+                  InlineNotice(
+                    message: copy('provider_accounts.oauth.enable_first'),
+                  )
+                else
+                  CodexOAuthLoginPanel.reauthorize(
+                    controller: widget.controller,
+                    account: widget.account,
+                    copy: copy,
+                    onActiveChanged: (active) =>
+                        setState(() => _loginActive = active),
+                    onCompleted: () => Navigator.pop(context),
+                    onOpenNetworkExits: () {
+                      Navigator.pop(context);
+                      widget.controller.selectSection(
+                        WorkbenchSection.networkExits,
+                      );
+                    },
+                  ),
+                if (!_loginActive) ...[
+                  const SizedBox(height: 8),
+                  TextButton(
+                    key: const Key('account-reauth-import-instead'),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _importInstead = true;
+                            _submitted = false;
+                            _headerInvalid = false;
+                          }),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      minimumSize: const Size(0, 26),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(copy('provider_accounts.oauth.import_instead')),
+                  ),
+                ],
+              ] else ...[
+                Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      InlineNotice(
+                        key: const Key('account-editor-codex-ownership'),
+                        message: copy('routes.account.codex_ownership'),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const Key('account-editor-load-auth-json'),
+                            onPressed: _busy ? null : _loadCodexAuthJSON,
+                            icon: const Icon(Icons.upload_file, size: 16),
+                            label: Text(
+                              copy('provider_accounts.import.choose_file'),
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('account-editor-paste-auth-json'),
+                            onPressed: _busy ? null : _pasteCodexAuthJSON,
+                            icon: const Icon(Icons.content_paste, size: 16),
+                            label: Text(copy('routes.account.paste')),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (_fileError case final error?)
+                        InlineNotice(message: copy(error), error: true),
+                      CompactLabeledControl(
+                        label: copy('routes.account.codex_auth_json'),
+                        detail: copy('routes.account.codex_auth_json_hint'),
+                        child: TextFormField(
+                          key: const Key('account-editor-codex-auth-json'),
+                          controller: _secret,
+                          autofocus: true,
+                          obscureText: !_revealCodexAuthJSON,
+                          obscuringCharacter: '•',
+                          minLines: _revealCodexAuthJSON ? 5 : 1,
+                          maxLines: _revealCodexAuthJSON ? 9 : 1,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: monoStyle,
+                          decoration: InputDecoration(
+                            alignLabelWithHint: true,
+                            suffixIcon: IconButton(
+                              tooltip: copy(
+                                _revealCodexAuthJSON
+                                    ? 'common.hide_secret'
+                                    : 'common.show_secret',
+                              ),
+                              onPressed: () => setState(
+                                () => _revealCodexAuthJSON =
+                                    !_revealCodexAuthJSON,
+                              ),
+                              icon: Icon(
+                                _revealCodexAuthJSON
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                              ),
+                            ),
+                          ),
+                          validator: (raw) =>
+                              _validateCodexAuthJsonValue(raw, copy),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        copy('routes.account.secret_boundary'),
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      CompactDisclosure(
+                        toggleKey: const Key('account-reauth-headers-toggle'),
+                        label: copy('provider_accounts.headers.advanced'),
+                        initiallyExpanded: hasExistingHeaders,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: AccountHeaderPolicyEditor(
+                            accountKind: widget.account.kind,
+                            draft: _headers,
+                            copy: copy,
+                            enabled: !widget.controller.inventoryMutating,
+                          ),
+                        ),
+                      ),
+                      if (_headerInvalid) ...[
+                        const SizedBox(height: 9),
+                        InlineNotice(
+                          message: copy('routes.account.headers.validation'),
+                          error: true,
+                        ),
+                      ],
+                      if (_submitted &&
+                          widget.controller.inventoryError != null) ...[
+                        const SizedBox(height: 9),
+                        ControlFailureNotice(
+                          message: widget.controller.inventoryError!,
+                          copy: copy,
+                          diagnostic:
+                              widget.controller.inventoryErrorDiagnostic,
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                      TextButton(
+                        key: const Key('account-reauth-signin-instead'),
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _importInstead = false;
+                                _secret.clear();
+                                _fileError = null;
+                              }),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 2,
+                          ),
+                          minimumSize: const Size(0, 26),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: Text(
+                          copy('provider_accounts.oauth.sign_in_instead'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
       ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(widget.copy('common.cancel')),
-      ),
-    ],
-  );
+      actions: [
+        TextButton(
+          onPressed: _busy ? null : () => Navigator.pop(context),
+          child: Text(copy(_loginActive ? 'common.close' : 'common.cancel')),
+        ),
+        if (_importInstead)
+          FilledButton(
+            key: const Key('account-editor-save'),
+            onPressed: _busy ? null : _submitImport,
+            child: widget.controller.inventoryMutating
+                ? const SizedBox.square(
+                    dimension: 13,
+                    child: CircularProgressIndicator(strokeWidth: 1.5),
+                  )
+                : Text(copy('routes.account.replace.action')),
+          ),
+      ],
+    );
+  }
+
+  Future<void> _loadCodexAuthJSON() async {
+    setState(() {
+      _fileLoading = true;
+      _fileError = null;
+    });
+    try {
+      final text = await _pickAndDecodeCodexAuthJson(widget.copy);
+      if (text != null && mounted) {
+        setState(() {
+          _secret.text = text;
+          _revealCodexAuthJSON = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _fileError = 'provider_accounts.import.failed');
+      }
+    } finally {
+      if (mounted) setState(() => _fileLoading = false);
+    }
+  }
+
+  Future<void> _pasteCodexAuthJSON() async {
+    final value = await Clipboard.getData('text/plain');
+    if (!mounted || value?.text == null) return;
+    setState(() => _secret.text = value!.text!);
+  }
+
+  Future<void> _submitImport() async {
+    if (!_formKey.currentState!.validate()) return;
+    late final ProviderAccountHeaderPolicy headerPolicy;
+    try {
+      headerPolicy = _headers.build(accountKind: widget.account.kind);
+    } on ControlContractException {
+      setState(() => _headerInvalid = true);
+      return;
+    }
+    setState(() => _submitted = true);
+    final secret = _secret.text;
+    final result = await widget.controller.replaceProviderAccountCredential(
+      account: widget.account,
+      secret: '',
+      codexAuthJson: secret,
+      headerPolicy: headerPolicy,
+    );
+    _secret.clear();
+    _headers.clearSensitiveValues();
+    if (!mounted) return;
+    if (result != null) {
+      Navigator.pop(context);
+    } else {
+      setState(() {});
+    }
+  }
 }
 
 final class ProviderAccountRow extends StatelessWidget {
@@ -138,15 +483,19 @@ final class ProviderAccountRow extends StatelessWidget {
     required this.busy,
     required this.onReplace,
     required this.onDelete,
-    this.onRefreshQuota,
     this.onSignInAgain,
+    this.onRenewNow,
+    this.onRetryUnavailable,
     this.onEditNote,
     this.onAutomaticRefreshChanged,
     this.quota,
     this.service,
+    this.showServiceColumn = true,
+    this.secondaryLine,
+    this.usageLine,
     this.onToggleDetails,
     this.detailsExpanded = false,
-    this.refreshingQuota = false,
+    this.highlighted = false,
   });
 
   final ProviderAccount account;
@@ -155,31 +504,42 @@ final class ProviderAccountRow extends StatelessWidget {
   final bool busy;
   final VoidCallback onReplace;
   final VoidCallback onDelete;
-  final VoidCallback? onRefreshQuota;
   final VoidCallback? onSignInAgain;
+  final VoidCallback? onRenewNow;
+  final VoidCallback? onRetryUnavailable;
   final VoidCallback? onEditNote;
   final ValueChanged<bool>? onAutomaticRefreshChanged;
   final Widget? quota;
   final Widget? service;
+  final bool showServiceColumn;
+  final Widget? secondaryLine;
+  final Widget? usageLine;
   final VoidCallback? onToggleDetails;
   final bool detailsExpanded;
-  final bool refreshingQuota;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final oauth = account.codexOAuth;
-    final credentialLabel = oauth != null
-        ? copy('routes.account.oauth_state.${oauth.state}')
+    final isOAuth = account.kind == 'codex_oauth';
+    final credentialLabel = isOAuth && oauth != null
+        ? (!account.usable
+              ? copy('routes.account.oauth_state.reconnect_required')
+              : copy('routes.account.oauth_state.${oauth.state}'))
         : account.usable
         ? copy('routes.credentials.ready')
+        : account.credentialState == 'credential_missing'
+        ? copy('routes.credentials.missing')
         : copy('routes.credentials.unavailable');
-    final credentialColor = oauth?.state == 'reconnect_required'
-        ? context.viberColors.danger
-        : oauth?.state == 'refresh_due'
-        ? context.viberColors.warning
+    final credentialColor =
+        (isOAuth && (oauth?.state == 'reconnect_required' || !account.usable))
+        ? colors.danger
+        : isOAuth && oauth?.state == 'refresh_due'
+        ? colors.warning
         : account.usable
-        ? context.viberColors.verified
-        : context.viberColors.danger;
+        ? colors.verified
+        : colors.danger;
     final kindLabel = copy.localized('routes.account.kind', account.kind);
     final accountIdentity =
         oauth?.email ??
@@ -189,25 +549,106 @@ final class ProviderAccountRow extends StatelessWidget {
     final plan = oauth?.planType ?? account.tokenInfo?.planType;
     final showIdentity =
         accountIdentity != null && accountIdentity != account.displayName;
-    final healthStatus = Tooltip(
-      message: credentialLabel,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.circle, size: 6, color: credentialColor),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              credentialLabel,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(
+    Widget? stateAction;
+    if (isOAuth) {
+      if (!account.usable || oauth?.state == 'reconnect_required') {
+        if (onSignInAgain != null) {
+          stateAction = TextButton(
+            key: Key('account-sign-in-again-${account.id}'),
+            onPressed: busy ? null : onSignInAgain,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.danger,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              minimumSize: const Size(0, 24),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: Theme.of(
                 context,
-              ).textTheme.bodySmall?.copyWith(color: credentialColor),
+              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
             ),
+            child: Text(copy('provider_accounts.oauth.sign_in_again')),
+          );
+        }
+      } else if (oauth?.state == 'refresh_due' &&
+          !account.automaticRefresh &&
+          onRenewNow != null) {
+        stateAction = TextButton(
+          key: Key('account-renew-now-${account.id}'),
+          onPressed: busy ? null : onRenewNow,
+          style: TextButton.styleFrom(
+            foregroundColor: colors.warning,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            minimumSize: const Size(0, 24),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
           ),
-        ],
-      ),
+          child: Text(copy('provider_accounts.oauth.renew_now')),
+        );
+      }
+    } else if (!account.usable) {
+      if (account.credentialState == 'credential_missing') {
+        stateAction = TextButton(
+          key: Key('account-replace-missing-${account.id}'),
+          onPressed: busy ? null : onReplace,
+          style: TextButton.styleFrom(
+            foregroundColor: colors.danger,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+            minimumSize: const Size(0, 24),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          child: Text(copy('routes.credentials.missing_action')),
+        );
+      } else if (onRetryUnavailable != null) {
+        stateAction = Tooltip(
+          message: copy('routes.credentials.unavailable_hint'),
+          child: TextButton(
+            key: Key('account-retry-unavailable-${account.id}'),
+            onPressed: busy ? null : onRetryUnavailable,
+            style: TextButton.styleFrom(
+              foregroundColor: colors.warning,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              minimumSize: const Size(0, 24),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            child: Text(copy('routes.credentials.unavailable_action')),
+          ),
+        );
+      }
+    }
+    final healthStatus = Wrap(
+      spacing: 6,
+      runSpacing: 2,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Tooltip(
+          message: credentialLabel,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.circle, size: 6, color: credentialColor),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  credentialLabel,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: credentialColor),
+                ),
+              ),
+            ],
+          ),
+        ),
+        ?stateAction,
+      ],
     );
     final table = !compact && quota != null;
     final status = account.supportsAutomaticRefresh
@@ -252,9 +693,9 @@ final class ProviderAccountRow extends StatelessWidget {
               message: copy('provider_accounts.automatic_refresh.unsupported'),
               child: Text(
                 '—',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: context.viberColors.textFaint,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall?.copyWith(color: colors.textFaint),
               ),
             ),
           )
@@ -262,24 +703,14 @@ final class ProviderAccountRow extends StatelessWidget {
     final actions = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (onRefreshQuota != null)
-          IconButton(
-            key: Key('account-quota-refresh-${account.id}'),
-            tooltip: copy('provider_accounts.quota.refresh'),
-            onPressed: busy || !account.usable ? null : onRefreshQuota,
-            constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            padding: const EdgeInsets.all(4),
-            icon: refreshingQuota
-                ? const SizedBox.square(
-                    dimension: 15,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh, size: 16),
-          ),
         IconButton(
           key: Key('account-update-${account.id}'),
           onPressed: busy ? null : onReplace,
-          tooltip: copy('routes.update_credential'),
+          tooltip: copy(
+            isOAuth
+                ? 'provider_accounts.oauth.replace'
+                : 'routes.update_credential',
+          ),
           constraints: const BoxConstraints.tightFor(width: 32, height: 32),
           padding: const EdgeInsets.all(4),
           icon: const Icon(Icons.key_outlined, size: 16),
@@ -328,7 +759,7 @@ final class ProviderAccountRow extends StatelessWidget {
                   color: credentialColor.withValues(alpha: .12),
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: account.kind == 'codex_oauth'
+                child: isOAuth
                     ? SvgPicture.asset(
                         AgentIdentity.codex.assetPath,
                         width: 20,
@@ -357,7 +788,7 @@ final class ProviderAccountRow extends StatelessWidget {
                     vertical: 1,
                   ),
                   decoration: BoxDecoration(
-                    color: context.viberColors.panelRaised,
+                    color: colors.panelRaised,
                     borderRadius: ViberMetrics.controlRadius,
                   ),
                   child: Text(
@@ -366,7 +797,7 @@ final class ProviderAccountRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: context.viberColors.textMuted,
+                      color: colors.textMuted,
                       height: 1.2,
                     ),
                   ),
@@ -383,6 +814,7 @@ final class ProviderAccountRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Flexible(
                       child: Text(
@@ -403,8 +835,8 @@ final class ProviderAccountRow extends StatelessWidget {
                               : 'provider_accounts.note.edit',
                         ),
                         constraints: const BoxConstraints.tightFor(
-                          width: 28,
-                          height: 28,
+                          width: 24,
+                          height: 24,
                         ),
                         padding: EdgeInsets.zero,
                         icon: const Icon(Icons.edit_note_outlined, size: 16),
@@ -414,57 +846,39 @@ final class ProviderAccountRow extends StatelessWidget {
                 ),
                 if (showIdentity) ...[
                   const SizedBox(height: 2),
-                  Row(
-                    children: [
-                      if (showIdentity)
-                        Expanded(
-                          child: Tooltip(
-                            message: accountIdentity,
-                            child: Text(
-                              accountIdentity,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: context.viberColors.textMuted,
-                                  ),
-                            ),
-                          ),
-                        ),
-                    ],
+                  Tooltip(
+                    message: accountIdentity,
+                    child: Text(
+                      accountIdentity,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: colors.textMuted),
+                    ),
                   ),
                 ],
+                if (secondaryLine != null) ...[
+                  const SizedBox(height: 2),
+                  secondaryLine!,
+                ],
                 if (account.note.isNotEmpty) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     account.note,
                     key: Key('account-note-text-${account.id}'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.viberColors.textFaint,
-                    ),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: colors.textFaint),
                   ),
                 ],
-                if (!account.supportsAutomaticRefresh ||
-                    !account.usable ||
-                    oauth?.state != 'ready') ...[
-                  const SizedBox(height: 4),
-                  healthStatus,
-                ],
-                if (account.kind == 'codex_oauth' && onSignInAgain != null) ...[
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: Key('account-sign-in-again-${account.id}'),
-                      onPressed: busy ? null : onSignInAgain,
-                      icon: const Icon(Icons.login, size: 16),
-                      label: Text(
-                        copy('provider_accounts.oauth.sign_in_again'),
-                      ),
-                    ),
-                  ),
+                const SizedBox(height: 3),
+                healthStatus,
+                if (usageLine != null) ...[
+                  const SizedBox(height: 2),
+                  usageLine!,
                 ],
               ],
             ),
@@ -472,24 +886,28 @@ final class ProviderAccountRow extends StatelessWidget {
         ),
       ],
     );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 11, 6, 6),
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 240),
+      color: highlighted ? colors.selection : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: LayoutBuilder(
         builder: (context, constraints) {
           if (table) {
             return Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(flex: 30, child: identityBlock),
-                const SizedBox(width: 16),
-                SizedBox(width: 128, child: status),
-                const SizedBox(width: 16),
+                Expanded(flex: 32, child: identityBlock),
+                const SizedBox(width: 14),
+                SizedBox(width: 120, child: status),
+                const SizedBox(width: 14),
                 Expanded(flex: 42, child: quota!),
-                const SizedBox(width: 16),
-                SizedBox(width: 150, child: service),
+                if (showServiceColumn) ...[
+                  const SizedBox(width: 14),
+                  SizedBox(width: 150, child: service),
+                ],
                 const SizedBox(width: 8),
                 SizedBox(
-                  width: 128,
+                  width: 100,
                   child: Align(
                     alignment: Alignment.centerRight,
                     child: actions,
@@ -541,32 +959,39 @@ final class _AccountEditorDialog extends StatefulWidget {
     required this.endpoint,
     required this.account,
     required this.copy,
+    this.initialExpandHeaders = false,
   });
 
   final WorkbenchController controller;
   final UpstreamEndpoint? endpoint;
   final ProviderAccount? account;
   final AppCopy copy;
+  final bool initialExpandHeaders;
 
   @override
   State<_AccountEditorDialog> createState() => _AccountEditorDialogState();
 }
 
-enum _AccountEntryMethod { oauth, importFile, manual }
+enum _AccountEntryMethod { oauth, manual, importFile }
 
 final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
   final _formKey = GlobalKey<FormState>();
+  final _scrollController = ScrollController();
+  final _headersSectionKey = GlobalKey();
   late final TextEditingController _name;
   final _secret = TextEditingController();
   late String _kind;
   late UpstreamEndpoint _endpoint;
   late final AccountHeaderPolicyDraft _headers;
+  bool _linkOnCreate = true;
+  bool _headersDirty = false;
   bool _submitted = false;
   bool _headerInvalid = false;
   bool _revealCodexAuthJSON = false;
   late _AccountEntryMethod _method;
   bool _loginActive = false;
   bool _fileLoading = false;
+  bool _allowClose = false;
   String? _fileError;
 
   bool get _replacing => widget.account != null;
@@ -586,21 +1011,59 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
       _supportsMethod(_endpoint, _AccountEntryMethod.oauth);
   bool get _browserLogin => !_replacing && _method == _AccountEntryMethod.oauth;
   bool get _busy => widget.controller.inventoryMutating || _fileLoading;
+  bool get _showChatGPTBearerHint =>
+      !_codexOAuth &&
+      _kind == 'bearer_token' &&
+      isChatGPTCodexOrigin(_endpoint.origin);
+  bool get _hasExistingHeaders =>
+      (widget.account?.setHeaderNames.isNotEmpty ?? false) ||
+      (widget.account?.deleteHeaderNames.isNotEmpty ?? false);
+  bool get _headersAutoOpen =>
+      widget.initialExpandHeaders ||
+      _hasExistingHeaders ||
+      _showChatGPTBearerHint;
+  bool get _dirty {
+    if (_loginActive) return true;
+    if (_secret.text.isNotEmpty || _headersDirty) return true;
+    if (!_replacing && _name.text.trim().isNotEmpty) return true;
+    return false;
+  }
 
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.account?.displayName ?? '');
-    _endpoint =
-        widget.endpoint ??
-        widget.controller.data!.endpoints.firstWhere(
-          (endpoint) => widget.account == null
-              ? endpoint.id ==
-                    (widget.controller.selectedEndpointId ??
-                        'target.codex.official')
-              : endpoint.origin.toString() == widget.account!.credentialOrigin,
-          orElse: () => widget.controller.data!.endpoints.first,
-        );
+    _name.addListener(_fieldChanged);
+    _secret.addListener(_fieldChanged);
+    final endpoints = widget.controller.data!.endpoints;
+    if (widget.account != null) {
+      _endpoint = endpoints.firstWhere(
+        (endpoint) =>
+            endpoint.origin.toString() == widget.account!.credentialOrigin,
+        orElse: () => endpoints.first,
+      );
+    } else if (widget.endpoint != null) {
+      _endpoint = widget.endpoint!;
+    } else {
+      // Do not read selectedEndpointId; prefer ChatGPT Codex when active and
+      // eligible so opening Add account from the header lands on sign-in.
+      _endpoint =
+          endpoints
+              .where(
+                (endpoint) =>
+                    endpoint.id == 'target.codex.official' &&
+                    _supportsMethod(endpoint, _AccountEntryMethod.oauth),
+              )
+              .firstOrNull ??
+          endpoints
+              .where(
+                (endpoint) =>
+                    _supportsMethod(endpoint, _AccountEntryMethod.oauth),
+              )
+              .firstOrNull ??
+          endpoints.where((e) => e.state == 'active').firstOrNull ??
+          endpoints.first;
+    }
     _kind = widget.account?.kind ?? _endpoint.accountKinds.first;
     _method = _replacing
         ? (_codexOAuth
@@ -614,22 +1077,65 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
         _endpoint = _availableEndpoints.firstOrNull ?? _endpoint;
       }
       _kind = _method == _AccountEntryMethod.manual
-          ? _endpoint.accountKinds.firstWhere((kind) => kind != 'codex_oauth')
+          ? _endpoint.accountKinds.firstWhere(
+              (kind) => kind != 'codex_oauth',
+              orElse: () => _endpoint.accountKinds.first,
+            )
           : 'codex_oauth';
     }
     _headers = AccountHeaderPolicyDraft(
       existingSetHeaderNames: widget.account?.setHeaderNames ?? const [],
       initialDeleteHeaderNames: widget.account?.deleteHeaderNames ?? const [],
     );
+    if (widget.initialExpandHeaders) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final ctx = _headersSectionKey.currentContext;
+        if (ctx != null && mounted) {
+          Scrollable.ensureVisible(
+            ctx,
+            duration: const Duration(milliseconds: 220),
+          );
+        }
+      });
+    }
+  }
+
+  void _fieldChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _name.removeListener(_fieldChanged);
+    _secret.removeListener(_fieldChanged);
+    _scrollController.dispose();
     _secret.clear();
     _secret.dispose();
     _name.dispose();
     _headers.clearSensitiveValues();
     super.dispose();
+  }
+
+  Future<void> _requestClose() async {
+    if (_busy) return;
+    if (!_dirty) {
+      setState(() => _allowClose = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).pop();
+      });
+      return;
+    }
+    final discard = await confirmDiscardChanges(
+      context,
+      copy: widget.copy,
+      name: _name.text.trim(),
+      title: widget.copy('provider_accounts.discard.account'),
+    );
+    if (!mounted || !discard) return;
+    setState(() => _allowClose = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
   }
 
   @override
@@ -639,360 +1145,461 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
     final serviceAvailable = availableEndpoints.any(
       (endpoint) => endpoint.id == _endpoint.id,
     );
-    return AlertDialog(
-      constraints: const BoxConstraints(
-        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
-      ),
-      insetPadding: ViberDialogInsets.inset,
-      titlePadding: ViberDialogInsets.title,
-      contentPadding: ViberDialogInsets.content,
-      actionsPadding: ViberDialogInsets.actions,
-      title: Text(
-        _replacing
-            ? copy.format('routes.account.replace.title', {
-                'name': widget.account!.displayName,
-              })
-            : copy('routes.account.create.title'),
-      ),
-      content: SizedBox(
-        key: const Key('account-editor-frame'),
-        width: ViberMetrics.dialogStandardWidth,
-        child: Form(
-          key: _formKey,
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (!_replacing) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<_AccountEntryMethod>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
-                          value: _AccountEntryMethod.oauth,
-                          label: Text(
-                            copy('provider_accounts.entry.oauth'),
-                            key: const Key('account-entry-oauth'),
+    return PopScope<ProviderAccount?>(
+      canPop: _allowClose || !_dirty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_requestClose());
+      },
+      child: AlertDialog(
+        alignment: Alignment.topCenter,
+        constraints: const BoxConstraints(
+          maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+        ),
+        insetPadding: const EdgeInsets.fromLTRB(
+          ViberSpacing.lg,
+          56,
+          ViberSpacing.lg,
+          ViberSpacing.lg,
+        ),
+        titlePadding: ViberDialogInsets.title,
+        contentPadding: ViberDialogInsets.content,
+        actionsPadding: ViberDialogInsets.actions,
+        title: Text(
+          _replacing
+              ? copy.format('routes.account.replace.title', {
+                  'name': widget.account!.displayName,
+                })
+              : copy('routes.account.create.title'),
+        ),
+        content: SizedBox(
+          key: const Key('account-editor-frame'),
+          width: ViberMetrics.dialogStandardWidth,
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (!_replacing) ...[
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compactTabs = constraints.maxWidth < 360;
+                        return SizedBox(
+                          width: double.infinity,
+                          child: SegmentedButton<_AccountEntryMethod>(
+                            showSelectedIcon: false,
+                            segments: [
+                              ButtonSegment(
+                                value: _AccountEntryMethod.oauth,
+                                label: Text(
+                                  copy('provider_accounts.entry.oauth'),
+                                  key: const Key('account-entry-oauth'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: _AccountEntryMethod.manual,
+                                label: Text(
+                                  copy(
+                                    compactTabs
+                                        ? 'provider_accounts.entry.manual_short'
+                                        : 'provider_accounts.entry.manual',
+                                  ),
+                                  key: const Key('account-entry-manual'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              ButtonSegment(
+                                value: _AccountEntryMethod.importFile,
+                                label: Text(
+                                  copy(
+                                    compactTabs
+                                        ? 'provider_accounts.entry.import_short'
+                                        : 'provider_accounts.entry.import',
+                                  ),
+                                  key: const Key('account-entry-import'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                            selected: {_method},
+                            onSelectionChanged: _busy || _loginActive
+                                ? null
+                                : (value) => _changeMethod(value.single),
                           ),
-                        ),
-                        ButtonSegment(
-                          value: _AccountEntryMethod.importFile,
-                          label: Text(
-                            copy('provider_accounts.entry.import'),
-                            key: const Key('account-entry-import'),
-                          ),
-                        ),
-                        ButtonSegment(
-                          value: _AccountEntryMethod.manual,
-                          label: Text(
-                            copy('provider_accounts.entry.manual'),
-                            key: const Key('account-entry-manual'),
-                          ),
-                        ),
-                      ],
-                      selected: {_method},
-                      onSelectionChanged: _busy || _loginActive
-                          ? null
-                          : (value) => _changeMethod(value.single),
+                        );
+                      },
                     ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
-                if (!_replacing)
-                  CompactLabeledControl(
-                    label: copy('provider_accounts.service'),
-                    child: CompactSelectField<String>(
-                      key: const Key('account-editor-service'),
-                      initialValue: serviceAvailable ? _endpoint.id : null,
-                      isExpanded: true,
-                      items: [
-                        for (final endpoint in availableEndpoints)
-                          DropdownMenuItem(
-                            value: endpoint.id,
-                            child: Text(endpoint.displayName),
-                          ),
-                      ],
-                      onChanged:
-                          _busy || _loginActive || availableEndpoints.isEmpty
-                          ? null
-                          : (value) => setState(() {
-                              _endpoint = widget.controller.data!.endpoints
-                                  .firstWhere(
-                                    (endpoint) => endpoint.id == value,
-                                  );
-                              _kind = _method == _AccountEntryMethod.manual
-                                  ? _endpoint.accountKinds.firstWhere(
-                                      (kind) => kind != 'codex_oauth',
-                                    )
-                                  : 'codex_oauth';
-                              _secret.clear();
-                              _headerInvalid = false;
-                            }),
-                    ),
-                  )
-                else
-                  _AuthorityLine(
-                    icon: Icons.hub_outlined,
-                    label: copy('routes.account.kind.${widget.account!.kind}'),
-                    detail: widget.account!.credentialOrigin,
-                  ),
-                const SizedBox(height: 8),
-                if (!_replacing) ...[
-                  if (_method == _AccountEntryMethod.manual) ...[
+                    const SizedBox(height: 16),
+                  ],
+                  if (!_replacing) ...[
                     CompactLabeledControl(
-                      label: copy('routes.account.kind'),
+                      label: copy('provider_accounts.service'),
+                      detail: copy('provider_accounts.service.detail'),
                       child: CompactSelectField<String>(
-                        key: const Key('account-editor-kind'),
-                        initialValue: _kind,
+                        key: const Key('account-editor-service'),
+                        initialValue: serviceAvailable ? _endpoint.id : null,
                         isExpanded: true,
                         items: [
-                          for (final kind in _endpoint.accountKinds)
-                            if (kind != 'codex_oauth')
-                              DropdownMenuItem(
-                                value: kind,
-                                child: Text(copy('routes.account.kind.$kind')),
-                              ),
+                          for (final endpoint in availableEndpoints)
+                            DropdownMenuItem(
+                              value: endpoint.id,
+                              child: Text(endpoint.displayName),
+                            ),
                         ],
-                        onChanged: (value) => setState(() {
-                          _kind = value!;
-                          _secret.clear();
-                          _headerInvalid = false;
-                        }),
+                        onChanged:
+                            _busy || _loginActive || availableEndpoints.isEmpty
+                            ? null
+                            : (value) => setState(() {
+                                _endpoint = widget.controller.data!.endpoints
+                                    .firstWhere(
+                                      (endpoint) => endpoint.id == value,
+                                    );
+                                _kind = _method == _AccountEntryMethod.manual
+                                    ? _endpoint.accountKinds.firstWhere(
+                                        (kind) => kind != 'codex_oauth',
+                                      )
+                                    : 'codex_oauth';
+                                _secret.clear();
+                                _headerInvalid = false;
+                              }),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      copy('routes.account.transport.$_kind'),
-                      key: const Key('account-editor-auth-transport'),
-                      style: monoStyle.copyWith(
-                        color: context.viberColors.textMuted,
+                    if (serviceAvailable) ...[
+                      const SizedBox(height: 4),
+                      CompactCheckboxField(
+                        key: const Key('account-editor-link-on-create'),
+                        value: _linkOnCreate,
+                        label: copy('provider_accounts.link_on_create'),
+                        description: copy.format(
+                          'provider_accounts.link_on_create.detail',
+                          {'service': _endpoint.displayName},
+                        ),
+                        onChanged: _busy || _loginActive
+                            ? null
+                            : (value) => setState(() => _linkOnCreate = value),
+                      ),
+                    ],
+                  ] else
+                    _AuthorityLine(
+                      icon: Icons.hub_outlined,
+                      label: copy(
+                        'routes.account.kind.${widget.account!.kind}',
+                      ),
+                      detail: widget.account!.credentialOrigin,
+                    ),
+                  const SizedBox(height: 8),
+                  if (!_replacing) ...[
+                    if (_method == _AccountEntryMethod.manual) ...[
+                      CompactLabeledControl(
+                        label: copy('routes.account.kind'),
+                        child: CompactSelectField<String>(
+                          key: const Key('account-editor-kind'),
+                          initialValue: _kind,
+                          isExpanded: true,
+                          items: [
+                            for (final kind in _endpoint.accountKinds)
+                              if (kind != 'codex_oauth')
+                                DropdownMenuItem(
+                                  value: kind,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          copy('routes.account.kind.$kind'),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Text(
+                                        copy('routes.account.transport.$kind'),
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall
+                                            ?.copyWith(
+                                              color:
+                                                  context.viberColors.textFaint,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                          ],
+                          selectedItemBuilder: (context, selected) => Text(
+                            copy(
+                              'routes.account.kind.${selected.value ?? _kind}',
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onChanged: (value) => setState(() {
+                            _kind = value!;
+                            _secret.clear();
+                            _headerInvalid = false;
+                          }),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        copy('routes.account.kind_hint.$_kind'),
+                        key: const Key('account-editor-kind-hint'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.viberColors.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                    CompactLabeledControl(
+                      label: copy(
+                        _browserLogin
+                            ? 'provider_accounts.oauth.name'
+                            : 'routes.account.name',
+                      ),
+                      child: TextFormField(
+                        key: const Key('account-editor-name'),
+                        controller: _name,
+                        enabled: !_loginActive,
+                        maxLength: 256,
+                        textAlignVertical: TextAlignVertical.center,
+                        decoration: InputDecoration(
+                          counterText: '',
+                          hintText: copy('routes.account.name.placeholder'),
+                        ),
+                        validator: (value) =>
+                            !_browserLogin &&
+                                (value == null || value.trim().isEmpty)
+                            ? copy('routes.validation.required')
+                            : null,
                       ),
                     ),
                     const SizedBox(height: 8),
                   ],
-                  CompactLabeledControl(
-                    label: copy(
-                      _browserLogin
-                          ? 'provider_accounts.oauth.name'
-                          : 'routes.account.name',
-                    ),
-                    child: TextFormField(
-                      key: const Key('account-editor-name'),
-                      controller: _name,
-                      enabled: !_loginActive,
-                      maxLength: 256,
-                      textAlignVertical: TextAlignVertical.center,
-                      decoration: const InputDecoration(counterText: ''),
-                      validator: (value) =>
-                          !_browserLogin &&
-                              (value == null || value.trim().isEmpty)
-                          ? copy('routes.validation.required')
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                if (!_replacing &&
-                    _method != _AccountEntryMethod.manual &&
-                    !_supportsOAuth)
-                  InlineNotice(
-                    key: const Key('account-editor-oauth-unavailable'),
-                    message: copy('provider_accounts.oauth.unsupported'),
-                  ),
-                if (_browserLogin && _supportsOAuth)
-                  CodexOAuthLoginPanel(
-                    controller: widget.controller,
-                    endpoint: _endpoint,
-                    displayName: () => _name.text,
-                    copy: copy,
-                    onActiveChanged: (active) =>
-                        setState(() => _loginActive = active),
-                    onCompleted: () {
-                      final created = widget.controller.data?.accounts
-                          .where(
-                            (candidate) =>
-                                candidate.isLinkedTo(_endpoint.id) &&
-                                candidate.usable,
-                          )
-                          .lastOrNull;
-                      Navigator.pop(context, created);
-                    },
-                  ),
-                if (!_browserLogin) ...[
-                  if (_replacing && _codexOAuth) ...[
-                    _CodexOAuthIdentityCard(
-                      account: widget.account!.codexOAuth,
-                      copy: copy,
-                    ),
-                    const SizedBox(height: 10),
-                  ],
-                  if (_codexOAuth) ...[
+                  if (!_replacing &&
+                      _method != _AccountEntryMethod.manual &&
+                      !_supportsOAuth)
                     InlineNotice(
-                      key: const Key('account-editor-codex-ownership'),
-                      message: copy('routes.account.codex_ownership'),
+                      key: const Key('account-editor-oauth-unavailable'),
+                      message: copy('provider_accounts.oauth.unsupported'),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton.icon(
-                          key: const Key('account-editor-load-auth-json'),
-                          onPressed: _busy ? null : _loadCodexAuthJSON,
-                          icon: const Icon(Icons.upload_file, size: 16),
-                          label: Text(
-                            copy('provider_accounts.import.choose_file'),
-                          ),
-                        ),
-                        TextButton.icon(
-                          key: const Key('account-editor-paste-auth-json'),
-                          onPressed: _busy ? null : _pasteCodexAuthJSON,
-                          icon: const Icon(Icons.content_paste, size: 16),
-                          label: Text(copy('routes.account.paste')),
-                        ),
-                      ],
+                  if (_browserLogin && _supportsOAuth)
+                    CodexOAuthLoginPanel(
+                      controller: widget.controller,
+                      endpoint: _endpoint,
+                      displayName: () => _name.text,
+                      linkToService: () => _linkOnCreate,
+                      copy: copy,
+                      onActiveChanged: (active) =>
+                          setState(() => _loginActive = active),
+                      onCreatedAccount: (created) {
+                        _allowClose = true;
+                        Navigator.pop(context, created);
+                      },
+                      onCompleted: () {
+                        _allowClose = true;
+                        Navigator.pop(context);
+                      },
+                      onOpenNetworkExits: () {
+                        _allowClose = true;
+                        Navigator.pop(context);
+                        widget.controller.selectSection(
+                          WorkbenchSection.networkExits,
+                        );
+                      },
                     ),
-                    const SizedBox(height: 10),
-                    if (_fileError case final error?)
-                      InlineNotice(message: copy(error), error: true),
-                    CompactLabeledControl(
-                      label: copy('routes.account.codex_auth_json'),
-                      detail: copy('routes.account.codex_auth_json_hint'),
-                      child: TextFormField(
-                        key: const Key('account-editor-codex-auth-json'),
-                        controller: _secret,
-                        autofocus: _replacing,
-                        obscureText: !_revealCodexAuthJSON,
-                        obscuringCharacter: '•',
-                        minLines: _revealCodexAuthJSON ? 5 : 1,
-                        maxLines: _revealCodexAuthJSON ? 9 : 1,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        style: monoStyle,
-                        decoration: InputDecoration(
-                          alignLabelWithHint: true,
-                          suffixIcon: IconButton(
-                            tooltip: copy(
-                              _revealCodexAuthJSON
-                                  ? 'common.hide_secret'
-                                  : 'common.show_secret',
-                            ),
-                            onPressed: () => setState(
-                              () =>
-                                  _revealCodexAuthJSON = !_revealCodexAuthJSON,
-                            ),
-                            icon: Icon(
-                              _revealCodexAuthJSON
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
+                  if (!_browserLogin) ...[
+                    if (_replacing && _codexOAuth) ...[
+                      _CodexOAuthIdentityCard(
+                        account: widget.account!.codexOAuth,
+                        copy: copy,
+                      ),
+                      const SizedBox(height: 10),
+                    ],
+                    if (_codexOAuth) ...[
+                      InlineNotice(
+                        key: const Key('account-editor-codex-ownership'),
+                        message: copy('routes.account.codex_ownership'),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const Key('account-editor-load-auth-json'),
+                            onPressed: _busy ? null : _loadCodexAuthJSON,
+                            icon: const Icon(Icons.upload_file, size: 16),
+                            label: Text(
+                              copy('provider_accounts.import.choose_file'),
                             ),
                           ),
+                          TextButton.icon(
+                            key: const Key('account-editor-paste-auth-json'),
+                            onPressed: _busy ? null : _pasteCodexAuthJSON,
+                            icon: const Icon(Icons.content_paste, size: 16),
+                            label: Text(copy('routes.account.paste')),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (_fileError case final error?)
+                        InlineNotice(message: copy(error), error: true),
+                      CompactLabeledControl(
+                        label: copy('routes.account.codex_auth_json'),
+                        detail: copy('routes.account.codex_auth_json_hint'),
+                        child: TextFormField(
+                          key: const Key('account-editor-codex-auth-json'),
+                          controller: _secret,
+                          autofocus: _replacing,
+                          obscureText: !_revealCodexAuthJSON,
+                          obscuringCharacter: '•',
+                          minLines: _revealCodexAuthJSON ? 5 : 1,
+                          maxLines: _revealCodexAuthJSON ? 9 : 1,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          style: monoStyle,
+                          decoration: InputDecoration(
+                            alignLabelWithHint: true,
+                            suffixIcon: IconButton(
+                              tooltip: copy(
+                                _revealCodexAuthJSON
+                                    ? 'common.hide_secret'
+                                    : 'common.show_secret',
+                              ),
+                              onPressed: () => setState(
+                                () => _revealCodexAuthJSON =
+                                    !_revealCodexAuthJSON,
+                              ),
+                              icon: Icon(
+                                _revealCodexAuthJSON
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
+                              ),
+                            ),
+                          ),
+                          validator: _validateCodexAuthJSON,
                         ),
-                        validator: _validateCodexAuthJSON,
                       ),
-                    ),
-                  ] else
-                    CompactLabeledControl(
-                      label: copy(
-                        _kind == 'bearer_token'
-                            ? 'routes.account.bearer_token'
-                            : 'routes.account.api_key',
+                    ] else
+                      CompactLabeledControl(
+                        label: copy(
+                          _kind == 'bearer_token'
+                              ? 'routes.account.bearer_token'
+                              : 'routes.account.api_key',
+                        ),
+                        child: TextFormField(
+                          key: const Key('account-editor-secret'),
+                          controller: _secret,
+                          autofocus: _replacing && !widget.initialExpandHeaders,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textAlignVertical: TextAlignVertical.center,
+                          decoration: const InputDecoration(),
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return copy(
+                                _kind == 'bearer_token'
+                                    ? 'routes.validation.bearer_required'
+                                    : 'routes.validation.api_key_required',
+                              );
+                            }
+                            return value.contains(RegExp(r'[\u0000\r\n]'))
+                                ? copy('routes.validation.secret')
+                                : null;
+                          },
+                        ),
                       ),
-                      child: TextFormField(
-                        key: const Key('account-editor-secret'),
-                        controller: _secret,
-                        autofocus: _replacing,
-                        obscureText: true,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textAlignVertical: TextAlignVertical.center,
-                        decoration: const InputDecoration(),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return copy(
-                              _kind == 'bearer_token'
-                                  ? 'routes.validation.bearer_required'
-                                  : 'routes.validation.api_key_required',
-                            );
-                          }
-                          return value.contains(RegExp(r'[\u0000\r\n]'))
-                              ? copy('routes.validation.secret')
-                              : null;
-                        },
+                    const SizedBox(height: 10),
+                    if (_showChatGPTBearerHint) ...[
+                      Text(
+                        copy('routes.account.chatgpt_hint'),
+                        key: const Key('account-editor-chatgpt-hint'),
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                    ),
-                  const SizedBox(height: 10),
-                  if (!_codexOAuth &&
-                      _kind == 'bearer_token' &&
-                      isChatGPTCodexOrigin(_endpoint.origin)) ...[
+                      const SizedBox(height: 10),
+                    ],
                     Text(
-                      copy('routes.account.chatgpt_hint'),
-                      key: const Key('account-editor-chatgpt-hint'),
+                      copy('routes.account.secret_boundary'),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     const SizedBox(height: 10),
+                    const Divider(height: 1),
+                    const SizedBox(height: 6),
+                    KeyedSubtree(
+                      key: _headersSectionKey,
+                      child: CompactDisclosure(
+                        key: ValueKey('headers-disclosure-$_headersAutoOpen'),
+                        toggleKey: const Key('account-editor-headers-toggle'),
+                        label: copy('provider_accounts.headers.advanced'),
+                        initiallyExpanded: _headersAutoOpen,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: AccountHeaderPolicyEditor(
+                            accountKind: _kind,
+                            draft: _headers,
+                            copy: copy,
+                            enabled: !widget.controller.inventoryMutating,
+                            onChanged: () {
+                              if (!_headersDirty) {
+                                setState(() => _headersDirty = true);
+                              }
+                            },
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
-                  Text(
-                    copy('routes.account.secret_boundary'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 10),
-                  const Divider(height: 1),
-                  const SizedBox(height: 9),
-                  AccountHeaderPolicyEditor(
-                    accountKind: _kind,
-                    draft: _headers,
-                    copy: copy,
-                    enabled: !widget.controller.inventoryMutating,
-                  ),
+                  if (_headerInvalid) ...[
+                    const SizedBox(height: 9),
+                    InlineNotice(
+                      message: copy('routes.account.headers.validation'),
+                      error: true,
+                    ),
+                  ],
+                  if (_submitted &&
+                      widget.controller.inventoryError != null) ...[
+                    const SizedBox(height: 9),
+                    ControlFailureNotice(
+                      message: widget.controller.inventoryError!,
+                      copy: copy,
+                      diagnostic: widget.controller.inventoryErrorDiagnostic,
+                    ),
+                  ],
                 ],
-                if (_headerInvalid) ...[
-                  const SizedBox(height: 9),
-                  InlineNotice(
-                    message: copy('routes.account.headers.validation'),
-                    error: true,
-                  ),
-                ],
-                if (_submitted && widget.controller.inventoryError != null) ...[
-                  const SizedBox(height: 9),
-                  ControlFailureNotice(
-                    message: widget.controller.inventoryError!,
-                    copy: copy,
-                    diagnostic: widget.controller.inventoryErrorDiagnostic,
-                  ),
-                ],
-              ],
+              ),
             ),
           ),
         ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: _busy ? null : () => Navigator.pop(context),
-          child: Text(copy('common.cancel')),
-        ),
-        if (!_browserLogin)
-          FilledButton(
-            key: const Key('account-editor-save'),
-            onPressed: _busy || (_codexOAuth && !_supportsOAuth)
-                ? null
-                : _submit,
-            child: widget.controller.inventoryMutating
-                ? const SizedBox.square(
-                    dimension: 13,
-                    child: CircularProgressIndicator(strokeWidth: 1.5),
-                  )
-                : Text(
-                    copy(
-                      _replacing
-                          ? 'routes.account.replace.action'
-                          : 'routes.account.create.action',
-                    ),
-                  ),
+        actions: [
+          TextButton(
+            onPressed: _busy ? null : () => unawaited(_requestClose()),
+            child: Text(copy(_loginActive ? 'common.close' : 'common.cancel')),
           ),
-      ],
+          if (!_browserLogin)
+            FilledButton(
+              key: const Key('account-editor-save'),
+              onPressed: _busy || (_codexOAuth && !_supportsOAuth)
+                  ? null
+                  : _submit,
+              child: widget.controller.inventoryMutating
+                  ? const SizedBox.square(
+                      dimension: 13,
+                      child: CircularProgressIndicator(strokeWidth: 1.5),
+                    )
+                  : Text(
+                      copy(
+                        _replacing
+                            ? 'routes.account.replace.action'
+                            : 'routes.account.create.action',
+                      ),
+                    ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -1003,7 +1610,10 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
         _endpoint = _availableEndpoints.firstOrNull ?? _endpoint;
       }
       _kind = method == _AccountEntryMethod.manual
-          ? _endpoint.accountKinds.firstWhere((kind) => kind != 'codex_oauth')
+          ? _endpoint.accountKinds.firstWhere(
+              (kind) => kind != 'codex_oauth',
+              orElse: () => _endpoint.accountKinds.first,
+            )
           : 'codex_oauth';
       _secret.clear();
       _headers.clearSensitiveValues();
@@ -1019,46 +1629,12 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
       _fileError = null;
     });
     try {
-      final file = await openFile(
-        acceptedTypeGroups: const [
-          XTypeGroup(
-            label: 'auth.json',
-            extensions: ['json'],
-            uniformTypeIdentifiers: ['public.json'],
-          ),
-        ],
-      );
-      if (file == null || !mounted) return;
-      final bytes = BytesBuilder(copy: false);
-      try {
-        final length = await file.length();
-        if (length <= 0 || length > 32 * 1024) {
-          throw const FormatException();
-        }
-        await for (final chunk in file.openRead(0, length)) {
-          if (bytes.length + chunk.length > 32 * 1024) {
-            throw const FormatException();
-          }
-          bytes.add(chunk);
-        }
-        final data = bytes.takeBytes();
-        try {
-          final text = utf8.decode(data);
-          if (_validateCodexAuthJSON(text) != null) {
-            throw const FormatException();
-          }
-          if (mounted) {
-            setState(() {
-              _secret.text = text;
-              _revealCodexAuthJSON = false;
-            });
-          }
-        } finally {
-          data.fillRange(0, data.length, 0);
-        }
-      } finally {
-        final remaining = bytes.takeBytes();
-        remaining.fillRange(0, remaining.length, 0);
+      final text = await _pickAndDecodeCodexAuthJson(widget.copy);
+      if (text != null && mounted) {
+        setState(() {
+          _secret.text = text;
+          _revealCodexAuthJSON = false;
+        });
       }
     } catch (_) {
       if (mounted) {
@@ -1094,55 +1670,99 @@ final class _AccountEditorDialogState extends State<_AccountEditorDialog> {
             secret: _codexOAuth ? '' : secret,
             codexAuthJson: _codexOAuth ? secret : '',
             headerPolicy: headerPolicy,
+            unlinked: !_linkOnCreate,
           );
     _secret.clear();
     _headers.clearSensitiveValues();
     if (!mounted) return;
     if (result != null) {
+      _allowClose = true;
       Navigator.pop(context, result);
     } else {
       setState(() {});
     }
   }
 
-  String? _validateCodexAuthJSON(String? raw) {
-    if (raw == null || raw.isEmpty || utf8.encode(raw).length > 32 * 1024) {
-      return widget.copy('routes.validation.codex_auth_json');
-    }
-    try {
-      final value = jsonDecode(raw);
-      if (value is! Map || value['auth_mode'] != 'chatgpt') {
-        return widget.copy('routes.validation.codex_auth_json');
-      }
-      final tokens = value['tokens'];
-      final apiKey = value['OPENAI_API_KEY'];
-      final lastRefreshValue = value['last_refresh'];
-      final lastRefresh = lastRefreshValue is String
-          ? DateTime.tryParse(lastRefreshValue)
-          : null;
-      if (tokens is! Map ||
-          tokens['id_token'] is! String ||
-          (tokens['id_token'] as String).isEmpty ||
-          tokens['access_token'] is! String ||
-          (tokens['access_token'] as String).isEmpty ||
-          tokens['refresh_token'] is! String ||
-          (tokens['refresh_token'] as String).isEmpty ||
-          (tokens['account_id'] != null && tokens['account_id'] is! String) ||
-          (apiKey != null && apiKey != '') ||
-          lastRefresh == null ||
-          !lastRefresh.isUtc) {
-        return widget.copy('routes.validation.codex_auth_json');
-      }
-      return null;
-    } on FormatException {
-      return widget.copy('routes.validation.codex_auth_json');
-    }
-  }
+  String? _validateCodexAuthJSON(String? raw) =>
+      _validateCodexAuthJsonValue(raw, widget.copy);
 
   Future<void> _pasteCodexAuthJSON() async {
     final value = await Clipboard.getData('text/plain');
     if (!mounted || value?.text == null) return;
     setState(() => _secret.text = value!.text!);
+  }
+}
+
+Future<String?> _pickAndDecodeCodexAuthJson(AppCopy copy) async {
+  final file = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'auth.json',
+        extensions: ['json'],
+        uniformTypeIdentifiers: ['public.json'],
+      ),
+    ],
+  );
+  if (file == null) return null;
+  final bytes = BytesBuilder(copy: false);
+  try {
+    final length = await file.length();
+    if (length <= 0 || length > 32 * 1024) {
+      throw const FormatException();
+    }
+    await for (final chunk in file.openRead(0, length)) {
+      if (bytes.length + chunk.length > 32 * 1024) {
+        throw const FormatException();
+      }
+      bytes.add(chunk);
+    }
+    final data = bytes.takeBytes();
+    try {
+      final text = utf8.decode(data);
+      if (_validateCodexAuthJsonValue(text, copy) != null) {
+        throw const FormatException();
+      }
+      return text;
+    } finally {
+      data.fillRange(0, data.length, 0);
+    }
+  } finally {
+    final remaining = bytes.takeBytes();
+    remaining.fillRange(0, remaining.length, 0);
+  }
+}
+
+String? _validateCodexAuthJsonValue(String? raw, AppCopy copy) {
+  if (raw == null || raw.isEmpty || utf8.encode(raw).length > 32 * 1024) {
+    return copy('routes.validation.codex_auth_json');
+  }
+  try {
+    final value = jsonDecode(raw);
+    if (value is! Map || value['auth_mode'] != 'chatgpt') {
+      return copy('routes.validation.codex_auth_json');
+    }
+    final tokens = value['tokens'];
+    final apiKey = value['OPENAI_API_KEY'];
+    final lastRefreshValue = value['last_refresh'];
+    final lastRefresh = lastRefreshValue is String
+        ? DateTime.tryParse(lastRefreshValue)
+        : null;
+    if (tokens is! Map ||
+        tokens['id_token'] is! String ||
+        (tokens['id_token'] as String).isEmpty ||
+        tokens['access_token'] is! String ||
+        (tokens['access_token'] as String).isEmpty ||
+        tokens['refresh_token'] is! String ||
+        (tokens['refresh_token'] as String).isEmpty ||
+        (tokens['account_id'] != null && tokens['account_id'] is! String) ||
+        (apiKey != null && apiKey != '') ||
+        lastRefresh == null ||
+        !lastRefresh.isUtc) {
+      return copy('routes.validation.codex_auth_json');
+    }
+    return null;
+  } on FormatException {
+    return copy('routes.validation.codex_auth_json');
   }
 }
 
@@ -1203,157 +1823,6 @@ final class _CodexOAuthIdentityCard extends StatelessWidget {
         ],
       ),
     );
-  }
-}
-
-final class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog({
-    required this.controller,
-    required this.account,
-    required this.copy,
-  });
-
-  final WorkbenchController controller;
-  final ProviderAccount account;
-  final AppCopy copy;
-
-  @override
-  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
-}
-
-final class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  ProviderAccountDeleteResult? _blocked;
-  bool _submitted = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final copy = widget.copy;
-    final blocked = _blocked;
-    return AlertDialog(
-      title: Text(
-        copy.format('routes.account.delete.title', {
-          'name': widget.account.displayName,
-        }),
-      ),
-      content: SizedBox(
-        width: 440,
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                copy('routes.account.delete.detail'),
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${widget.account.id}  ·  ${copy.format('routes.credentials.epoch', {'epoch': widget.account.credentialEpoch})}',
-                style: monoStyle,
-              ),
-              if (blocked != null) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: context.viberColors.danger.withValues(alpha: 0.08),
-                    border: Border.all(
-                      color: context.viberColors.danger.withValues(alpha: 0.35),
-                    ),
-                    borderRadius: ViberMetrics.surfaceRadius,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        copy('routes.account.delete.blocked'),
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 5),
-                      for (final reference in blocked.references)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            copy.format('routes.account.delete.reference', {
-                              'environment': reference.environmentName,
-                              'revision': reference.environmentRevision,
-                              'route': reference.routeId,
-                            }),
-                            style: monoStyle,
-                          ),
-                        ),
-                      if (blocked.referenceCount > blocked.references.length)
-                        Text(
-                          copy.format('routes.account.delete.more', {
-                            'count':
-                                blocked.referenceCount -
-                                blocked.references.length,
-                          }),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              if (_submitted &&
-                  blocked == null &&
-                  widget.controller.inventoryError != null) ...[
-                const SizedBox(height: 9),
-                ControlFailureNotice(
-                  message: widget.controller.inventoryError!,
-                  copy: copy,
-                  diagnostic: widget.controller.inventoryErrorDiagnostic,
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        // After a refusal nothing is left to confirm; 'Confirm' there would
-        // read as 'delete anyway'.
-        TextButton(
-          key: Key(
-            blocked == null ? 'account-delete-cancel' : 'account-delete-close',
-          ),
-          onPressed: widget.controller.inventoryMutating
-              ? null
-              : () => Navigator.pop(context),
-          child: Text(
-            blocked == null ? copy('common.cancel') : copy('common.close'),
-          ),
-        ),
-        if (blocked == null)
-          FilledButton(
-            key: const Key('account-delete-confirm'),
-            onPressed: widget.controller.inventoryMutating ? null : _delete,
-            style: dangerFilledButtonStyle(context),
-            child: widget.controller.inventoryMutating
-                ? const SizedBox.square(
-                    dimension: 13,
-                    child: CircularProgressIndicator(strokeWidth: 1.5),
-                  )
-                : Text(copy('routes.account.delete.action')),
-          ),
-      ],
-    );
-  }
-
-  Future<void> _delete() async {
-    setState(() => _submitted = true);
-    final result = await widget.controller.deleteProviderAccount(
-      widget.account,
-    );
-    if (!mounted || result == null) {
-      if (mounted) setState(() {});
-      return;
-    }
-    if (result.deleted) {
-      Navigator.pop(context);
-    } else {
-      setState(() => _blocked = result);
-    }
   }
 }
 

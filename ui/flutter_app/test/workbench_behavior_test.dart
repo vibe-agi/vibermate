@@ -6362,344 +6362,360 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets(
-    'Independent Account can be created, linked, rotated, and safely deleted',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1180, 760));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        const ViberMateApp(previewMode: true, preferChinese: false),
-      );
-      await tester.pumpAndSettle();
-      await _openUpstreamServices(tester);
+  testWidgets('Independent Account can be created, linked, rotated, and safely deleted', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1180, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const ViberMateApp(previewMode: true, preferChinese: false),
+    );
+    await tester.pumpAndSettle();
+    await _openUpstreamServices(tester);
 
-      // The header's actions end at the pane's edge, delete last.
-      final addAccount = find.byKey(const Key('accounts-link'));
-      final deleteService = find.byKey(const Key('endpoint-delete'));
+    // The header's actions end at the pane's edge, delete last.
+    final addAccount = find.byKey(const Key('accounts-link'));
+    final deleteService = find.byKey(const Key('endpoint-delete'));
+    expect(1180 - tester.getTopRight(deleteService).dx, lessThanOrEqualTo(14));
+    expect(
+      tester.getTopLeft(deleteService).dx,
+      greaterThan(tester.getTopRight(addAccount).dx),
+    );
+    await tester.tap(find.byKey(const Key('endpoints-add')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('endpoint-editor-frame'))).width,
+      ViberMetrics.dialogCompactWidth,
+    );
+    for (final key in const [
+      Key('endpoint-editor-name'),
+      Key('endpoint-editor-origin'),
+    ]) {
+      final field = find.byKey(key);
       expect(
-        1180 - tester.getTopRight(deleteService).dx,
-        lessThanOrEqualTo(14),
+        tester.getSize(field).height,
+        ViberMetrics.controlHeight,
+        reason: '$key must use the shared desktop control height',
       );
       expect(
-        tester.getTopLeft(deleteService).dx,
-        greaterThan(tester.getTopRight(addAccount).dx),
+        paintedFormSurfaceHeight(tester, field),
+        ViberMetrics.controlHeight,
+        reason: '$key must paint the shared form-control surface',
       );
-      await tester.tap(find.byKey(const Key('endpoints-add')));
-      await tester.pumpAndSettle();
-      expect(
-        tester.getSize(find.byKey(const Key('endpoint-editor-frame'))).width,
-        ViberMetrics.dialogCompactWidth,
-      );
-      for (final key in const [
-        Key('endpoint-editor-name'),
-        Key('endpoint-editor-origin'),
-      ]) {
-        final field = find.byKey(key);
-        expect(
-          tester.getSize(field).height,
-          ViberMetrics.controlHeight,
-          reason: '$key must use the shared desktop control height',
-        );
-        expect(
-          paintedFormSurfaceHeight(tester, field),
-          ViberMetrics.controlHeight,
-          reason: '$key must paint the shared form-control surface',
-        );
-      }
-      final endpointField = tester.widget<TextField>(
-        find.descendant(
-          of: find.byKey(const Key('endpoint-editor-name')),
-          matching: find.byType(TextField),
-        ),
-      );
-      expect(endpointField.textAlignVertical, TextAlignVertical.center);
-      final endpointEditable = tester.widget<EditableText>(
-        find.descendant(
-          of: find.byKey(const Key('endpoint-editor-name')),
-          matching: find.byType(EditableText),
-        ),
-      );
-      expect(endpointEditable.style.fontSize, ViberType.control);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('endpoint-editor-name')), findsNothing);
+    }
+    final endpointField = tester.widget<TextField>(
+      find.descendant(
+        of: find.byKey(const Key('endpoint-editor-name')),
+        matching: find.byType(TextField),
+      ),
+    );
+    expect(endpointField.textAlignVertical, TextAlignVertical.center);
+    final endpointEditable = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(const Key('endpoint-editor-name')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(endpointEditable.style.fontSize, ViberType.control);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('endpoint-editor-name')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('endpoints-add')));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byKey(const Key('endpoint-editor-protocol-anthropic_messages')),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('endpoint-editor-name')),
-        'Team Relay',
-      );
-      await tester.enterText(
-        find.byKey(const Key('endpoint-editor-origin')),
-        'http://spark-2a59:8888',
-      );
-      await tester.pump();
-      expect(
-        find.text(
-          'HTTP is limited to local or private-network peers. Conversations and credentials are sent without transport encryption.',
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('endpoint-editor-save')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Upstream service created. Link existing accounts to use them here.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Team Relay'), findsWidgets);
+    await tester.tap(find.byKey(const Key('endpoints-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('endpoint-editor-protocol-anthropic_messages')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('endpoint-editor-name')),
+      'Team Relay',
+    );
+    await tester.enterText(
+      find.byKey(const Key('endpoint-editor-origin')),
+      'http://spark-2a59:8888',
+    );
+    await tester.pump();
+    expect(
+      find.text(
+        'HTTP is limited to local or private-network peers. Conversations and credentials are sent without transport encryption.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('endpoint-editor-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Service created. Next, add an account for it with the API key or token from your provider.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Team Relay'), findsWidgets);
 
-      await _openUpstreamAccounts(tester);
-      await tester.tap(find.byKey(const Key('provider-accounts-add')));
-      await tester.pumpAndSettle();
+    await _openUpstreamAccounts(tester);
+    await tester.tap(find.byKey(const Key('provider-accounts-add')));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getSize(find.byKey(const Key('account-editor-frame'))).width,
+      ViberMetrics.dialogStandardWidth,
+    );
+    await tester.tap(find.byKey(const Key('account-entry-manual')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-editor-service')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Team Relay').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Team Relay'), findsWidgets);
+    for (final key in const [
+      Key('account-editor-kind'),
+      Key('account-editor-name'),
+      Key('account-editor-secret'),
+    ]) {
+      final field = find.byKey(key);
       expect(
-        tester.getSize(find.byKey(const Key('account-editor-frame'))).width,
-        ViberMetrics.dialogStandardWidth,
+        tester.getSize(field).height,
+        ViberMetrics.controlHeight,
+        reason: '$key must use the shared desktop control height',
       );
-      expect(find.text('Team Relay'), findsWidgets);
-      for (final key in const [
-        Key('account-editor-kind'),
-        Key('account-editor-name'),
-        Key('account-editor-secret'),
-      ]) {
-        final field = find.byKey(key);
-        expect(
-          tester.getSize(field).height,
-          ViberMetrics.controlHeight,
-          reason: '$key must use the shared desktop control height',
-        );
-        expect(
-          paintedFormSurfaceHeight(tester, field),
-          ViberMetrics.controlHeight,
-          reason: '$key must paint the shared form-control surface',
-        );
-      }
+      expect(
+        paintedFormSurfaceHeight(tester, field),
+        ViberMetrics.controlHeight,
+        reason: '$key must paint the shared form-control surface',
+      );
+    }
+    expect(
+      tester
+          .widget<CompactSelectField<String>>(
+            find.byKey(const Key('account-editor-kind')),
+          )
+          .decoration
+          .labelText,
+      isNull,
+    );
+    for (final key in const [
+      Key('account-editor-name'),
+      Key('account-editor-secret'),
+    ]) {
       expect(
         tester
-            .widget<CompactSelectField<String>>(
-              find.byKey(const Key('account-editor-kind')),
+            .widget<TextField>(
+              find.descendant(
+                of: find.byKey(key),
+                matching: find.byType(TextField),
+              ),
             )
             .decoration
-            .labelText,
+            ?.labelText,
         isNull,
       );
-      for (final key in const [
-        Key('account-editor-name'),
-        Key('account-editor-secret'),
-      ]) {
-        expect(
-          tester
-              .widget<TextField>(
-                find.descendant(
-                  of: find.byKey(key),
-                  matching: find.byType(TextField),
-                ),
-              )
-              .decoration
-              ?.labelText,
-          isNull,
-        );
-      }
+    }
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('account-editor-kind-hint')))
+          .data,
+      contains('X-Api-Key'),
+    );
+    await tester.tap(find.byKey(const Key('account-editor-kind')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bearer token').last);
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('account-editor-kind-hint')))
+          .data,
+      contains('Authorization: Bearer'),
+    );
+    await tester.tap(find.byKey(const Key('account-editor-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter the API key or token.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('account-editor-kind')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Anthropic API key').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-editor-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter an API key.'), findsOneWidget);
+    // Untick Make available in Routing to test the explicit unlinked -> link path.
+    await tester.tap(find.byKey(const Key('account-editor-link-on-create')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-editor-name')),
+      'Team Primary',
+    );
+    await tester.enterText(
+      find.byKey(const Key('account-editor-secret')),
+      'sk-ant-preview-one',
+    );
+    final headersToggle = find.byKey(
+      const Key('account-editor-headers-toggle'),
+    );
+    await tester.ensureVisible(headersToggle);
+    await tester.pumpAndSettle();
+    await tester.tap(headersToggle);
+    await tester.pumpAndSettle();
+    final addSetHeader = find.byKey(const Key('account-header-add-set'));
+    await tester.ensureVisible(addSetHeader);
+    await tester.pumpAndSettle();
+    await tester.tap(addSetHeader);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-header-set-name-0')),
+      'X-Team',
+    );
+    await tester.enterText(
+      find.byKey(const Key('account-header-set-value-0')),
+      'team-a',
+    );
+    final addDeleteHeader = find.byKey(const Key('account-header-add-delete'));
+    await tester.ensureVisible(addDeleteHeader);
+    await tester.tap(addDeleteHeader);
+    await tester.pumpAndSettle();
+    final deleteHeaderName = find.byKey(
+      const Key('account-header-delete-name-0'),
+    );
+    await tester.ensureVisible(deleteHeaderName);
+    await tester.enterText(deleteHeaderName, 'X-Legacy');
+    for (final key in const [
+      Key('account-header-set-name-0'),
+      Key('account-header-set-value-0'),
+      Key('account-header-delete-name-0'),
+    ]) {
+      final field = find.byKey(key);
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('account-editor-auth-transport')),
-            )
-            .data,
-        'X-Api-Key',
-      );
-      await tester.tap(find.byKey(const Key('account-editor-kind')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Bearer token').last);
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('account-editor-auth-transport')),
-            )
-            .data,
-        'Authorization: Bearer',
-      );
-      await tester.tap(find.byKey(const Key('account-editor-save')));
-      await tester.pumpAndSettle();
-      expect(find.text('Enter a bearer token.'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('account-editor-kind')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Anthropic API key').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('account-editor-save')));
-      await tester.pumpAndSettle();
-      expect(find.text('Enter an API key.'), findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('account-editor-name')),
-        'Team Primary',
-      );
-      await tester.enterText(
-        find.byKey(const Key('account-editor-secret')),
-        'sk-ant-preview-one',
-      );
-      await tester.tap(find.byKey(const Key('account-header-add-set')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('account-header-set-name-0')),
-        'X-Team',
-      );
-      await tester.enterText(
-        find.byKey(const Key('account-header-set-value-0')),
-        'team-a',
-      );
-      final addDeleteHeader = find.byKey(
-        const Key('account-header-add-delete'),
-      );
-      await tester.ensureVisible(addDeleteHeader);
-      await tester.tap(addDeleteHeader);
-      await tester.pumpAndSettle();
-      final deleteHeaderName = find.byKey(
-        const Key('account-header-delete-name-0'),
-      );
-      await tester.ensureVisible(deleteHeaderName);
-      await tester.enterText(deleteHeaderName, 'X-Legacy');
-      for (final key in const [
-        Key('account-header-set-name-0'),
-        Key('account-header-set-value-0'),
-        Key('account-header-delete-name-0'),
-      ]) {
-        final field = find.byKey(key);
-        expect(
-          tester.getSize(field).height,
-          ViberMetrics.controlHeight,
-          reason: '$key must use the shared desktop control height',
-        );
-        expect(
-          paintedFormSurfaceHeight(tester, field),
-          ViberMetrics.controlHeight,
-          reason: '$key must paint the shared form-control surface',
-        );
-      }
-      await tester.tap(find.byKey(const Key('account-editor-save')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Upstream account saved. Link it to a compatible service before using it in a routing set.',
-        ),
-        findsOneWidget,
-      );
-      final policyNextStep = find.text('Link to an upstream service');
-      expect(policyNextStep, findsOneWidget);
-      await tester.enterText(
-        find.byKey(const Key('provider-accounts-search')),
-        'Team Primary',
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('provider-accounts-list')),
-          matching: find.text('Team Primary'),
-        ),
-        findsOneWidget,
+        tester.getSize(field).height,
+        ViberMetrics.controlHeight,
+        reason: '$key must use the shared desktop control height',
       );
       expect(
-        find.descendant(
-          of: find.byKey(const Key('provider-accounts-list')),
-          matching: find.text('Credential ready'),
-        ),
-        findsOneWidget,
+        paintedFormSurfaceHeight(tester, field),
+        ViberMetrics.controlHeight,
+        reason: '$key must paint the shared form-control surface',
       );
+    }
+    await tester.tap(find.byKey(const Key('account-editor-save')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    expect(
+      find.text(
+        'Account saved. Link it to a compatible service before using it in a routing set.',
+      ),
+      findsOneWidget,
+    );
+    final policyNextStep = find.text('Link to an AI service');
+    expect(policyNextStep, findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('provider-accounts-search')),
+      'Team Primary',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('provider-accounts-list')),
+        matching: find.text('Team Primary'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('provider-accounts-list')),
+        matching: find.text('Credential ready'),
+      ),
+      findsOneWidget,
+    );
 
-      await tester.tap(policyNextStep);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('accounts-link')), findsOneWidget);
-      expect(find.text('Team Primary'), findsNothing);
-      await tester.tap(find.byKey(const Key('accounts-link')));
-      await tester.pumpAndSettle();
-      final accountLink = find.byWidgetPredicate(
+    // Clicking the notice action opens the in-place linker for Team Relay.
+    await tester.tap(policyNextStep);
+    await tester.pumpAndSettle();
+    final accountLink = find.byWidgetPredicate(
+      (widget) =>
+          widget is OutlinedButton &&
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith('account-link-'),
+    );
+    expect(accountLink, findsOneWidget);
+    await tester.tap(accountLink);
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('provider-accounts-list')),
+        matching: find.text('Team Primary'),
+      ),
+      findsOneWidget,
+    );
+
+    await _openUpstreamAccounts(tester);
+    await tester.enterText(
+      find.byKey(const Key('provider-accounts-search')),
+      'Team Primary',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
         (widget) =>
-            widget is OutlinedButton &&
+            widget is IconButton &&
             widget.key is ValueKey<String> &&
-            (widget.key! as ValueKey<String>).value.startsWith('account-link-'),
-      );
-      expect(accountLink, findsOneWidget);
-      await tester.tap(accountLink);
-      await tester.pumpAndSettle();
-      expect(find.text('Team Primary'), findsOneWidget);
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'account-update-',
+            ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-editor-secret')),
+      'sk-ant-preview-two',
+    );
+    expect(find.textContaining('X-Team'), findsOneWidget);
+    final replaceAddSet = find.byKey(const Key('account-header-add-set'));
+    await tester.ensureVisible(replaceAddSet);
+    await tester.pumpAndSettle();
+    await tester.tap(replaceAddSet);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('account-header-set-name-0')),
+      'X-Team',
+    );
+    await tester.enterText(
+      find.byKey(const Key('account-header-set-value-0')),
+      'team-b',
+    );
+    await tester.tap(find.byKey(const Key('account-editor-save')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Credential replaced. New requests use it from now on.'),
+      findsOneWidget,
+    );
 
-      await _openUpstreamAccounts(tester);
-      await tester.enterText(
-        find.byKey(const Key('provider-accounts-search')),
-        'Team Primary',
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is IconButton &&
-              widget.key is ValueKey<String> &&
-              (widget.key! as ValueKey<String>).value.startsWith(
-                'account-update-',
-              ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('account-editor-secret')),
-        'sk-ant-preview-two',
-      );
-      expect(find.textContaining('X-Team'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('account-header-add-set')));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const Key('account-header-set-name-0')),
-        'X-Team',
-      );
-      await tester.enterText(
-        find.byKey(const Key('account-header-set-value-0')),
-        'team-b',
-      );
-      await tester.tap(find.byKey(const Key('account-editor-save')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Credential replaced. New requests use it from now on.'),
-        findsOneWidget,
-      );
+    // Targeted by key, not by icon: the Endpoint itself now offers a delete
+    // with the same icon, and an icon is not an identity.
+    await tester.tap(
+      find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is IconButton &&
+                widget.key is ValueKey<String> &&
+                (widget.key! as ValueKey<String>).value.startsWith(
+                  'account-delete-',
+                ),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Team Primary?'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('deletion-confirm')));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Upstream account and credential deleted. Captured evidence was not removed.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('provider-accounts-list')), findsNothing);
+    expect(find.text('No accounts match your search'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-      // Targeted by key, not by icon: the Endpoint itself now offers a delete
-      // with the same icon, and an icon is not an identity.
-      await tester.tap(
-        find
-            .byWidgetPredicate(
-              (widget) =>
-                  widget is IconButton &&
-                  widget.key is ValueKey<String> &&
-                  (widget.key! as ValueKey<String>).value.startsWith(
-                    'account-delete-',
-                  ),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Delete Team Primary?'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('account-delete-confirm')));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Upstream account and credential deleted. Captured evidence was not removed.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.byKey(const Key('provider-accounts-list')), findsNothing);
-      expect(find.text('No accounts match your search'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 
   testWidgets('390px private HTTP Endpoint editor remains usable', (
     tester,
@@ -6724,7 +6740,7 @@ void main() {
       );
       expect(option, findsOneWidget);
       expect(tester.widget<CompactCheckboxOption>(option).value, isFalse);
-      expect(tester.getSize(option).height, 32);
+      expect(tester.getSize(option).height, greaterThanOrEqualTo(44));
       expect(
         tester
             .getSize(
@@ -6743,15 +6759,10 @@ void main() {
       );
       expect(label, findsOneWidget);
       expect(detail, findsOneWidget);
-      expect(
-        (tester.getCenter(label).dy - tester.getCenter(detail).dy).abs(),
-        lessThan(1),
-        reason: 'Protocol and HTTP route should read as one aligned row.',
-      );
     }
     await tester.tap(find.byKey(const Key('endpoint-editor-save')));
     await tester.pumpAndSettle();
-    expect(find.text('请至少选择一种上游协议。'), findsOneWidget);
+    expect(find.text('请至少选择一种格式。'), findsOneWidget);
     await tester.tap(
       find.byKey(const Key('endpoint-editor-protocol-anthropic_messages')),
     );
@@ -6775,7 +6786,9 @@ void main() {
     await tester.tap(find.byKey(const Key('endpoint-editor-save')));
     await tester.pumpAndSettle();
     expect(
-      find.text('请输入不含路径、查询、片段或显式默认端口的精确 HTTPS 地址，或受信任的本机/私网 HTTP 地址。'),
+      find.text(
+        '请输入服务的基础地址，例如 https://relay.example.com 或 https://relay.example.com/v1，末尾不要带 /，也不要带 ? 或 # 及其后的内容。http:// 仅可用于本机或私有网络地址。',
+      ),
       findsOneWidget,
     );
 
@@ -6814,22 +6827,24 @@ void main() {
 
     await tester.tap(find.byKey(const Key('account-delete-anthropic-work')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('account-delete-confirm')));
+    await tester.tap(find.byKey(const Key('deletion-confirm')));
     await tester.pumpAndSettle();
 
+    expect(find.text('Anthropic · Work is still in use'), findsOneWidget);
+    expect(find.text('Open routing set'), findsOneWidget);
+    expect(find.text('Anthropic · Work'), findsWidgets);
+    await tester.tap(find.byKey(const Key('deletion-technical-details')));
+    await tester.pumpAndSettle();
     expect(
-      find.text(
-        'The runtime refused deletion because routing paths still reference this account.',
-      ),
+      find.textContaining('Work · version 7 · route anthropic-direct'),
       findsOneWidget,
     );
-    expect(find.text('Work r7 · route anthropic-direct'), findsOneWidget);
-    expect(find.text('Anthropic · Work'), findsWidgets);
     expect(tester.takeException(), isNull);
 
     // After a refusal the only button left is Close.
     expect(find.text('Confirm'), findsNothing);
-    await tester.tap(find.byKey(const Key('account-delete-close')));
+    expect(find.byKey(const Key('deletion-confirm')), findsNothing);
+    await tester.tap(find.byKey(const Key('deletion-close')));
     await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

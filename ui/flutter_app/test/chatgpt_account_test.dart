@@ -68,9 +68,13 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(button);
           await tester.pumpAndSettle();
-          if (isChatGPT && action == 'provider-accounts-add') {
+          if (action == 'provider-accounts-add') {
             expect(find.byKey(const Key('codex-oauth-start')), findsOneWidget);
             await tester.tap(find.byKey(const Key('account-entry-manual')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.byKey(const Key('account-editor-service')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Test service').last);
             await tester.pumpAndSettle();
           }
           expect(

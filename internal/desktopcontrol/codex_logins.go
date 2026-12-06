@@ -59,6 +59,7 @@ func (handler *Handler) startCodexLogin(w http.ResponseWriter, r *http.Request) 
 		ID           string  `json:"accountId"`
 		EndpointID   *string `json:"upstreamEndpointId"`
 		DisplayName  *string `json:"displayName"`
+		Unlinked     *bool   `json:"unlinked"`
 		CallbackMode string  `json:"callbackMode"`
 	}
 	if headerErr != nil || bodyErr != nil || decodeStrictJSON(body, &input) != nil ||
@@ -73,6 +74,7 @@ func (handler *Handler) startCodexLogin(w http.ResponseWriter, r *http.Request) 
 	_ = json.Unmarshal(body, &fields)
 	_, hasName := fields["displayName"]
 	_, hasEndpoint := fields["upstreamEndpointId"]
+	_, hasUnlinked := fields["unlinked"]
 	name, endpointInput := "", ""
 	if input.DisplayName != nil {
 		name = *input.DisplayName
@@ -80,9 +82,13 @@ func (handler *Handler) startCodexLogin(w http.ResponseWriter, r *http.Request) 
 	if input.EndpointID != nil {
 		endpointInput = *input.EndpointID
 	}
+	unlinked := true
+	if input.Unlinked != nil {
+		unlinked = *input.Unlinked
+	}
 	if (input.Mode != "create" && input.Mode != "reauthorize") ||
 		(input.Mode == "create" && expected != 0) ||
-		(input.Mode == "reauthorize" && (expected == 0 || hasEndpoint || hasName)) ||
+		(input.Mode == "reauthorize" && (expected == 0 || hasEndpoint || hasName || hasUnlinked)) ||
 		len(name) > 256 || !utf8.ValidString(name) || strings.ContainsAny(name, "\x00\r\n") {
 		writeProblem(w, http.StatusUnprocessableEntity, ReasonInvalidRequest)
 		return
@@ -95,7 +101,7 @@ func (handler *Handler) startCodexLogin(w http.ResponseWriter, r *http.Request) 
 	}
 	fingerprint := sha256.Sum256(append([]byte(owner+"\x00"+r.URL.Path+"\x00"+r.Header.Get("If-Match")+"\x00"), body...))
 	response, err := handler.idempotent.execute(r.Context(), key, fingerprint, func() cachedResponse {
-		target := codexoauth.LoginAccount{Mode: input.Mode, ID: input.ID, EndpointID: endpointInput, DisplayName: strings.TrimSpace(name)}
+		target := codexoauth.LoginAccount{Mode: input.Mode, ID: input.ID, EndpointID: endpointInput, DisplayName: strings.TrimSpace(name), Unlinked: unlinked}
 		if input.Mode == "reauthorize" {
 			view, err := handler.accounts.Get(r.Context(), accountID)
 			if err != nil {
