@@ -54,56 +54,46 @@ void main() {
         await tester.pumpAndSettle();
         EnvironmentRoute route() => controller.selectedEnvironment!.routes
             .singleWhere((route) => route.id == 'anthropic-direct');
-        final original = find.byKey(
-          const Key('environment-account-original-anthropic-direct'),
+        final changeBtn = find.byKey(
+          const Key('environment-account-change-anthropic-direct'),
         );
-        final managed = find.byKey(
-          const Key('environment-account-activate-anthropic-work'),
-        );
-        await tester.ensureVisible(original);
+        await tester.ensureVisible(changeBtn);
         await tester.pumpAndSettle();
-        final controlSize = tester.getSize(original);
-        expect(controlSize, tester.getSize(managed));
         final mouse = await tester.createGesture(
           kind: ui.PointerDeviceKind.mouse,
         );
         await mouse.addPointer(location: Offset.zero);
-        await mouse.moveTo(tester.getCenter(original));
+        await mouse.moveTo(tester.getCenter(changeBtn));
         await tester.pump(const Duration(milliseconds: 650));
         expect(api.writes, 0);
         expect(route().accountPolicy.mode, 'fixed');
-        expect(tester.getSize(original), controlSize);
-        expect(find.text("Activate The agent's own login"), findsOneWidget);
         await mouse.removePointer();
         await tester.pumpAndSettle();
-        await _focus(tester, original);
+        await _focus(tester, changeBtn);
         expect(api.writes, 0);
-        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.tap(changeBtn);
+        await tester.pumpAndSettle();
+        final original = find.byKey(
+          const Key('environment-account-original-anthropic-direct'),
+        );
+        final managed = find.byKey(
+          const Key('environment-account-option-anthropic-work'),
+        );
+        expect(original, findsOneWidget);
+        expect(managed, findsOneWidget);
+        await tester.tap(original);
         await tester.pump();
         expect(api.writes, 1);
         expect(route().accountPolicy.mode, 'fixed');
-        await tester.tap(original);
-        await tester.pump();
         expect(
-          api.writes,
-          1,
-          reason: 'Pending activation cannot be submitted twice',
+          tester.widget<PopupMenuButton<String>>(changeBtn).enabled,
+          isFalse,
+          reason: 'Pending activation disables Change so it cannot fire twice',
         );
         await api.completeActivation();
         await tester.pumpAndSettle();
         expect(route().accountPolicy.mode, 'original');
-        final semantics = tester.ensureSemantics();
-        expect(
-          tester.getSemantics(original).flagsCollection.isSelected,
-          ui.Tristate.isTrue,
-        );
-        expect(
-          tester.getSemantics(managed).flagsCollection.isSelected,
-          ui.Tristate.isFalse,
-        );
-        semantics.dispose();
-        expect(tester.getSize(original), controlSize);
-        await tester.ensureVisible(managed);
+        await tester.tap(changeBtn);
         await tester.pumpAndSettle();
         await tester.tap(managed);
         await tester.pump();

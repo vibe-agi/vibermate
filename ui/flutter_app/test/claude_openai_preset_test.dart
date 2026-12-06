@@ -620,7 +620,7 @@ void main() {
       await tester.ensureVisible(target);
       await tester.tap(target);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('https://api.anthropic.com').last);
+      await tester.tap(find.text('Claude Code').last);
       await tester.pumpAndSettle();
 
       final destination = find.byKey(const Key('environment-destination-kind'));

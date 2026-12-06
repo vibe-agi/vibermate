@@ -1868,13 +1868,15 @@ Future<bool> confirmDiscardChanges(
   BuildContext context, {
   required AppCopy copy,
   required String name,
+  String? title,
+  String? body,
 }) async {
   final discard = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       key: const Key('discard-changes-dialog'),
-      title: Text(copy.format('discard.title', {'name': name})),
-      content: Text(copy('discard.body')),
+      title: Text(title ?? copy.format('discard.title', {'name': name})),
+      content: Text(body ?? copy('discard.body')),
       actions: [
         TextButton(
           key: const Key('discard-changes-keep'),

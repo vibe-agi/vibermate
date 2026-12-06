@@ -2986,3 +2986,43 @@ final class _ScriptActivityPanel extends StatelessWidget {
     );
   }
 }
+
+/// Metadata and executable policy for one built-in transform starter, shared
+/// with the Routing script picker so users can publish and attach a starter in
+/// one step without leaving the routing editor.
+final class BuiltInTransformStarter {
+  const BuiltInTransformStarter({
+    required this.key,
+    required this.label,
+    required this.detail,
+    required this.policy,
+  });
+
+  final String key;
+  final String label;
+  final String detail;
+  final TrafficTransformPolicy policy;
+}
+
+List<BuiltInTransformStarter> builtInTransformStarters(
+  AppCopy copy, {
+  String wireProtocol = 'anthropic_messages',
+}) => [
+  for (final starter in const [
+    _TransformStarter.localIdentity,
+    _TransformStarter.clientMetadata,
+    _TransformStarter.agentIds,
+    _TransformStarter.blockSecrets,
+    _TransformStarter.privateContacts,
+    _TransformStarter.turnTime,
+    _TransformStarter.replyLanguage,
+    _TransformStarter.workspaceRules,
+    _TransformStarter.responseModel,
+  ])
+    BuiltInTransformStarter(
+      key: starter.name,
+      label: _starterLabel(copy, starter),
+      detail: copy(_starterDetailKey(starter)),
+      policy: _starterPolicy(starter, wireProtocol),
+    ),
+];

@@ -798,7 +798,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byIcon(Icons.tune).first);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('environment-row-work')), findsOneWidget);
+      expect(
+        find.byKey(const Key('environment-compact-picker')),
+        findsOneWidget,
+      );
       await tester.tap(find.byIcon(Icons.adjust).first);
       await tester.pumpAndSettle();
       final capture = find.byKey(

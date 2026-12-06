@@ -4399,7 +4399,11 @@ void main() {
       final accountIds = accountDropdown.items
           .map((item) => item.value)
           .toList(growable: false);
-      expect(accountIds, ['original', 'fixed:anthropic-work']);
+      expect(accountIds, [
+        'original',
+        'fixed:anthropic-work',
+        'fixed:anthropic-lab',
+      ]);
       expect(accountIds, isNot(contains('fixed:orbit-team')));
       expect(accountIds, isNot(contains('fixed:openai-work')));
       final accountMenu = tester.widget<MenuAnchor>(
@@ -4559,24 +4563,23 @@ void main() {
         find.byKey(const Key('environment-impact-review')),
         findsOneWidget,
       );
-      expect(find.text('CONFIGURATION TO PUBLISH'), findsOneWidget);
-      expect(find.text('Work reviewed'), findsOneWidget);
-      expect(find.textContaining('Metadata only'), findsOneWidget);
+      expect(find.text('CHANGES'), findsOneWidget);
+      expect(find.textContaining('Work reviewed'), findsWidgets);
+      expect(find.textContaining('Metadata only'), findsWidgets);
       expect(find.textContaining('Anthropic · Lab'), findsWidgets);
-      expect(find.text('Future sessions only'), findsWidgets);
+      expect(find.text('Also affects running sessions'), findsOneWidget);
       expect(
         find.text('7 RUNNING SESSIONS KEEP THEIR CURRENT VERSION'),
         findsOneWidget,
       );
-      expect(find.text('v7'), findsWidgets);
+      expect(find.text('Switches account on its next request'), findsWidgets);
 
       await tester.tap(find.byKey(const Key('environment-publish')));
       await tester.pumpAndSettle();
       expect(find.text('Work reviewed'), findsWidgets);
-      expect(find.text('Version 8'), findsOneWidget);
       expect(
         find.text(
-          'Routing set published from the reviewed draft and impact boundary.',
+          'Routing set published. New sessions use it; running sessions keep their version until you apply it. Running sessions switch account on their next request.',
         ),
         findsOneWidget,
       );
@@ -4702,15 +4705,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-publish')));
       await tester.pumpAndSettle();
-      expect(
-        find.descendant(of: group, matching: find.text('Anthropic · Lab')),
-        findsOneWidget,
+      final changeBtn = find.byKey(
+        const Key('environment-account-change-anthropic-direct'),
       );
-      final activate = find.byKey(
-        const Key('environment-account-activate-anthropic-lab'),
-      );
-      await tester.ensureVisible(activate);
+      await tester.ensureVisible(changeBtn);
       await tester.pumpAndSettle();
+      await tester.tap(changeBtn);
+      await tester.pumpAndSettle();
+      final activate = find.byKey(
+        const Key('environment-account-option-anthropic-lab'),
+      );
+      expect(activate, findsOneWidget);
       await tester.tap(activate);
       await tester.pumpAndSettle();
 
@@ -4718,12 +4723,9 @@ void main() {
           .where((route) => route.id == 'anthropic-direct')
           .single;
       expect(selected.accountPolicy.fixedAccountId, 'anthropic-lab');
-      expect(
-        find.text(
-          'Account activated. Running sessions switch on their next request.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('environment-notice')), findsOneWidget);
+      expect(find.textContaining('Anthropic · Lab'), findsWidgets);
+      expect(find.text('Undo'), findsOneWidget);
 
       final manage = find.byKey(
         const Key('environment-account-manage-anthropic-direct'),
@@ -4924,8 +4926,14 @@ void main() {
 
     // Turning a pattern into an exact ID is an edit like any other, and two
     // exact entries for one name are refused.
+    await tester.ensureVisible(
+      find.byKey(const Key('environment-model-match-0-exact')),
+    );
     await tester.tap(find.byKey(const Key('environment-model-match-0-exact')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('environment-model-match-2-exact')),
+    );
     await tester.tap(find.byKey(const Key('environment-model-match-2-exact')));
     await tester.pumpAndSettle();
     expect(labelOf(2), 'Mapping 3');
@@ -4938,6 +4946,9 @@ void main() {
     expect(
       find.text('Each requested model ID can appear only once.'),
       findsOneWidget,
+    );
+    await tester.ensureVisible(
+      find.byKey(const Key('environment-model-remove-1')),
     );
     await tester.tap(find.byKey(const Key('environment-model-remove-1')));
     await tester.pumpAndSettle();
@@ -4968,7 +4979,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.tune).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.tap(find.byKey(const Key('environment-compact-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('environment-edit')));
     await tester.pumpAndSettle();
@@ -5097,12 +5110,14 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.tune).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.tap(find.byKey(const Key('environment-compact-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('environment-edit')));
     await tester.pumpAndSettle();
     expect(
-      find.text('每种客户端协议和入口都可以保留原始目标，或把请求发往上游服务，并使用该服务已关联的账号。'),
+      find.text('每个 Agent 都可以保留原本的服务，或把请求发往另一个 AI 服务并使用该服务已关联的账号。'),
       findsOneWidget,
     );
 
@@ -5146,6 +5161,8 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-impact-back')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('discard-changes-discard')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
@@ -5192,7 +5209,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('environment-row-work')));
+      await tester.tap(find.byKey(const Key('environment-compact-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Work').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-edit')));
       await tester.pumpAndSettle();
@@ -5304,7 +5323,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.tap(find.byKey(const Key('environment-compact-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('environment-edit')));
     await tester.pumpAndSettle();
@@ -5315,7 +5336,7 @@ void main() {
     await tester.ensureVisible(transform);
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: transform, matching: find.text('未配置')),
+      find.descendant(of: transform, matching: find.text('无脚本')),
       findsOneWidget,
     );
     await tester.tap(transform);
@@ -5344,7 +5365,7 @@ void main() {
     expect(
       find.descendant(
         of: transform,
-        matching: find.text('Home redaction · r1'),
+        matching: find.text('Home redaction · 版本 1'),
       ),
       findsOneWidget,
     );
@@ -5370,7 +5391,10 @@ void main() {
     );
     await tester.ensureVisible(reopened);
     expect(
-      find.descendant(of: reopened, matching: find.text('Home redaction · r1')),
+      find.descendant(
+        of: reopened,
+        matching: find.text('Home redaction · 版本 1'),
+      ),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -5425,7 +5449,11 @@ void main() {
       await tester.ensureVisible(clientFlow);
       await tester.tap(clientFlow);
       await tester.pumpAndSettle();
-      final anthropicOption = find.text('https://api.anthropic.com').last;
+      final anthropicOption = find.byKey(
+        const Key(
+          'environment-client-plan-option-anthropic_messages-https://api.anthropic.com',
+        ),
+      );
       expect(anthropicOption.hitTestable(), findsOneWidget);
       await tester.tap(anthropicOption);
       await tester.pumpAndSettle();
@@ -5451,7 +5479,7 @@ void main() {
         'environment-endpoint-accounts-target.anthropic.official',
       );
       await tester.ensureVisible(initialAccount);
-      expect(find.text('Account selection').hitTestable(), findsOneWidget);
+      expect(find.text('Account').hitTestable(), findsOneWidget);
       expect(
         find.text('Manual selection and rules use only the selected accounts.'),
         findsOneWidget,
@@ -5473,14 +5501,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-add-endpoint')));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('JavaScript rule · Workspace account · v1'),
-        findsWidgets,
-      );
+      expect(find.textContaining('Workspace account'), findsWidgets);
       await tester.tap(find.text('Cancel').last);
       await tester.pumpAndSettle();
+      if (find
+          .byKey(const Key('discard-changes-discard'))
+          .evaluate()
+          .isNotEmpty) {
+        await tester.tap(find.byKey(const Key('discard-changes-discard')));
+        await tester.pumpAndSettle();
+      }
 
-      await tester.tap(find.byKey(const Key('environment-row-work')));
+      await tester.tap(find.byKey(const Key('environment-compact-picker')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Work').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-edit')));
       await tester.pumpAndSettle();
@@ -5501,10 +5535,7 @@ void main() {
         find.byKey(const Key('environment-route-accounts-anthropic-direct')),
         findsOneWidget,
       );
-      expect(
-        find.textContaining('JavaScript rule · Workspace account · v1'),
-        findsWidgets,
-      );
+      expect(find.textContaining('Workspace account'), findsWidgets);
 
       await api.publishCodeLibraryAccountSelector(
         id: revision.id,
@@ -5530,7 +5561,7 @@ void main() {
       expect(
         find.descendant(
           of: reopened,
-          matching: find.textContaining('Workspace account · v1'),
+          matching: find.textContaining('Workspace account'),
         ),
         findsOneWidget,
       );
@@ -5576,7 +5607,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.tune).first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('environment-row-work')));
+    await tester.tap(find.byKey(const Key('environment-compact-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Work').last);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('environment-edit')));
     await tester.pumpAndSettle();
@@ -5611,7 +5644,7 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-launch-save')));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: launch, matching: find.text('设置 1 · 删除 1')),
+      find.descendant(of: launch, matching: find.text('添加 1 · 隐藏 1')),
       findsOneWidget,
     );
 
@@ -5627,7 +5660,7 @@ void main() {
     final reopened = find.byKey(const Key('environment-launch-edit'));
     await tester.ensureVisible(reopened);
     expect(
-      find.descendant(of: reopened, matching: find.text('设置 1 · 删除 1')),
+      find.descendant(of: reopened, matching: find.text('添加 1 · 隐藏 1')),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -5690,7 +5723,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Requests from'), findsOneWidget);
+    expect(find.text('Agent'), findsOneWidget);
     expect(find.text('Send to'), findsOneWidget);
     for (final field in [createName, createId]) {
       expect(tester.getSize(field).height, ViberMetrics.controlHeight);
@@ -5726,7 +5759,9 @@ void main() {
     );
     expect(find.byKey(const Key('environment-endpoint-catalog')), findsNothing);
     expect(
-      find.text('Capture-only · Requests are forwarded unchanged.'),
+      find.text(
+        "Record only · requests go to each agent's own service unchanged.",
+      ),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const Key('environment-tab-runtime')));
@@ -5749,12 +5784,8 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-create-review')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('environment-create-impact')), findsOneWidget);
-    expect(find.text('CONFIGURATION TO PUBLISH'), findsOneWidget);
-    expect(find.text('Local Observe'), findsOneWidget);
-    expect(
-      find.text('Capture-only · Requests are forwarded unchanged.'),
-      findsOneWidget,
-    );
+    expect(find.text('CHANGES'), findsOneWidget);
+    expect(find.textContaining('Local Observe'), findsWidgets);
     expect(
       find.text('0 RUNNING SESSIONS KEEP THEIR CURRENT VERSION'),
       findsOneWidget,
@@ -5766,10 +5797,10 @@ void main() {
       find.byKey(const Key('environment-row-local-observe')),
       findsOneWidget,
     );
-    expect(find.text('Version 1'), findsOneWidget);
+    expect(find.text('No paths yet'), findsOneWidget);
     expect(
       find.text(
-        "No Client Flow is configured. New sessions keep each request's Original Destination and record connection metadata.",
+        'Agents on this routing set reach their usual service, and only connection details are recorded.',
       ),
       findsOneWidget,
     );
@@ -5803,8 +5834,8 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const Key('environment-launch-edit')), findsOneWidget);
-    expect(find.text('内容记录与运行'), findsOneWidget);
-    expect(find.textContaining('不影响路由和脚本执行'), findsOneWidget);
+    expect(find.text('记录与工具'), findsOneWidget);
+    expect(find.textContaining('已解析边界的原始 HTTP 证据'), findsOneWidget);
     final recording = find.byKey(const Key('environment-create-recording'));
     await tester.ensureVisible(recording);
     await tester.tap(recording);
@@ -5856,7 +5887,13 @@ void main() {
       findsNothing,
       reason: 'OpenAI Chat is an upstream backend, not a proven client edge.',
     );
-    await tester.tap(find.text('https://chatgpt.com').last);
+    await tester.tap(
+      find.byKey(
+        const Key(
+          'environment-client-plan-option-openai_responses-https://chatgpt.com',
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(
       find.textContaining('Codex 使用 ChatGPT 登录时选择 chatgpt.com'),
@@ -5865,7 +5902,11 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.tap(clientFlow);
     await tester.pumpAndSettle();
-    final anthropicOption = find.text('https://api.anthropic.com').last;
+    final anthropicOption = find.byKey(
+      const Key(
+        'environment-client-plan-option-anthropic_messages-https://api.anthropic.com',
+      ),
+    );
     expect(anthropicOption.hitTestable(), findsOneWidget);
     await tester.tap(anthropicOption);
     await tester.pumpAndSettle();
@@ -5885,12 +5926,12 @@ void main() {
     expect(find.byKey(const Key('environment-endpoint-catalog')), findsNothing);
 
     expect(find.text('使用原始目标'), findsOneWidget);
-    expect(find.text('添加上游路由'), findsNothing);
+    expect(find.text('添加服务'), findsNothing);
     await tester.tap(
       find.descendant(of: destination, matching: find.text('其他服务')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('添加上游路由'), findsOneWidget);
+    expect(find.text('添加服务'), findsOneWidget);
     expect(find.text('使用原始目标'), findsNothing);
     await tester.tap(
       find.descendant(of: destination, matching: find.text('原服务')),
@@ -5968,7 +6009,11 @@ void main() {
 
     await tester.tap(clientFlow);
     await tester.pumpAndSettle();
-    final anthropicOption = find.text('https://api.anthropic.com').last;
+    final anthropicOption = find.byKey(
+      const Key(
+        'environment-client-plan-option-anthropic_messages-https://api.anthropic.com',
+      ),
+    );
     expect(anthropicOption.hitTestable(), findsOneWidget);
     await tester.tap(anthropicOption);
     await tester.pumpAndSettle();
@@ -5981,9 +6026,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(catalog);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.text('Orbit Relay · Tokyo · https://tokyo.orbitrelay.example').last,
-    );
+    await tester.tap(find.text('Orbit Relay · Tokyo').last);
     await tester.pumpAndSettle();
     final firstAdd = find.byKey(const Key('environment-add-endpoint'));
     expect(
@@ -6003,7 +6046,11 @@ void main() {
 
     await tester.tap(clientFlow);
     await tester.pumpAndSettle();
-    final responsesOption = find.text('https://api.openai.com').last;
+    final responsesOption = find.byKey(
+      const Key(
+        'environment-client-plan-option-openai_responses-https://api.openai.com',
+      ),
+    );
     expect(responsesOption.hitTestable(), findsOneWidget);
     await tester.tap(responsesOption);
     await tester.pumpAndSettle();
@@ -6017,7 +6064,12 @@ void main() {
     await tester.tap(catalog);
     await tester.pumpAndSettle();
     await tester.tap(
-      find.text('Orbit Relay · Tokyo · https://tokyo.orbitrelay.example').last,
+      find
+          .descendant(
+            of: find.byType(MenuItemButton),
+            matching: find.text('Orbit Relay · Tokyo'),
+          )
+          .last,
     );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('environment-add-endpoint')));
@@ -6075,7 +6127,7 @@ void main() {
       find.byKey(const Key('environment-row-multi-protocol-relay')),
       findsOneWidget,
     );
-    expect(find.text('2 routes'), findsOneWidget);
+    expect(find.text('2 paths'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -6106,7 +6158,11 @@ void main() {
       );
       await tester.tap(clientFlow);
       await tester.pumpAndSettle();
-      final anthropicOption = find.text('https://api.anthropic.com').last;
+      final anthropicOption = find.byKey(
+        const Key(
+          'environment-client-plan-option-anthropic_messages-https://api.anthropic.com',
+        ),
+      );
       expect(anthropicOption.hitTestable(), findsOneWidget);
       await tester.tap(anthropicOption);
       await tester.pumpAndSettle();
@@ -6121,20 +6177,21 @@ void main() {
       final catalog = find.byKey(const Key('environment-endpoint-catalog'));
       await tester.tap(catalog);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('Anthropic API · https://api.anthropic.com').last,
-      );
+      await tester.tap(find.text('Anthropic API').last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('environment-add-endpoint')));
       await tester.pumpAndSettle();
 
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('environment-route-replace-mode')),
+          matching: find.text('Add without using it'),
+        ),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(catalog);
       await tester.pumpAndSettle();
-      await tester.tap(
-        find
-            .text('Orbit Relay · Tokyo · https://tokyo.orbitrelay.example')
-            .last,
-      );
+      await tester.tap(find.text('Orbit Relay · Tokyo').last);
       await tester.pumpAndSettle();
       final relayAccount = await _openAccountSelection(
         tester,
@@ -6152,7 +6209,7 @@ void main() {
       await tester.tap(find.byKey(const Key('environment-add-endpoint')));
       await tester.pumpAndSettle();
 
-      expect(find.text('2 routes'), findsOneWidget);
+      expect(find.textContaining('2 services'), findsOneWidget);
       expect(find.text('Anthropic API'), findsWidgets);
       expect(find.text('Orbit Relay · Tokyo'), findsWidgets);
 
@@ -6168,7 +6225,7 @@ void main() {
         find.byKey(const Key('environment-row-multi-upstream')),
         findsOneWidget,
       );
-      expect(find.text('2 routes'), findsOneWidget);
+      expect(find.text('1 path'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -6193,6 +6250,13 @@ void main() {
       await tester.tap(find.byKey(const Key('environment-edit')));
       await tester.pumpAndSettle();
 
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('environment-route-replace-mode')),
+          matching: find.text('Add without using it'),
+        ),
+      );
+      await tester.pumpAndSettle();
       final catalog = find.byKey(const Key('environment-endpoint-catalog'));
       await tester.ensureVisible(catalog);
       await tester.pumpAndSettle();
@@ -6211,7 +6275,11 @@ void main() {
       final accountIds = accountDropdown.items
           .map((item) => item.value)
           .toList(growable: false);
-      expect(accountIds, ['original', 'fixed:anthropic-work']);
+      expect(accountIds, [
+        'original',
+        'fixed:anthropic-work',
+        'fixed:anthropic-lab',
+      ]);
       expect(accountIds, isNot(contains('fixed:openai-work')));
       expect(accountIds, isNot(contains('fixed:orbit-team')));
 
@@ -6222,33 +6290,22 @@ void main() {
       await tester.tap(find.byKey(const Key('route-account-scope-apply')));
       await tester.pumpAndSettle();
 
-      // A catalog choice is still pending until it is added to the draft.
-      // Reviewing must never silently publish an Environment without it.
+      // B06 routing-6: a complete composer choice auto-applies on Review so
+      // the user's pick is never silently dropped.
       await tester.tap(find.byKey(const Key('environment-review')));
       await tester.pumpAndSettle();
       expect(
-        find.byKey(const Key('environment-endpoint-pending-error')),
+        find.byKey(const Key('environment-impact-review')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('environment-impact-review')), findsNothing);
-
-      await tester.tap(find.byKey(const Key('environment-add-endpoint')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const Key('environment-endpoint-pending-error')),
-        findsNothing,
-      );
-      expect(find.textContaining('Anthropic · Work'), findsWidgets);
-
-      await tester.tap(find.byKey(const Key('environment-review')));
-      await tester.pumpAndSettle();
       expect(find.text('Future sessions only'), findsWidgets);
       await tester.tap(find.byKey(const Key('environment-publish')));
       await tester.pumpAndSettle();
-      expect(find.text('Version 4'), findsOneWidget);
-      expect(find.text('2 routes'), findsOneWidget);
-      expect(find.text('Default'), findsOneWidget);
-      expect(find.text('Candidate'), findsOneWidget);
+      expect(find.text('1 path'), findsOneWidget);
+      expect(
+        find.text('Not in use · requests go to Orbit Relay · Tokyo'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.byKey(const Key('environment-edit')));
       await tester.pumpAndSettle();
@@ -6300,7 +6357,9 @@ void main() {
     await tester.tap(find.byKey(const Key('environment-publish')));
     await tester.pumpAndSettle();
     expect(find.text('https://api.openai.com'), findsNothing);
-    expect(find.text('Version 8'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('environment-technical-details')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Version 8'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

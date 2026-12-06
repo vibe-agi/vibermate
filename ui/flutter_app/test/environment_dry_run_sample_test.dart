@@ -93,6 +93,8 @@ void sampleTest(
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('environment-dry-run-advanced')));
+    await tester.pumpAndSettle();
     final body = tester.widget<TextField>(
       find.byKey(const Key('environment-dry-run-body')),
     );

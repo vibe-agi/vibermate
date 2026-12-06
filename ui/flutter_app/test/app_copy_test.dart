@@ -93,8 +93,8 @@ void main() {
   });
 
   test('AppCopy.plural formats singular and plural counts in both locales', () {
-    expect(english.plural('environment.routes', 1), '1 route');
-    expect(english.plural('environment.routes', 3), '3 routes');
+    expect(english.plural('environment.routes', 1), '1 path');
+    expect(english.plural('environment.routes', 3), '3 paths');
     expect(
       english.plural('environment.account.scope_count', 1),
       '1 account selected',
@@ -108,7 +108,7 @@ void main() {
     expect(english.plural('exchange.attempt', 1), '1 attempt');
     expect(english.plural('exchange.attempt', 2), '2 attempts');
 
-    expect(chinese.plural('environment.routes', 1), '1 条路由');
+    expect(chinese.plural('environment.routes', 1), '1 条路径');
     expect(chinese.plural('conversations.turn_count', 1), '1 次请求');
   });
 

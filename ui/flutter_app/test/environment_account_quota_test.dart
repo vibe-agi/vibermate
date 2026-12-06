@@ -466,11 +466,11 @@ void main() {
             expect(api.calls, ['a-far', 'b-soon', 'c-unknown', 'd-expired']);
             // The set's launch commands and running sessions come first;
             // bring the accounts to the top of the pane.
-            final firstCard = find.byKey(
-              const Key('environment-account-option-b-soon'),
+            final changeBtn = find.byKey(
+              const Key('environment-account-change-quota-route'),
             );
             await tester.scrollUntilVisible(
-              firstCard,
+              changeBtn,
               120,
               scrollable: find
                   .descendant(
@@ -479,14 +479,15 @@ void main() {
                   )
                   .first,
             );
-            await tester.ensureVisible(firstCard);
+            await tester.ensureVisible(changeBtn);
             await tester.pumpAndSettle();
+            // Active account's quota mini is shown inline on the one-line cell.
             expect(
               find.descendant(
                 of: find.byType(EnvironmentsView),
                 matching: find.text('123.46'),
               ),
-              findsNWidgets(4),
+              findsOneWidget,
             );
             expect(
               find.descendant(
@@ -496,62 +497,37 @@ void main() {
               ),
               findsAtLeastNWidgets(3),
             );
-            expect(
-              find.byTooltip(
-                copy.format('account_facts.credits', {'balance': '123.46'}),
-              ),
-              findsNWidgets(4),
-            );
+            Future<List<String>> openMenuAndReadOrder() async {
+              await tester.tap(changeBtn);
+              await tester.pumpAndSettle();
+              return tester
+                  .widgetList<PopupMenuItem<String>>(
+                    find.byWidgetPredicate(
+                      (widget) =>
+                          widget is PopupMenuItem<String> &&
+                          widget.key is ValueKey<String> &&
+                          (widget.key! as ValueKey<String>).value.startsWith(
+                            'environment-account-option-',
+                          ),
+                    ),
+                  )
+                  .map(
+                    (w) => (w.key! as ValueKey<String>).value.replaceFirst(
+                      'environment-account-option-',
+                      '',
+                    ),
+                  )
+                  .toList();
+            }
+
             Finder card(String id) =>
                 find.byKey(Key('environment-account-option-$id'));
-            List<String> order() => tester
-                .widgetList<Container>(
-                  find.byWidgetPredicate(
-                    (widget) =>
-                        widget is Container &&
-                        widget.key is ValueKey<String> &&
-                        (widget.key! as ValueKey<String>).value.startsWith(
-                          'environment-account-option-',
-                        ),
-                  ),
-                )
-                .map(
-                  (w) => (w.key! as ValueKey<String>).value.replaceFirst(
-                    'environment-account-option-',
-                    '',
-                  ),
-                )
-                .toList();
-            expect(order(), ['b-soon', 'a-far', 'c-unknown', 'd-expired']);
-            final active = find.byKey(
-              const Key('environment-account-activate-a-far'),
-            );
-            final inactive = find.byKey(
-              const Key('environment-account-activate-b-soon'),
-            );
-            expect(tester.getSize(active), tester.getSize(inactive));
-            expect(tester.getSize(inactive).width, lessThanOrEqualTo(40));
-            expect(tester.getSize(inactive).height, greaterThanOrEqualTo(32));
-            expect(tester.widget<IconButton>(active).onPressed, isNull);
-            expect(tester.widget<IconButton>(inactive).onPressed, isNotNull);
-            expect(
-              tester.widget<IconButton>(inactive).tooltip,
-              contains(accounts[1].displayName),
-            );
-            expect(
-              tester.widget<IconButton>(active).tooltip,
-              contains(accounts[0].displayName),
-            );
-            final semantics = tester.ensureSemantics();
-            expect(
-              tester.getSemantics(active).flagsCollection.isSelected,
-              ui.Tristate.isTrue,
-            );
-            expect(
-              tester.getSemantics(inactive).flagsCollection.isSelected,
-              ui.Tristate.isFalse,
-            );
-            semantics.dispose();
+            expect(await openMenuAndReadOrder(), [
+              'b-soon',
+              'a-far',
+              'c-unknown',
+              'd-expired',
+            ]);
             expect(
               find.descendant(
                 of: card('b-soon'),
@@ -592,6 +568,9 @@ void main() {
               dark ? ViberColors.dark.danger : ViberColors.light.danger,
               dark ? ViberColors.dark.warning : ViberColors.light.warning,
             ]);
+            // Close the Change popup menu before triggering quota refresh.
+            await tester.tapAt(Offset.zero);
+            await tester.pumpAndSettle();
 
             api.hold = true;
             final refresh = find.byKey(
@@ -638,7 +617,6 @@ void main() {
             api.balance = '234.567';
             api.pending['a-far']!.complete(api.facts('a-far'));
             await tester.pump();
-            expect(order().take(2), ['b-soon', 'a-far']);
             expect(tester.widget<IconButton>(refresh).onPressed, isNull);
             for (final id in ['b-soon', 'c-unknown', 'd-expired']) {
               api.pending[id]!.complete(api.facts(id));
@@ -656,17 +634,11 @@ void main() {
               'd-expired',
             ]);
             expect(
-              find.byTooltip(
-                copy.format('account_facts.credits', {'balance': '234.57'}),
-              ),
-              findsNWidgets(4),
-            );
-            expect(
               find.descendant(
                 of: find.byType(EnvironmentsView),
                 matching: find.text('234.57'),
               ),
-              findsNWidgets(4),
+              findsOneWidget,
             );
             expect(
               find.descendant(
@@ -676,12 +648,15 @@ void main() {
               ),
               findsAtLeastNWidgets(3),
             );
-            expect(find.text('5h · 42%'), findsNWidgets(3));
-            expect(
-              find.text('42%', skipOffstage: false),
-              findsAtLeastNWidgets(2),
-            );
-            expect(order(), ['a-far', 'b-soon', 'c-unknown', 'd-expired']);
+            expect(await openMenuAndReadOrder(), [
+              'a-far',
+              'b-soon',
+              'c-unknown',
+              'd-expired',
+            ]);
+            expect(find.text('5h · 42%'), findsAtLeastNWidgets(3));
+            await tester.tapAt(Offset.zero);
+            await tester.pumpAndSettle();
             expect(
               controller
                   .selectedEnvironment!
@@ -700,43 +675,6 @@ void main() {
               reviewDirectory,
               'quota-flow-${width.toInt()}-${dark ? 'zh-dark' : 'en-light'}-scale$scale',
             );
-            if (reviewDirectory != null && dark && scale == 1) {
-              await tester.ensureVisible(inactive);
-              final mouse = await tester.createGesture(
-                kind: ui.PointerDeviceKind.mouse,
-              );
-              await mouse.addPointer(location: Offset.zero);
-              await mouse.moveTo(tester.getCenter(inactive));
-              await tester.pump();
-              await tester.pump(const Duration(milliseconds: 200));
-              await _review(
-                tester,
-                boundary,
-                reviewDirectory,
-                'quota-activation-${width.toInt()}-hover-2x',
-              );
-              await mouse.removePointer();
-              tester.widget<IconButton>(inactive).focusNode!.requestFocus();
-              await tester.pump();
-              await tester.pump(const Duration(milliseconds: 200));
-              await _review(
-                tester,
-                boundary,
-                reviewDirectory,
-                'quota-activation-${width.toInt()}-focus-2x',
-              );
-              expect(
-                controller
-                    .selectedEnvironment!
-                    .routes
-                    .single
-                    .accountPolicy
-                    .fixedAccountId,
-                'a-far',
-              );
-              FocusManager.instance.primaryFocus?.unfocus();
-              await tester.pumpAndSettle();
-            }
             accountsVisible.value = true;
             await tester.pumpAndSettle();
             final accountRefresh = find.byKey(

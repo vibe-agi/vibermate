@@ -41,11 +41,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      final changeBtn = find.byKey(
+        const Key('environment-account-change-anthropic-direct'),
+      );
+      await tester.ensureVisible(changeBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(changeBtn);
+      await tester.pumpAndSettle();
       final original = find.byKey(
         const Key('environment-account-original-anthropic-direct'),
       );
-      await tester.ensureVisible(original);
-      await tester.pumpAndSettle();
       await tester.tap(original);
       await tester.pumpAndSettle();
       EnvironmentRoute route() => controller.data!.environments
@@ -54,11 +59,11 @@ void main() {
           .singleWhere((route) => route.id == 'anthropic-direct');
       expect(route().accountPolicy.mode, 'original');
       expect(route().accountPolicy.accounts.single.id, 'anthropic-work');
-      final managed = find.byKey(
-        const Key('environment-account-activate-anthropic-work'),
-      );
-      await tester.ensureVisible(managed);
+      await tester.tap(changeBtn);
       await tester.pumpAndSettle();
+      final managed = find.byKey(
+        const Key('environment-account-option-anthropic-work'),
+      );
       await tester.tap(managed);
       await tester.pumpAndSettle();
       expect(route().accountPolicy.mode, 'fixed');
@@ -450,19 +455,12 @@ void main() {
       final alternative = original.accounts.singleWhere(
         (value) => value.id == 'anthropic-lab',
       );
+      // B06 routing-6: the Account dropdown lists every ready linked account
+      // and adds it to the route's scope automatically when picked.
       expect(
         recovered.items.any((item) => item.value == 'fixed:${alternative.id}'),
-        isFalse,
+        isTrue,
       );
-      await tester.enterText(
-        find.byKey(const Key('route-account-scope-search')),
-        alternative.displayName,
-      );
-      await tester.pump();
-      await tester.tap(
-        find.byKey(Key('route-account-scope-${alternative.id}')),
-      );
-      await tester.pump();
       await tester.tap(selection);
       await tester.pumpAndSettle();
       await tester.tap(
