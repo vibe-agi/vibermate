@@ -13,55 +13,50 @@ final class ServerDeploymentGuide extends StatelessWidget {
   final AppCopy copy;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Column(
     key: const Key('server-deployment-guide'),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      border: Border.all(color: context.viberColors.dividerSoft),
-      borderRadius: ViberMetrics.surfaceRadius,
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          copy('deployment.title'),
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          copy('deployment.detail'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton.icon(
-              key: const Key('server-deployment-open'),
-              onPressed: () => unawaited(
-                showDialog<void>(
-                  context: context,
-                  builder: (_) => _PublicDeploymentDialog(copy: copy),
-                ),
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        copy('deployment.title'),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      const SizedBox(height: 6),
+      Text(
+        copy('deployment.detail'),
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted),
+      ),
+      const SizedBox(height: 10),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          OutlinedButton.icon(
+            key: const Key('server-deployment-open'),
+            onPressed: () => unawaited(
+              showDialog<void>(
+                context: context,
+                builder: (_) => _PublicDeploymentDialog(copy: copy),
               ),
-              icon: const Icon(Icons.public, size: 15),
-              label: Text(copy('deployment.configure')),
             ),
-            TextButton.icon(
-              onPressed: () => unawaited(
-                launchUrl(
-                  Uri.parse(copy('deployment.docs_url')),
-                  mode: LaunchMode.externalApplication,
-                ),
+            icon: const Icon(Icons.public, size: 15),
+            label: Text(copy('deployment.configure')),
+          ),
+          TextButton.icon(
+            onPressed: () => unawaited(
+              launchUrl(
+                Uri.parse(copy('deployment.docs_url')),
+                mode: LaunchMode.externalApplication,
               ),
-              icon: const Icon(Icons.open_in_new, size: 14),
-              label: Text(copy('deployment.other')),
             ),
-          ],
-        ),
-      ],
-    ),
+            icon: const Icon(Icons.open_in_new, size: 14),
+            label: Text(copy('deployment.other')),
+          ),
+        ],
+      ),
+    ],
   );
 }
 
@@ -202,34 +197,38 @@ final class _PublicDeploymentDialogState
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('deployment-domain'),
-                controller: _domain,
-                decoration: InputDecoration(
-                  labelText: copy('deployment.domain'),
-                  hintText: 'runtime.example.com',
-                  errorText:
-                      _domain.text.isNotEmpty &&
-                          !_validPublicName(_domain.text.trim().toLowerCase())
-                      ? copy('deployment.domain_invalid')
-                      : null,
+              CompactLabeledControl(
+                label: copy('deployment.domain'),
+                child: TextField(
+                  key: const Key('deployment-domain'),
+                  controller: _domain,
+                  decoration: InputDecoration(
+                    hintText: 'runtime.example.com',
+                    errorText:
+                        _domain.text.isNotEmpty &&
+                            !_validPublicName(_domain.text.trim().toLowerCase())
+                        ? copy('deployment.domain_invalid')
+                        : null,
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
-              TextField(
-                key: const Key('deployment-email'),
-                controller: _email,
-                decoration: InputDecoration(
-                  labelText: copy('deployment.email'),
-                  hintText: 'admin@example.com',
-                  errorText:
-                      _email.text.isNotEmpty &&
-                          !_validContact(_email.text.trim())
-                      ? copy('deployment.email_invalid')
-                      : null,
+              CompactLabeledControl(
+                label: copy('deployment.email'),
+                child: TextField(
+                  key: const Key('deployment-email'),
+                  controller: _email,
+                  decoration: InputDecoration(
+                    hintText: 'admin@example.com',
+                    errorText:
+                        _email.text.isNotEmpty &&
+                            !_validContact(_email.text.trim())
+                        ? copy('deployment.email_invalid')
+                        : null,
+                  ),
+                  onChanged: (_) => setState(() {}),
                 ),
-                onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 14),
               Text(
@@ -253,16 +252,21 @@ final class _PublicDeploymentDialogState
                 description: copy('deployment.terms_detail'),
                 onChanged: (value) => setState(() => _terms = value),
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => unawaited(
-                    launchUrl(
-                      Uri.parse('https://letsencrypt.org/repository/'),
-                      mode: LaunchMode.externalApplication,
+              Padding(
+                padding: const EdgeInsets.only(left: 32),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const Key('deployment-read-terms'),
+                    onPressed: () => unawaited(
+                      launchUrl(
+                        Uri.parse('https://letsencrypt.org/repository/'),
+                        mode: LaunchMode.externalApplication,
+                      ),
                     ),
+                    icon: const Icon(Icons.open_in_new, size: 14),
+                    label: Text(copy('deployment.read_terms')),
                   ),
-                  child: Text(copy('deployment.read_terms')),
                 ),
               ),
               if (recipe == null)
@@ -288,7 +292,13 @@ final class _PublicDeploymentDialogState
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 ExpansionTile(
+                  dense: true,
                   tilePadding: EdgeInsets.zero,
+                  expandedAlignment: Alignment.centerLeft,
+                  expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  shape: const Border(),
+                  collapsedShape: const Border(),
                   title: Text(copy('deployment.after_start')),
                   children: [
                     Text(

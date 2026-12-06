@@ -11,11 +11,13 @@ final class RuntimeRootCAPanel extends StatefulWidget {
   const RuntimeRootCAPanel({
     required this.controller,
     required this.copy,
+    this.topBorder = true,
     super.key,
   });
 
   final WorkbenchController controller;
   final AppCopy copy;
+  final bool topBorder;
 
   @override
   State<RuntimeRootCAPanel> createState() => _RuntimeRootCAPanelState();
@@ -88,9 +90,11 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
     ).textTheme.bodySmall?.copyWith(color: context.viberColors.textMuted);
     return Container(
       key: const Key('runtime-root-ca-settings-panel'),
-      padding: const EdgeInsets.symmetric(vertical: 14),
+      padding: EdgeInsets.only(top: widget.topBorder ? 14 : 6, bottom: 14),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: context.viberColors.dividerSoft)),
+        border: widget.topBorder
+            ? Border(top: BorderSide(color: context.viberColors.dividerSoft))
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -99,7 +103,7 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
             children: [
               Icon(
                 Icons.verified_user_outlined,
-                size: 18,
+                size: 17,
                 color: context.viberColors.route,
               ),
               const SizedBox(width: 8),
@@ -108,13 +112,16 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
                   title: copy('settings.runtime_ca.title'),
                   message: copy('settings.runtime_ca.detail'),
                   copy: copy,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
               ),
               IconButton(
                 key: const Key('runtime-root-ca-refresh'),
                 tooltip: copy('settings.runtime_ca.refresh'),
                 onPressed: _loading || _saving ? null : _load,
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const Icon(Icons.refresh, size: 16),
               ),
             ],
           ),
@@ -124,9 +131,13 @@ final class _RuntimeRootCAPanelState extends State<RuntimeRootCAPanel> {
           if (!_loading && certificate != null) ...[
             ExpansionTile(
               key: const Key('runtime-root-ca-manual-details'),
+              dense: true,
               tilePadding: EdgeInsets.zero,
-              childrenPadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 8),
+              shape: const Border(),
+              collapsedShape: const Border(),
               title: Text(copy('settings.runtime_ca.manual')),
+              expandedAlignment: Alignment.centerLeft,
               expandedCrossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(copy('settings.runtime_ca.fingerprint'), style: textStyle),

@@ -1493,7 +1493,9 @@ final class AppCopy {
         'Physical cleanup continues separately. Older approvals with unknown ownership may remain. '
         'Identifiers needed to prevent deleted records from returning or actions from repeating may be '
         'retained indefinitely.',
-    'deletion.archive.title': 'Clear the evidence archive?',
+    'deletion.archive.title': 'Delete all recorded data?',
+    'deletion.archive.plain_summary':
+        'Deletes {captures} sessions with all their requests, usage and approvals. Saved rules, routing sets, services and accounts are kept.',
     'deletion.archive.consequence':
         'All sessions, usage statistics, approval questions and recorded evidence stop appearing. '
         'Physical cleanup continues separately. Saved rules, routing sets, upstream services and accounts remain. '
@@ -1519,6 +1521,7 @@ final class AppCopy {
     'common.show_secret': 'Show value',
     'common.hide_secret': 'Hide value',
     'common.save': 'Save changes',
+    'common.more_actions': 'More actions',
     'common.add': 'Add',
     'common.copy': 'Copy {field}',
     'common.copied': 'Copied',
@@ -3549,9 +3552,9 @@ final class AppCopy {
     'settings.title': 'Settings',
     'settings.section': 'Settings section',
     'settings.subtitle':
-        'Preferences, access, safety and network behavior for this Runtime',
+        'Appearance, how agents connect, and where data is kept',
     'settings.subtitle.server':
-        'Preferences, team access, safety and network behavior for this Runtime',
+        'Appearance, how agents connect, who can sign in, and where data is kept',
     'settings.tab.general': 'General',
     'settings.tab.preferences': 'Preferences',
     'settings.tab.access': 'Access and launch',
@@ -3564,7 +3567,7 @@ final class AppCopy {
     'settings.section_detail.safety':
         'Certificates, storage, backups and cleanup',
     'settings.tab.proxy': 'Network exits',
-    'settings.preferences.title': 'Workbench preferences',
+    'settings.preferences.title': 'Preferences',
     'settings.preferences.detail':
         'These choices affect this workbench only; they do not change captured traffic or team accounts.',
     'settings.access.title': 'Access and launch',
@@ -3601,7 +3604,7 @@ final class AppCopy {
     'settings.safety.title': 'Safety and data',
     'settings.safety.detail':
         'Server connections, AI traffic inspection and stored data are separate controls.',
-    'settings.server_connection.title': 'Server HTTPS',
+    'settings.server_connection.title': 'Connection security',
     'deployment.title': 'Run ViberMate on a server with your own domain',
     'deployment.detail':
         'ViberMate can obtain and renew a public HTTPS certificate. No separate Caddy installation is needed.',
@@ -3653,6 +3656,10 @@ final class AppCopy {
         'The connection address is not available yet. No certificate trust has been checked.',
     'settings.server_connection.local_http':
         'This loopback address is for this computer. HTTP is not encrypted; keep the published port local or use a trusted tunnel. The address alone does not prove other interfaces are closed.',
+    'settings.server_connection.local_http_plain':
+        'This address only works on this computer. Before you connect other devices, set up HTTPS.',
+    'settings.server_connection.setup_other_devices':
+        'Set up access from other devices',
     'settings.server_connection.remote_http':
         'This remote address uses unencrypted HTTP. Configure HTTPS before sending passwords or captured traffic across an untrusted network.',
     'settings.server_connection.https':
@@ -3898,16 +3905,24 @@ final class AppCopy {
         'The Runtime could not read free space for this volume. Database statistics are still shown.',
     'settings.storage.measurement_scope':
         'File sizes include all Runtime databases and retained archives. Evidence pages are allocated SQLite pages, not decompressed body bytes. Reusable pages remain inside the database file for later writes; the file may not shrink.',
+    'settings.storage.summary_mac':
+        'ViberMate data on this Mac: {size} · {free} free',
+    'settings.storage.summary_remote':
+        'ViberMate data on the Runtime\'s machine: {size} · {free} free',
+    'settings.storage.delete_all_action': 'Delete all recorded data…',
+    'settings.storage.delete_all_title': 'Delete all recorded data',
+    'settings.storage.delete_all_detail':
+        'Removes all recorded sessions, requests, usage statistics and approvals. Saved routing sets, scripts, accounts and rules are kept.',
     'settings.storage.cleanup_empty':
         'No expired evidence is waiting for cleanup.',
     'settings.storage.cleanup_preview':
-        '{exchanges} requests and {envelopes} raw HTTP records have expired and can be deleted.',
+        '{exchanges} requests and {envelopes} raw HTTP records are older than their keep period.',
     'settings.storage.cleanup_preview_partial':
         'Known expired records: {exchanges} requests and {envelopes} raw HTTP records. Totals may be incomplete.',
     'settings.storage.cleanup_title': 'Clean expired evidence?',
     'settings.storage.cleanup_consequence':
         'Expired records and their dependent audit history are removed. Unrelated unexpired evidence and configuration remain. Physical cleanup may stay pending, and privacy identifiers may be retained indefinitely. Backups and disk snapshots are unaffected.',
-    'settings.storage.cleanup_action': 'Delete expired records',
+    'settings.storage.cleanup_action': 'Delete expired data',
     'settings.storage.cleanup_complete': 'Expired evidence was cleaned.',
     'settings.storage.cleanup_pending':
         'Cleanup was requested. Physical cleanup is pending.',
@@ -4084,6 +4099,7 @@ final class AppCopy {
     'server.install.guide': 'Install guide',
     'server.install.url': 'https://github.com/vibe-agi/vibermate#get-started',
     'server.access.loading': 'Reading Server access…',
+    'server.access.transport.local_http': 'Local HTTP',
     'server.access.transport.http': 'HTTP',
     'server.access.transport.https': 'TLS',
     'server.access.http_warning':
@@ -4106,6 +4122,8 @@ final class AppCopy {
     'server.users.loading': 'Reading runtime users…',
     'server.users.empty':
         'Start here: create the Server owner. There is no default administrator password. This first account can manage members in the App and Web workbench.',
+    'server.users.empty_local':
+        'You don\'t need an account to use ViberMate on this Mac. Create an owner only to open ViberMate in a web browser or to let other people sign in.',
     'server.users.add_owner': 'Create owner',
     'server.users.add': 'Add user',
     'server.users.state.active': 'Active',
@@ -4114,14 +4132,14 @@ final class AppCopy {
     'server.users.dialog.owner_title': 'Create Server owner',
     'server.users.dialog.owner_detail':
         'This first account administers the Runtime in the browser and can also sign in from the CLI. Choose a personal username and a unique password.',
-    'server.users.dialog.title': 'Create runtime user',
+    'server.users.dialog.title': 'Add user',
     'server.users.dialog.detail':
         'Give these credentials to the intended user through a secure channel.',
     'server.users.dialog.username': 'Username',
     'server.users.dialog.password': 'Password',
     'server.users.dialog.password_help': 'At least 8 characters',
     'server.users.dialog.create_owner': 'Create owner',
-    'server.users.dialog.create': 'Create user',
+    'server.users.dialog.create': 'Add user',
     'server.users.dialog.validation':
         'Enter a username and a password with at least 8 characters.',
     'server.users.dialog.error': 'Could not create the runtime user: {detail}',
@@ -4131,6 +4149,7 @@ final class AppCopy {
         '{username} will be signed out and cannot start another run.',
     'server.users.disable.action': 'Disable',
     'server.users.enable.action': 'Enable · sign in again to reconnect',
+    'server.users.enable_short': 'Enable',
     'server.users.password.title': 'Reset member password',
     'server.users.password.detail':
         'Set a temporary password for {username}. All of this member’s CLI and Web sessions will be signed out.',
@@ -4141,7 +4160,21 @@ final class AppCopy {
     'server.users.password.error':
         'The password could not be reset. Check the account state and try again.',
     'server.users.policy.action': 'Access and usage alerts',
+    'server.users.policy.button': 'Access and alerts',
     'server.users.policy.title': 'Access and alerts · {username}',
+    'server.users.policy.choose_title': 'Choose what {username} can use',
+    'server.users.policy.owner_all': 'Owner: can use every routing set',
+    'server.users.policy.can_use_all': 'Can use: all routing sets',
+    'server.users.policy.can_use_count': 'Can use: {count} routing sets',
+    'server.users.policy.can_use_count_one': 'Can use: 1 routing set',
+    'server.users.policy.cant_start': 'Can\'t start sessions yet',
+    'server.users.policy.choose_sets': 'Choose routing sets',
+    'server.users.policy.alerts_off_long': 'Usage alerts off',
+    'server.users.policy.alerts_on_long': 'Usage alerts on',
+    'server.users.notice.added': '{username} was added.',
+    'server.users.notice.password_reset':
+        'Password reset. {username} was signed out everywhere.',
+    'server.users.notice.access_saved': 'Access for {username} saved.',
     'server.users.policy.detail':
         'Choose which published routing sets this user may launch. Accounts are usable only through those routing sets.',
     'server.users.policy.all': 'Allow every published routing set',
@@ -5880,7 +5913,9 @@ final class AppCopy {
     'deletion.capture.consequence': '它的请求、对话和用量记录将从 ViberMate 中删除，此操作无法撤销。',
     'deletion.capture.retention':
         '物理清理会继续进行。归属不明的旧审批可能保留。为防止已删记录再次出现或操作重复执行，相关标识可能无限期保留。',
-    'deletion.archive.title': '清空证据存档？',
+    'deletion.archive.title': '删除全部记录数据？',
+    'deletion.archive.plain_summary':
+        '将删除 {captures} 条运行记录及其全部请求、用量和审批。已保存的规则、流量策略、服务和账号会保留。',
     'deletion.archive.consequence':
         '所有运行记录、用量统计、审批请求和已记录证据将不再显示，物理清理会继续进行。'
         '已保存的规则、流量策略、上游服务和账号会保留。隐私和防重复执行标识可能无限期保留；备份与磁盘快照不受影响。',
@@ -5904,6 +5939,7 @@ final class AppCopy {
     'common.show_secret': '显示值',
     'common.hide_secret': '隐藏值',
     'common.save': '保存更改',
+    'common.more_actions': '更多操作',
     'common.add': '添加',
     'common.copy': '复制{field}',
     'common.copied': '已复制',
@@ -7636,8 +7672,8 @@ final class AppCopy {
     'network.rules.validation.port': '请输入 1 至 65535 的端口。',
     'settings.title': '设置',
     'settings.section': '设置分区',
-    'settings.subtitle': '管理这套 Runtime 的偏好、接入、安全与网络行为',
-    'settings.subtitle.server': '管理这套 Runtime 的偏好、团队接入、安全与网络行为',
+    'settings.subtitle': '外观、Agent 接入方式以及数据存放位置',
+    'settings.subtitle.server': '外观、Agent 接入方式、可登录的用户以及数据存放位置',
     'settings.tab.general': '常规',
     'settings.tab.preferences': '偏好设置',
     'settings.tab.access': '接入与启动',
@@ -7648,7 +7684,7 @@ final class AppCopy {
     'settings.section_detail.users': '谁可以登录此 Runtime',
     'settings.section_detail.safety': '证书、存储、备份与清理',
     'settings.tab.proxy': '网络出口',
-    'settings.preferences.title': '工作台偏好',
+    'settings.preferences.title': '偏好设置',
     'settings.preferences.detail': '这里只改变当前工作台的显示方式，不会修改捕获流量或团队账号。',
     'settings.access.title': '接入与启动',
     'settings.access.socks': 'SOCKS5 代理',
@@ -7676,7 +7712,7 @@ final class AppCopy {
     'settings.access.team.detail': '先在「用户管理」中创建账号，再分享工作台地址和连接命令。',
     'settings.safety.title': '安全与数据',
     'settings.safety.detail': '服务器连接、AI 流量检查和数据留存分别管理，互不混淆。',
-    'settings.server_connection.title': '服务器 HTTPS',
+    'settings.server_connection.title': '连接安全',
     'deployment.title': '使用自有域名在服务器上运行 ViberMate',
     'deployment.detail': 'ViberMate 可自动申请和续期公网 HTTPS 证书，无需另外安装 Caddy。',
     'deployment.configure': '配置自动 HTTPS',
@@ -7720,6 +7756,9 @@ final class AppCopy {
     'settings.server_connection.unknown': '连接地址暂不可用，尚未检查任何证书信任。',
     'settings.server_connection.local_http':
         '这是本机回环地址。HTTP 不加密，请仅向本机发布端口或使用可信隧道；仅凭这个地址不能确定其他网卡未开放。',
+    'settings.server_connection.local_http_plain':
+        '这个地址只在本机有效。让其他设备接入前，请先配置 HTTPS。',
+    'settings.server_connection.setup_other_devices': '设置其他设备接入',
     'settings.server_connection.remote_http':
         '此远程地址使用未加密的 HTTP。通过不可信网络传输密码或捕获流量前，请先配置 HTTPS。',
     'settings.server_connection.https': '已启用 HTTPS；服务器连接与 AI 流量检查分别管理。',
@@ -7937,15 +7976,22 @@ final class AppCopy {
     'settings.storage.capacity_unavailable': 'Runtime 无法读取该卷的剩余空间；数据库统计仍可查看。',
     'settings.storage.measurement_scope':
         '文件大小包含所有 Runtime 数据库及保留的归档。“证据占用页”是相关表实际分配的 SQLite 页面，不是解压后的正文总量。“可复用”页面仍在数据库文件内，可供后续写入；文件未必会缩小。',
+    'settings.storage.summary_mac': '这台 Mac 上的 ViberMate 数据：{size} · 剩余 {free}',
+    'settings.storage.summary_remote':
+        'Runtime 所在机器上的 ViberMate 数据：{size} · 剩余 {free}',
+    'settings.storage.delete_all_action': '删除全部记录数据…',
+    'settings.storage.delete_all_title': '删除全部记录数据',
+    'settings.storage.delete_all_detail':
+        '移除全部运行记录、请求、用量统计和审批历史。已保存的流量策略、脚本、账号和规则会保留。',
     'settings.storage.cleanup_empty': '目前没有超过保留期、等待清理的证据。',
     'settings.storage.cleanup_preview':
-        '有 {exchanges} 个请求和 {envelopes} 条原始 HTTP 记录已过保留期，可以删除。',
+        '有 {exchanges} 条请求和 {envelopes} 条原始 HTTP 记录已超过保留期。',
     'settings.storage.cleanup_preview_partial':
         '已知过期记录：{exchanges} 个请求和 {envelopes} 条原始 HTTP 记录。总数可能不完整。',
     'settings.storage.cleanup_title': '清理过期证据？',
     'settings.storage.cleanup_consequence':
         '过期记录及其关联的审计历史会被移除；无关的未过期证据和配置会保留。物理清理可能尚未完成，隐私保护标识可能无限期保留。备份和磁盘快照不受影响。',
-    'settings.storage.cleanup_action': '删除过期记录',
+    'settings.storage.cleanup_action': '删除过期数据',
     'settings.storage.cleanup_complete': '过期证据已清理。',
     'settings.storage.cleanup_pending': '已请求清理，物理清理尚未完成。',
     'settings.storage.cleanup_partial': '已报告确认移除的记录，总数仍不完整。',
@@ -8095,6 +8141,7 @@ final class AppCopy {
     'server.install.url':
         'https://github.com/vibe-agi/vibermate/blob/main/README.zh-CN.md#开始使用',
     'server.access.loading': '正在读取 Server 访问方式…',
+    'server.access.transport.local_http': '本机 HTTP',
     'server.access.transport.http': 'HTTP',
     'server.access.transport.https': 'TLS',
     'server.access.http_warning':
@@ -8114,21 +8161,23 @@ final class AppCopy {
     'server.users.loading': '正在读取运行用户…',
     'server.users.empty':
         '从这里开始：创建 Server 所有者。系统没有默认管理员密码；第一个账号可在 App 和网页工作台中管理成员。',
+    'server.users.empty_local':
+        '在这台 Mac 上使用 ViberMate 无需账号。只有要在网页浏览器中打开 ViberMate，或让其他人登录时，才需要创建所有者。',
     'server.users.add_owner': '创建所有者',
     'server.users.add': '添加用户',
-    'server.users.state.active': '可用',
+    'server.users.state.active': '已启用',
     'server.users.state.disabled': '已停用',
-    'server.users.owner': 'Server 所有者 · 不能在这里停用',
+    'server.users.owner': '服务器所有者 · 无法在此停用',
     'server.users.dialog.owner_title': '创建 Server 所有者',
     'server.users.dialog.owner_detail':
         '第一个账号用于在浏览器中管理这套 Runtime，也可以从命令行登录。请使用个人用户名和独立密码。',
-    'server.users.dialog.title': '创建运行用户',
+    'server.users.dialog.title': '添加用户',
     'server.users.dialog.detail': '请通过安全渠道把登录信息交给对应用户。',
     'server.users.dialog.username': '用户名',
     'server.users.dialog.password': '密码',
     'server.users.dialog.password_help': '至少 8 个字符',
     'server.users.dialog.create_owner': '创建所有者',
-    'server.users.dialog.create': '创建用户',
+    'server.users.dialog.create': '添加用户',
     'server.users.dialog.validation': '请输入用户名和至少 8 个字符的密码。',
     'server.users.dialog.error': '无法创建运行用户：{detail}',
     'server.users.dialog.unknown': 'Server 未接受这个账号。',
@@ -8136,6 +8185,7 @@ final class AppCopy {
     'server.users.disable.detail': '{username} 会立即退出，且不能再启动新的运行。',
     'server.users.disable.action': '停用',
     'server.users.enable.action': '启用 · 重新登录后可接入',
+    'server.users.enable_short': '启用',
     'server.users.password.title': '重置成员密码',
     'server.users.password.detail': '为 {username} 设置临时密码。该成员已有的 CLI 与网页会话都会退出。',
     'server.users.password.owner_title': '重置所有者密码',
@@ -8144,7 +8194,20 @@ final class AppCopy {
     'server.users.password.action': '重置密码',
     'server.users.password.error': '无法重置密码，请检查账号状态后重试。',
     'server.users.policy.action': '访问范围与用量告警',
+    'server.users.policy.button': '访问与告警',
     'server.users.policy.title': '访问与告警 · {username}',
+    'server.users.policy.choose_title': '选择 {username} 可使用的内容',
+    'server.users.policy.owner_all': '所有者：可使用全部流量策略',
+    'server.users.policy.can_use_all': '可用：全部流量策略',
+    'server.users.policy.can_use_count': '可用：{count} 个流量策略',
+    'server.users.policy.can_use_count_one': '可用：1 个流量策略',
+    'server.users.policy.cant_start': '尚不能启动运行',
+    'server.users.policy.choose_sets': '选择流量策略',
+    'server.users.policy.alerts_off_long': '用量告警关闭',
+    'server.users.policy.alerts_on_long': '用量告警开启',
+    'server.users.notice.added': '已添加 {username}。',
+    'server.users.notice.password_reset': '密码已重置，{username} 已在所有设备上退出登录。',
+    'server.users.notice.access_saved': '已保存 {username} 的访问设置。',
     'server.users.policy.detail': '选择该用户可启动的已发布流量策略；账号只能通过这些策略间接使用。',
     'server.users.policy.all': '允许使用全部已发布流量策略',
     'server.users.policy.all_short': '全部策略',

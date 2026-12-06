@@ -237,6 +237,8 @@ void main() {
     );
     expect(find.byKey(const Key('root-ca-install')), findsNothing);
     expect(tester.takeException(), isNull);
+    controller.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets(

@@ -830,7 +830,7 @@ ButtonStyle quietDeleteIconButtonStyle(BuildContext context) {
 
 const monoStyle = TextStyle(
   fontFamily: 'Menlo',
-  fontFamilyFallback: viberFontFallback,
+  fontFamilyFallback: ['LiberationMono', ...viberFontFallback],
   fontSize: ViberType.utility,
   height: 1.35,
 );

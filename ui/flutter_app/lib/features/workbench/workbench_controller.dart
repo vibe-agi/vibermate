@@ -3788,11 +3788,11 @@ final class WorkbenchController extends ChangeNotifier
     );
   }
 
-  Future<bool> createRuntimeUser({
+  Future<RuntimeUser?> createRuntimeUser({
     required String username,
     required String password,
   }) async {
-    if (_disposed || !serverManagement || runtimeUserMutating) return false;
+    if (_disposed || !serverManagement || runtimeUserMutating) return null;
     runtimeUserMutating = true;
     serverManagementError = null;
     notifyListeners();
@@ -3801,7 +3801,7 @@ final class WorkbenchController extends ChangeNotifier
         username: username,
         password: password,
       );
-      if (_disposed) return false;
+      if (_disposed) return null;
       runtimeUsers = List<RuntimeUser>.unmodifiable(
         [...?runtimeUsers, created]
           ..sort((left, right) => left.username.compareTo(right.username)),
@@ -3809,13 +3809,13 @@ final class WorkbenchController extends ChangeNotifier
       runtimeUserMutating = false;
       notifyListeners();
       unawaited(refreshServerManagement(quiet: true));
-      return true;
+      return created;
     } catch (error) {
-      if (_disposed) return false;
+      if (_disposed) return null;
       serverManagementError = _describeError(error);
       runtimeUserMutating = false;
       notifyListeners();
-      return false;
+      return null;
     }
   }
 
