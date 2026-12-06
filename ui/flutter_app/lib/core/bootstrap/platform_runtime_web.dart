@@ -19,6 +19,8 @@ String platformRuntimeTargetLabel() =>
 bool platformRuntimeUsesPlaintext() =>
     !RuntimeServerLocation.fromPageUri(Uri.base).encrypted;
 
+bool platformLocalUnrecognizedClaudePlatform() => false;
+
 Future<RuntimeConnection> connectPlatformRuntime({
   RuntimeLoginAttempt? login,
   String? daemonPath,

@@ -1,6 +1,126 @@
 import 'dart:convert';
 
 import '../../core/api/control_models.dart';
+import '../../core/api/provider_origin.dart';
+
+/// Reports whether [endpoint] targets a ChatGPT subscription plan (either the
+/// built-in `openai.chatgpt` realm, `chatgpt.com` or any of its subdomains, or
+/// a ChatGPT Codex origin).
+bool isChatGPTPlanEndpoint(UpstreamEndpoint endpoint) {
+  if (endpoint.realmId == 'openai.chatgpt') return true;
+  if (isChatGPTCodexOrigin(endpoint.origin)) return true;
+  final host = endpoint.origin.host.toLowerCase();
+  return host == 'chatgpt.com' || host.endsWith('.chatgpt.com');
+}
+
+/// Returns `null` when [endpoint] may serve [clientProtocol] via
+/// [backendProtocol], or a closed reason code (`translation_unavailable` or
+/// `chatgpt_plan_native_only`) when the pair is refused.
+String? translationBlockReason(
+  UpstreamEndpoint endpoint,
+  String clientProtocol,
+  String backendProtocol, {
+  List<ProtocolPathCapability>? protocolPaths,
+  List<ProviderAccount>? accounts,
+}) {
+  if (clientProtocol == backendProtocol) return null;
+  final paths = protocolPaths ?? builtInLegacyProtocolPaths;
+  final match = paths
+      .where(
+        (path) =>
+            path.clientProtocol == clientProtocol &&
+            path.backendProtocol == backendProtocol,
+      )
+      .firstOrNull;
+  if (match == null) return 'translation_unavailable';
+  if (isChatGPTPlanEndpoint(endpoint)) {
+    if (match.chatgptTarget == 'opt_in' &&
+        accounts != null &&
+        accounts.any(
+          (account) =>
+              account.isLinkedTo(endpoint.id) &&
+              account.usable &&
+              account.allowTranslatedClients,
+        )) {
+      return null;
+    }
+    return 'chatgpt_plan_native_only';
+  }
+  return null;
+}
+
+/// Returns every upstream backend protocol that [endpoint] can serve for
+/// [clientProtocol] under [protocolPaths], in Stage-1 preference order
+/// (same-dialect first; for Anthropic Messages, `openai_chat` stays ahead of
+/// `openai_responses` until live-probe sign-off flips the default).
+List<String> supportedBackendProtocolsForClient(
+  String clientProtocol,
+  UpstreamEndpoint endpoint, {
+  List<ProtocolPathCapability>? protocolPaths,
+  List<ProviderAccount>? accounts,
+}) {
+  final order = switch (clientProtocol) {
+    'anthropic_messages' => const [
+      'anthropic_messages',
+      'openai_chat',
+      'openai_responses',
+    ],
+    'openai_responses' => const ['openai_responses', 'openai_chat'],
+    'openai_chat' => const ['openai_chat'],
+    _ => const <String>[],
+  };
+  return List<String>.unmodifiable([
+    for (final protocol in order)
+      if (endpoint.backendProtocols.contains(protocol) &&
+          translationBlockReason(
+                endpoint,
+                clientProtocol,
+                protocol,
+                protocolPaths: protocolPaths,
+                accounts: accounts,
+              ) ==
+              null)
+        protocol,
+  ]);
+}
+
+/// Returns the reason [endpoint] cannot serve [clientProtocol] at all when it
+/// exposes a backend protocol that would otherwise be translatable (for
+/// example, a ChatGPT plan endpoint without an opted-in account), or `null` if
+/// it is supported or simply speaks no compatible protocol.
+String? endpointTranslationBlockReasonForClient(
+  UpstreamEndpoint endpoint,
+  String clientProtocol, {
+  List<ProtocolPathCapability>? protocolPaths,
+  List<ProviderAccount>? accounts,
+}) {
+  if (supportedBackendProtocolsForClient(
+    clientProtocol,
+    endpoint,
+    protocolPaths: protocolPaths,
+    accounts: accounts,
+  ).isNotEmpty) {
+    return null;
+  }
+  final paths = protocolPaths ?? builtInLegacyProtocolPaths;
+  for (final backend in endpoint.backendProtocols) {
+    final hasPath = paths.any(
+      (path) =>
+          path.clientProtocol == clientProtocol &&
+          path.backendProtocol == backend,
+    );
+    if (!hasPath) continue;
+    final reason = translationBlockReason(
+      endpoint,
+      clientProtocol,
+      backend,
+      protocolPaths: protocolPaths,
+      accounts: accounts,
+    );
+    if (reason != null) return reason;
+  }
+  return null;
+}
 
 String preferredClientProtocol(UpstreamEndpoint endpoint) {
   for (final protocol in const [
@@ -24,17 +144,17 @@ String preferredClientProtocol(UpstreamEndpoint endpoint) {
 /// whether ViberMate can bridge this Route.
 String preferredBackendProtocolForClient(
   String clientProtocol,
-  UpstreamEndpoint endpoint,
-) {
-  final candidates = switch (clientProtocol) {
-    'anthropic_messages' => const ['anthropic_messages', 'openai_chat'],
-    'openai_responses' => const ['openai_responses', 'openai_chat'],
-    'openai_chat' => const ['openai_chat'],
-    _ => const <String>[],
-  };
-  for (final protocol in candidates) {
-    if (endpoint.backendProtocols.contains(protocol)) return protocol;
-  }
+  UpstreamEndpoint endpoint, {
+  List<ProtocolPathCapability>? protocolPaths,
+  List<ProviderAccount>? accounts,
+}) {
+  final supported = supportedBackendProtocolsForClient(
+    clientProtocol,
+    endpoint,
+    protocolPaths: protocolPaths,
+    accounts: accounts,
+  );
+  if (supported.isNotEmpty) return supported.first;
   throw ArgumentError.value(
     endpoint.id,
     'upstreamEndpoint',
@@ -44,28 +164,27 @@ String preferredBackendProtocolForClient(
 
 bool upstreamEndpointSupportsClientProtocol(
   UpstreamEndpoint endpoint,
-  String clientProtocol,
-) {
-  try {
-    preferredBackendProtocolForClient(clientProtocol, endpoint);
-    return true;
-  } on ArgumentError {
-    return false;
-  }
-}
+  String clientProtocol, {
+  List<ProtocolPathCapability>? protocolPaths,
+  List<ProviderAccount>? accounts,
+}) => supportedBackendProtocolsForClient(
+  clientProtocol,
+  endpoint,
+  protocolPaths: protocolPaths,
+  accounts: accounts,
+).isNotEmpty;
 
 Uri clientOriginForUpstreamEndpoint(
   UpstreamEndpoint endpoint,
   String protocol,
 ) {
+  if (protocol == 'anthropic_messages') {
+    return Uri.parse('https://api.anthropic.com');
+  }
   if (endpoint.realmId == 'openai.chatgpt') {
     return Uri.parse('https://chatgpt.com');
   }
-  return Uri.parse(
-    protocol == 'anthropic_messages'
-        ? 'https://api.anthropic.com'
-        : 'https://api.openai.com',
-  );
+  return Uri.parse('https://api.openai.com');
 }
 
 bool upstreamEndpointCanUseClientCredential(UpstreamEndpoint endpoint) {
@@ -84,6 +203,10 @@ List<EnvironmentClientEndpoint> appendEnvironmentUpstreamEndpoint({
   required RouteAccountPolicy accountPolicy,
   required List<ProviderAccount> availableAccounts,
   String? clientProtocol,
+  String? backendProtocol,
+  String? wireProfileRef,
+  EnvironmentModelPolicy? modelPolicy,
+  List<ProtocolPathCapability>? protocolPaths,
   Uri? clientOrigin,
   required String identityNonce,
 }) {
@@ -114,6 +237,65 @@ List<EnvironmentClientEndpoint> appendEnvironmentUpstreamEndpoint({
     availableAccounts: availableAccounts,
   );
   final initialAccountPolicy = accountPolicy.copyWith(revision: 1);
+
+  String resolveBackend(String resolvedClientProtocol) {
+    final supported = supportedBackendProtocolsForClient(
+      resolvedClientProtocol,
+      upstreamEndpoint,
+      protocolPaths: protocolPaths,
+      accounts: availableAccounts,
+    );
+    final chosen = backendProtocol == null
+        ? (supported.isNotEmpty ? supported.first : null)
+        : (supported.contains(backendProtocol) ? backendProtocol : null);
+    if (chosen == null) {
+      throw ArgumentError.value(
+        backendProtocol ?? upstreamEndpoint.id,
+        backendProtocol != null ? 'backendProtocol' : 'upstreamEndpoint',
+        'Upstream Endpoint cannot serve client protocol $resolvedClientProtocol',
+      );
+    }
+    if (resolvedClientProtocol != chosen &&
+        isChatGPTPlanEndpoint(upstreamEndpoint)) {
+      if (initialAccountPolicy.mode != 'fixed' ||
+          initialAccountPolicy.fixedAccountId.isEmpty) {
+        throw ArgumentError.value(
+          accountPolicy,
+          'accountPolicy',
+          'Translated ChatGPT routes require one fixed opted-in account',
+        );
+      }
+      final fixedAccount = availableAccounts
+          .where(
+            (account) =>
+                account.id == initialAccountPolicy.fixedAccountId &&
+                account.isLinkedTo(upstreamEndpoint.id) &&
+                account.usable,
+          )
+          .firstOrNull;
+      if (fixedAccount == null || !fixedAccount.allowTranslatedClients) {
+        throw ArgumentError.value(
+          accountPolicy,
+          'accountPolicy',
+          'Translated ChatGPT routes require an opted-in account',
+        );
+      }
+    }
+    return chosen;
+  }
+
+  String resolveWireProfile(
+    String resolvedClientProtocol,
+    String resolvedBackendProtocol,
+  ) {
+    if (wireProfileRef != null) return wireProfileRef;
+    if (resolvedClientProtocol != resolvedBackendProtocol &&
+        resolvedBackendProtocol == 'openai_responses' &&
+        !isChatGPTPlanEndpoint(upstreamEndpoint)) {
+      return 'vibermate';
+    }
+    return 'follow-client';
+  }
 
   if (clientEndpointId != null && protocolPlanId != null) {
     final clientEndpoint = endpoints
@@ -153,31 +335,27 @@ List<EnvironmentClientEndpoint> appendEnvironmentUpstreamEndpoint({
     if (plan.routes.any((route) => route.endpointId == upstreamEndpoint.id)) {
       return endpoints;
     }
-    final backendProtocol = preferredBackendProtocolForClient(
-      plan.clientProtocol,
-      upstreamEndpoint,
-    );
+    final resolvedBackend = resolveBackend(plan.clientProtocol);
     return _appendRouteToExistingPlan(
       endpoints: endpoints,
       clientEndpointId: clientEndpointId,
       protocolPlanId: protocolPlanId,
       route: _upstreamRoute(
         upstreamEndpoint,
-        backendProtocol,
+        resolvedBackend,
         initialAccountPolicy,
         identityNonce,
+        wireProfileRef: resolveWireProfile(
+          plan.clientProtocol,
+          resolvedBackend,
+        ),
+        modelPolicy: modelPolicy,
       ),
     );
   }
 
   final protocol = clientProtocol ?? preferredClientProtocol(upstreamEndpoint);
-  if (!upstreamEndpointSupportsClientProtocol(upstreamEndpoint, protocol)) {
-    throw ArgumentError.value(
-      upstreamEndpoint.id,
-      'upstreamEndpoint',
-      'Upstream Endpoint cannot serve client protocol $protocol',
-    );
-  }
+  final resolvedBackend = resolveBackend(protocol);
   final desiredClientOrigin =
       clientOrigin ??
       clientOriginForUpstreamEndpoint(upstreamEndpoint, protocol);
@@ -185,9 +363,11 @@ List<EnvironmentClientEndpoint> appendEnvironmentUpstreamEndpoint({
   // when ViberMate translates, as in the existing-plan branch above.
   final route = _upstreamRoute(
     upstreamEndpoint,
-    preferredBackendProtocolForClient(protocol, upstreamEndpoint),
+    resolvedBackend,
     initialAccountPolicy,
     identityNonce,
+    wireProfileRef: resolveWireProfile(protocol, resolvedBackend),
+    modelPolicy: modelPolicy,
   );
   final endpointIndex = endpoints.indexWhere(
     (endpoint) => endpoint.clientOrigin == desiredClientOrigin,
@@ -481,8 +661,10 @@ EnvironmentRoute _upstreamRoute(
   UpstreamEndpoint upstream,
   String protocol,
   RouteAccountPolicy accountPolicy,
-  String identityNonce,
-) {
+  String identityNonce, {
+  String wireProfileRef = 'follow-client',
+  EnvironmentModelPolicy? modelPolicy,
+}) {
   final token = _stableResourceToken('${upstream.id}:$identityNonce');
   return EnvironmentRoute(
     id: 'route.upstream.$token',
@@ -496,12 +678,14 @@ EnvironmentRoute _upstreamRoute(
     ),
     backendProtocol: protocol,
     accountPolicy: accountPolicy,
-    modelPolicy: const EnvironmentModelPolicy(
-      revision: 1,
-      mode: 'passthrough',
-      mappings: [],
-    ),
-    wireProfileRef: 'follow-client',
+    modelPolicy:
+        modelPolicy ??
+        const EnvironmentModelPolicy(
+          revision: 1,
+          mode: 'passthrough',
+          mappings: [],
+        ),
+    wireProfileRef: wireProfileRef,
     pluginBindings: const [],
   );
 }

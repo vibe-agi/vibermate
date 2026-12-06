@@ -16,9 +16,47 @@ final class PreviewControlApi
     implements
         ControlApi,
         CaptureProtectionReader,
+        ProtocolPathReader,
         RuntimeStatusReader,
         ScriptActivityReader,
         SupportedClientVersionsSource {
+  @override
+  Future<List<ProtocolPathCapability>?> protocolPaths() async {
+    _requireOpen();
+    return const [
+      ProtocolPathCapability(
+        clientProtocol: 'anthropic_messages',
+        backendProtocol: 'anthropic_messages',
+        translated: false,
+        chatgptTarget: 'native',
+      ),
+      ProtocolPathCapability(
+        clientProtocol: 'anthropic_messages',
+        backendProtocol: 'openai_chat',
+        translated: true,
+        chatgptTarget: 'refused',
+      ),
+      ProtocolPathCapability(
+        clientProtocol: 'anthropic_messages',
+        backendProtocol: 'openai_responses',
+        translated: true,
+        chatgptTarget: 'opt_in',
+      ),
+      ProtocolPathCapability(
+        clientProtocol: 'openai_responses',
+        backendProtocol: 'openai_responses',
+        translated: false,
+        chatgptTarget: 'native',
+      ),
+      ProtocolPathCapability(
+        clientProtocol: 'openai_responses',
+        backendProtocol: 'openai_chat',
+        translated: true,
+        chatgptTarget: 'refused',
+      ),
+    ];
+  }
+
   /// The releases the preview catalogue holds; the Runtime does not report
   /// this list yet.
   @override
@@ -1221,6 +1259,7 @@ final class PreviewControlApi
       credentialEpoch: 4,
       automaticRefresh: true,
       supportsAutomaticRefresh: true,
+      supportsTranslatedClients: true,
       setHeaderNames: const [],
       deleteHeaderNames: const [],
       codexOAuth: _previewCodexOAuth(
@@ -2506,11 +2545,61 @@ final class PreviewControlApi
       ],
       'target.openai.official' => const [
         UpstreamModel(
+          id: 'gpt-6.2-astra',
+          displayName: 'GPT-6.2 Astra',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 400000,
+          outputLimit: 128000,
+        ),
+        UpstreamModel(
+          id: 'gpt-6.2-sol',
+          displayName: 'GPT-6.2 Sol',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 400000,
+          outputLimit: 128000,
+        ),
+        UpstreamModel(
+          id: 'gpt-6-luna',
+          displayName: 'GPT-6 Luna',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 400000,
+          outputLimit: 128000,
+        ),
+        UpstreamModel(
           id: 'gpt-5.4',
           displayName: 'GPT-5.4',
           ownedBy: 'openai',
           verifiedAvailable: true,
           contextLimit: 400000,
+          outputLimit: 128000,
+        ),
+      ],
+      'target.codex.official' => const [
+        UpstreamModel(
+          id: 'gpt-6.2-astra',
+          displayName: 'GPT-6.2 Astra',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 272000,
+          outputLimit: 128000,
+        ),
+        UpstreamModel(
+          id: 'gpt-6.2-sol',
+          displayName: 'GPT-6.2 Sol',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 272000,
+          outputLimit: 128000,
+        ),
+        UpstreamModel(
+          id: 'gpt-6-luna',
+          displayName: 'GPT-6 Luna',
+          ownedBy: 'openai',
+          verifiedAvailable: true,
+          contextLimit: 272000,
           outputLimit: 128000,
         ),
       ],
@@ -2632,6 +2721,7 @@ final class PreviewControlApi
       credentialEpoch: 1,
       settingsRevision: 1,
       supportsAutomaticRefresh: kind == 'codex_oauth',
+      supportsTranslatedClients: endpoint.realmId == 'openai.chatgpt',
       setHeaderNames: headerPolicy.setHeaders.keys.toList(growable: false)
         ..sort(),
       deleteHeaderNames: [...headerPolicy.deleteHeaders]..sort(),
@@ -2786,6 +2876,8 @@ final class PreviewControlApi
         automaticRefresh: account.automaticRefresh,
         cyberAccessProgram: account.cyberAccessProgram,
         supportsAutomaticRefresh: account.supportsAutomaticRefresh,
+        allowTranslatedClients: account.allowTranslatedClients,
+        supportsTranslatedClients: account.supportsTranslatedClients,
         egressProfile: account.egressProfile,
         tokenInfo: account.tokenInfo,
         codexOAuth: CodexOAuthAccount(
@@ -2911,6 +3003,8 @@ final class PreviewControlApi
       automaticRefresh: current.automaticRefresh,
       cyberAccessProgram: current.cyberAccessProgram,
       supportsAutomaticRefresh: current.supportsAutomaticRefresh,
+      allowTranslatedClients: current.allowTranslatedClients,
+      supportsTranslatedClients: current.supportsTranslatedClients,
       egressProfile: current.egressProfile,
       setHeaderNames: headerPolicy.setHeaders.keys.toList(growable: false)
         ..sort(),
@@ -2961,6 +3055,8 @@ final class PreviewControlApi
       automaticRefresh: current.automaticRefresh,
       cyberAccessProgram: current.cyberAccessProgram,
       supportsAutomaticRefresh: current.supportsAutomaticRefresh,
+      allowTranslatedClients: current.allowTranslatedClients,
+      supportsTranslatedClients: current.supportsTranslatedClients,
       egressProfile: current.egressProfile,
       setHeaderNames: current.setHeaderNames,
       deleteHeaderNames: current.deleteHeaderNames,
@@ -3012,6 +3108,7 @@ final class PreviewControlApi
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) async {
     _requireOpen();
     final index = _accounts.indexWhere((value) => value.id == account.id);
@@ -3025,8 +3122,11 @@ final class PreviewControlApi
     }
     final current = _accounts[index];
     final selectedProgram = cyberAccessProgram ?? current.cyberAccessProgram;
+    final selectedTranslated =
+        allowTranslatedClients ?? current.allowTranslatedClients;
     if (!providerAccountCyberAccessPrograms.contains(selectedProgram) ||
         automaticRefresh && !current.supportsAutomaticRefresh ||
+        selectedTranslated && !current.supportsTranslatedClients ||
         egressProfile != null &&
             await egressProfileRevision(
                   egressProfile.id,
@@ -3040,12 +3140,14 @@ final class PreviewControlApi
     final changed =
         current.egressProfile != egressProfile ||
         current.automaticRefresh != automaticRefresh ||
-        current.cyberAccessProgram != selectedProgram;
+        current.cyberAccessProgram != selectedProgram ||
+        current.allowTranslatedClients != selectedTranslated;
     final updated = current.withSettings(
       settingsRevision: current.settingsRevision + (changed ? 1 : 0),
       egressProfile: egressProfile,
       automaticRefresh: automaticRefresh,
       cyberAccessProgram: selectedProgram,
+      allowTranslatedClients: selectedTranslated,
     );
     _accounts[index] = updated;
     return updated;

@@ -1336,4 +1336,134 @@ void main() {
       );
     },
   );
+
+  test(
+    'protocolPaths drives Responses support, 404 falls back to legacy pairs, and ChatGPT stays refused unless opted in',
+    () async {
+      final api = PreviewControlApi();
+      addTearDown(api.close);
+      final dashboard = await api.loadDashboard();
+      final paths = (await api.protocolPaths())!;
+      final openAI = dashboard.endpoints.firstWhere(
+        (value) => value.id == 'target.openai.official',
+      );
+      final openAIAccount = dashboard.accounts.firstWhere(
+        (value) => value.id == 'openai-work',
+      );
+      final codex = dashboard.endpoints.firstWhere(
+        (value) => value.id == 'target.codex.official',
+      );
+      final codexAccount = dashboard.accounts.firstWhere(
+        (value) => value.id == 'codex-pro',
+      );
+
+      // 404 fallback (protocolPaths == null) offers openai_chat only.
+      expect(
+        supportedBackendProtocolsForClient('anthropic_messages', openAI),
+        const ['openai_chat'],
+      );
+      // Runtime capability list adds openai_responses AFTER openai_chat in Stage 1.
+      expect(
+        supportedBackendProtocolsForClient(
+          'anthropic_messages',
+          openAI,
+          protocolPaths: paths,
+          accounts: dashboard.accounts,
+        ),
+        const ['openai_chat', 'openai_responses'],
+      );
+
+      // ChatGPT plan is refused for Anthropic Messages until an account opts in.
+      expect(isChatGPTPlanEndpoint(codex), isTrue);
+      expect(
+        translationBlockReason(
+          codex,
+          'anthropic_messages',
+          'openai_responses',
+          protocolPaths: paths,
+          accounts: dashboard.accounts,
+        ),
+        'chatgpt_plan_native_only',
+      );
+      expect(
+        upstreamEndpointSupportsClientProtocol(
+          codex,
+          'anthropic_messages',
+          protocolPaths: paths,
+          accounts: dashboard.accounts,
+        ),
+        isFalse,
+      );
+      expect(
+        () => appendEnvironmentUpstreamEndpoint(
+          endpoints: const [],
+          upstreamEndpoint: codex,
+          accountPolicy: fixedRouteAccountPolicy(codexAccount),
+          availableAccounts: dashboard.accounts,
+          clientProtocol: 'anthropic_messages',
+          backendProtocol: 'openai_responses',
+          protocolPaths: paths,
+          identityNonce: 'refused-chatgpt',
+        ),
+        throwsArgumentError,
+      );
+
+      // Client origin for Anthropic Messages stays api.anthropic.com even for a
+      // ChatGPT realm endpoint.
+      expect(
+        clientOriginForUpstreamEndpoint(codex, 'anthropic_messages'),
+        Uri.parse('https://api.anthropic.com'),
+      );
+
+      // Explicit backendProtocol wins and uses vibermate wire profile for
+      // OpenAI API Responses.
+      final apiRoute = appendEnvironmentUpstreamEndpoint(
+        endpoints: const [],
+        upstreamEndpoint: openAI,
+        accountPolicy: fixedRouteAccountPolicy(openAIAccount),
+        availableAccounts: dashboard.accounts,
+        clientProtocol: 'anthropic_messages',
+        backendProtocol: 'openai_responses',
+        protocolPaths: paths,
+        identityNonce: 'explicit-responses',
+      ).single.protocolPlans.single.routes.single;
+      expect(apiRoute.backendProtocol, 'openai_responses');
+      expect(apiRoute.wireProfileRef, 'vibermate');
+
+      // Opting in the ChatGPT account unlocks a single fixed translated route
+      // with follow-client wire profile (preserving honest client fingerprint).
+      final optedIn = await api.setProviderAccountSettings(
+        codexAccount,
+        egressProfile: codexAccount.egressProfile,
+        automaticRefresh: codexAccount.automaticRefresh,
+        allowTranslatedClients: true,
+      );
+      final updatedAccounts = [
+        for (final account in dashboard.accounts)
+          if (account.id == optedIn.id) optedIn else account,
+      ];
+      expect(
+        translationBlockReason(
+          codex,
+          'anthropic_messages',
+          'openai_responses',
+          protocolPaths: paths,
+          accounts: updatedAccounts,
+        ),
+        isNull,
+      );
+      final chatgptRoute = appendEnvironmentUpstreamEndpoint(
+        endpoints: const [],
+        upstreamEndpoint: codex,
+        accountPolicy: fixedRouteAccountPolicy(optedIn),
+        availableAccounts: updatedAccounts,
+        clientProtocol: 'anthropic_messages',
+        backendProtocol: 'openai_responses',
+        protocolPaths: paths,
+        identityNonce: 'opted-in-chatgpt',
+      ).single.protocolPlans.single.routes.single;
+      expect(chatgptRoute.backendProtocol, 'openai_responses');
+      expect(chatgptRoute.wireProfileRef, 'follow-client');
+    },
+  );
 }

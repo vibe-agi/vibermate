@@ -16,6 +16,7 @@ import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'environment_editing.dart';
 import 'environment_dry_run_dialog.dart';
+import 'claude_openai_preset.dart';
 import 'egress_profile_editor.dart';
 import 'capture_scope_editor.dart';
 import 'launch_environment_editor.dart';
@@ -57,13 +58,27 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
           title: copy('environment.title'),
           help: copy('environment.subtitle'),
           copy: copy,
-          trailing: FilledButton.icon(
-            key: const Key('environment-create'),
-            onPressed: controller.environmentMutating
-                ? null
-                : () => _openNewEditor(context),
-            icon: const Icon(Icons.add, size: 14),
-            label: Text(copy('environment.create')),
+          trailing: Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('environment-quick-setup'),
+                onPressed: controller.environmentMutating
+                    ? null
+                    : () => _openQuickSetup(context),
+                icon: const Icon(Icons.auto_fix_high_outlined, size: 14),
+                label: Text(copy('preset.quick_setup')),
+              ),
+              FilledButton.icon(
+                key: const Key('environment-create'),
+                onPressed: controller.environmentMutating
+                    ? null
+                    : () => _openNewEditor(context),
+                icon: const Icon(Icons.add, size: 14),
+                label: Text(copy('environment.create')),
+              ),
+            ],
           ),
         ),
         const Divider(height: 1),
@@ -107,6 +122,7 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
                 copy: copy,
                 onShowCurrent: controller.showCurrentEnvironment,
                 onEdit: (environment) => _openEditor(context, environment),
+                onQuickSetup: () => _openQuickSetup(context),
                 masterVisible: _masterVisible,
                 onToggleMaster: compact
                     ? null
@@ -183,6 +199,12 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
               _NewEnvironmentDialog(controller: controller, copy: copy),
         ),
       ),
+    );
+  }
+
+  void _openQuickSetup(BuildContext context) {
+    unawaited(
+      showClaudeOpenAIPresetSheet(context, controller: controller, copy: copy),
     );
   }
 }
@@ -336,6 +358,7 @@ final class _EnvironmentDetail extends StatelessWidget {
     required this.copy,
     required this.onShowCurrent,
     required this.onEdit,
+    required this.onQuickSetup,
     required this.masterVisible,
     required this.onToggleMaster,
   });
@@ -349,6 +372,7 @@ final class _EnvironmentDetail extends StatelessWidget {
   final AppCopy copy;
   final VoidCallback onShowCurrent;
   final ValueChanged<EnvironmentRecord> onEdit;
+  final VoidCallback onQuickSetup;
   final bool masterVisible;
   final VoidCallback? onToggleMaster;
 
@@ -363,6 +387,14 @@ final class _EnvironmentDetail extends StatelessWidget {
               ? 'environment.history.loading'
               : 'environment.select',
         ),
+        action: loadingHistorical
+            ? null
+            : OutlinedButton.icon(
+                key: const Key('environment-empty-quick-setup'),
+                onPressed: controller.environmentMutating ? null : onQuickSetup,
+                icon: const Icon(Icons.auto_fix_high_outlined, size: 14),
+                label: Text(copy('preset.claude_openai.title')),
+              ),
       );
     }
     final historical = historicalRevision != null;
@@ -2215,6 +2247,7 @@ final class _NewEnvironmentDialogState extends State<_NewEnvironmentDialog> {
                                           clientOrigin,
                                           clientProtocol,
                                           endpoint,
+                                          backendProtocol,
                                           accountPolicy,
                                         ) => setState(() {
                                           _clientEndpoints =
@@ -2225,6 +2258,11 @@ final class _NewEnvironmentDialogState extends State<_NewEnvironmentDialog> {
                                                 protocolPlanId: protocolPlanId,
                                                 clientOrigin: clientOrigin,
                                                 clientProtocol: clientProtocol,
+                                                backendProtocol:
+                                                    backendProtocol,
+                                                protocolPaths: widget
+                                                    .controller
+                                                    .protocolPaths,
                                                 upstreamEndpoint: endpoint,
                                                 accountPolicy: accountPolicy,
                                                 availableAccounts:
@@ -3029,6 +3067,7 @@ final class _EnvironmentEditorDialogState
                                           clientOrigin,
                                           clientProtocol,
                                           endpoint,
+                                          backendProtocol,
                                           accountPolicy,
                                         ) => setState(() {
                                           _clientEndpoints =
@@ -3039,6 +3078,11 @@ final class _EnvironmentEditorDialogState
                                                 protocolPlanId: protocolPlanId,
                                                 clientOrigin: clientOrigin,
                                                 clientProtocol: clientProtocol,
+                                                backendProtocol:
+                                                    backendProtocol,
+                                                protocolPaths: widget
+                                                    .controller
+                                                    .protocolPaths,
                                                 upstreamEndpoint: endpoint,
                                                 accountPolicy: accountPolicy,
                                                 availableAccounts:
@@ -3541,6 +3585,7 @@ typedef _EndpointAdded =
       Uri clientOrigin,
       String clientProtocol,
       UpstreamEndpoint endpoint,
+      String backendProtocol,
       RouteAccountPolicy accountPolicy,
     );
 
@@ -3647,6 +3692,7 @@ final class _EnvironmentEndpointAdderState
   String _targetKey = '';
   String _destinationKind = 'original';
   String _endpointId = '';
+  String? _backendProtocol;
   RouteAccountPolicy? _accountPolicy;
   bool _pending = false;
 
@@ -3658,6 +3704,7 @@ final class _EnvironmentEndpointAdderState
 
   @override
   Widget build(BuildContext context) {
+    final protocolPaths = widget.controller.protocolPaths;
     final targets = _clientPlanTargets(widget.current);
     final existingTargets = targets.where((target) => target.exists).toList();
     final target = targets
@@ -3669,6 +3716,18 @@ final class _EnvironmentEndpointAdderState
         ? effectiveTarget?.destinationKind ?? _destinationKind
         : _destinationKind;
     final originalDestination = destinationKind == 'original';
+    bool alreadyAdded(UpstreamEndpoint endpoint) =>
+        effectiveTarget != null &&
+        effectiveTarget.protocolPlanId != null &&
+        widget.current
+            .firstWhere(
+              (client) => client.id == effectiveTarget.clientEndpointId,
+            )
+            .protocolPlans
+            .firstWhere((plan) => plan.id == effectiveTarget.protocolPlanId)
+            .routes
+            .any((route) => route.endpointId == endpoint.id);
+
     final available = widget.endpoints
         .where(
           (endpoint) =>
@@ -3677,35 +3736,66 @@ final class _EnvironmentEndpointAdderState
               upstreamEndpointSupportsClientProtocol(
                 endpoint,
                 effectiveTarget.clientProtocol,
+                protocolPaths: protocolPaths,
+                accounts: widget.accounts,
               ) &&
-              (effectiveTarget.protocolPlanId == null ||
-                  !widget.current
-                      .firstWhere(
-                        (client) =>
-                            client.id == effectiveTarget.clientEndpointId,
-                      )
-                      .protocolPlans
-                      .firstWhere(
-                        (plan) => plan.id == effectiveTarget.protocolPlanId,
-                      )
-                      .routes
-                      .any((route) => route.endpointId == endpoint.id)),
+              !alreadyAdded(endpoint),
         )
         .toList(growable: false);
+    final blocked = effectiveTarget == null
+        ? const <UpstreamEndpoint>[]
+        : widget.endpoints
+              .where(
+                (endpoint) =>
+                    endpoint.state == 'active' &&
+                    !alreadyAdded(endpoint) &&
+                    endpointTranslationBlockReasonForClient(
+                          endpoint,
+                          effectiveTarget.clientProtocol,
+                          protocolPaths: protocolPaths,
+                          accounts: widget.accounts,
+                        ) ==
+                        'chatgpt_plan_native_only',
+              )
+              .toList(growable: false);
     final selected = available
         .where((endpoint) => endpoint.id == _endpointId)
         .firstOrNull;
+    final supportedBackends = (selected == null || effectiveTarget == null)
+        ? const <String>[]
+        : supportedBackendProtocolsForClient(
+            effectiveTarget.clientProtocol,
+            selected,
+            protocolPaths: protocolPaths,
+            accounts: widget.accounts,
+          );
+    final effectiveBackend =
+        _backendProtocol != null && supportedBackends.contains(_backendProtocol)
+        ? _backendProtocol
+        : supportedBackends.firstOrNull;
+    final translatedChatGPT =
+        selected != null &&
+        effectiveTarget != null &&
+        effectiveBackend != null &&
+        effectiveBackend != effectiveTarget.clientProtocol &&
+        isChatGPTPlanEndpoint(selected);
     final linked = selected == null
         ? const <ProviderAccount>[]
         : widget.accounts
-              .where((account) => account.isLinkedTo(selected.id))
+              .where(
+                (account) =>
+                    account.isLinkedTo(selected.id) &&
+                    (!translatedChatGPT || account.allowTranslatedClients),
+              )
               .toList(growable: false);
     final owned = linked
         .where((account) => account.usable)
         .toList(growable: false);
     final canAdd =
         selected != null &&
+        effectiveBackend != null &&
         _accountPolicy != null &&
+        (!translatedChatGPT || _accountPolicy!.mode == 'fixed') &&
         (_accountPolicy!.accounts.isNotEmpty ||
             _accountPolicy!.mode == 'original') &&
         _accountPolicy!.accounts.every(
@@ -3817,6 +3907,7 @@ final class _EnvironmentEndpointAdderState
                                       ?.destinationKind ??
                                   'original';
                               _endpointId = '';
+                              _backendProtocol = null;
                               _accountPolicy = null;
                               _pending = true;
                             });
@@ -3852,6 +3943,7 @@ final class _EnvironmentEndpointAdderState
                             setState(() {
                               _destinationKind = selection;
                               _endpointId = '';
+                              _backendProtocol = null;
                               _accountPolicy = null;
                               _pending = true;
                             });
@@ -3873,13 +3965,105 @@ final class _EnvironmentEndpointAdderState
                         ? _endpointId
                         : null,
                     isExpanded: true,
+                    menuItemHeight: blocked.isNotEmpty
+                        ? 46
+                        : ViberMetrics.compactControlHeight,
+                    menuMaxLines: blocked.isNotEmpty ? 2 : 1,
+                    selectedItemBuilder: (context, selectedItem) {
+                      final endpoint = available.firstWhere(
+                        (candidate) => candidate.id == selectedItem.value,
+                      );
+                      final backend =
+                          effectiveBackend ??
+                          (effectiveTarget == null
+                              ? null
+                              : preferredBackendProtocolForClient(
+                                  effectiveTarget.clientProtocol,
+                                  endpoint,
+                                  protocolPaths: protocolPaths,
+                                  accounts: widget.accounts,
+                                ));
+                      final translated =
+                          effectiveTarget != null &&
+                          backend != null &&
+                          backend != effectiveTarget.clientProtocol;
+                      final suffix = translated
+                          ? widget.copy.format('environment.path.translated', {
+                              'protocol': _localizedCopy(
+                                widget.copy,
+                                'routes.protocol',
+                                backend,
+                              ),
+                            })
+                          : endpoint.origin.toString();
+                      return Text(
+                        '${endpoint.displayName} · $suffix',
+                        overflow: TextOverflow.ellipsis,
+                      );
+                    },
                     items: [
                       for (final endpoint in available)
                         DropdownMenuItem(
                           value: endpoint.id,
-                          child: Text(
-                            '${endpoint.displayName} · ${endpoint.origin}',
-                            overflow: TextOverflow.ellipsis,
+                          child: Builder(
+                            builder: (context) {
+                              final backend = effectiveTarget == null
+                                  ? null
+                                  : preferredBackendProtocolForClient(
+                                      effectiveTarget.clientProtocol,
+                                      endpoint,
+                                      protocolPaths: protocolPaths,
+                                      accounts: widget.accounts,
+                                    );
+                              final translated =
+                                  effectiveTarget != null &&
+                                  backend != null &&
+                                  backend != effectiveTarget.clientProtocol;
+                              final suffix = translated
+                                  ? widget.copy
+                                        .format('environment.path.translated', {
+                                          'protocol': _localizedCopy(
+                                            widget.copy,
+                                            'routes.protocol',
+                                            backend,
+                                          ),
+                                        })
+                                  : endpoint.origin.toString();
+                              return Text(
+                                '${endpoint.displayName} · $suffix',
+                                overflow: TextOverflow.ellipsis,
+                              );
+                            },
+                          ),
+                        ),
+                      for (final endpoint in blocked)
+                        DropdownMenuItem(
+                          value: endpoint.id,
+                          enabled: false,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                endpoint.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: context.viberColors.textFaint,
+                                ),
+                              ),
+                              Text(
+                                widget.copy(
+                                  'environment.endpoint.chatgpt_native_only',
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: context.viberColors.textFaint,
+                                    ),
+                              ),
+                            ],
                           ),
                         ),
                     ],
@@ -3889,15 +4073,34 @@ final class _EnvironmentEndpointAdderState
                             final endpoint = available.firstWhere(
                               (candidate) => candidate.id == value,
                             );
+                            final backends = effectiveTarget == null
+                                ? const <String>[]
+                                : supportedBackendProtocolsForClient(
+                                    effectiveTarget.clientProtocol,
+                                    endpoint,
+                                    protocolPaths: protocolPaths,
+                                    accounts: widget.accounts,
+                                  );
+                            final chosenBackend = backends.firstOrNull;
+                            final isTranslatedChatGPT =
+                                effectiveTarget != null &&
+                                chosenBackend != null &&
+                                chosenBackend !=
+                                    effectiveTarget.clientProtocol &&
+                                isChatGPTPlanEndpoint(endpoint);
                             final accounts = widget.accounts.where(
                               (account) =>
                                   account.isLinkedTo(endpoint.id) &&
-                                  account.usable,
+                                  account.usable &&
+                                  (!isTranslatedChatGPT ||
+                                      account.allowTranslatedClients),
                             );
                             setState(() {
                               _endpointId = endpoint.id;
+                              _backendProtocol = chosenBackend;
                               _accountPolicy = accounts.firstOrNull == null
-                                  ? (endpoint.origin ==
+                                  ? (!isTranslatedChatGPT &&
+                                            endpoint.origin ==
                                                 effectiveTarget?.clientOrigin &&
                                             endpoint.backendProtocols.contains(
                                               effectiveTarget?.clientProtocol,
@@ -3917,6 +4120,45 @@ final class _EnvironmentEndpointAdderState
                           },
                   ),
                 );
+                final sendAsField =
+                    selected != null && supportedBackends.length > 1
+                    ? CompactLabeledControl(
+                        label: widget.copy('environment.endpoint.send_as'),
+                        child: CompactSelectField<String>(
+                          key: const Key('environment-endpoint-send-as'),
+                          initialValue: effectiveBackend,
+                          isExpanded: true,
+                          items: [
+                            for (final protocol in supportedBackends)
+                              DropdownMenuItem(
+                                value: protocol,
+                                child: Text(switch (protocol) {
+                                  'openai_responses' => widget.copy(
+                                    'environment.endpoint.send_as.responses',
+                                  ),
+                                  'openai_chat' => widget.copy(
+                                    'environment.endpoint.send_as.chat',
+                                  ),
+                                  _ => _localizedCopy(
+                                    widget.copy,
+                                    'routes.protocol',
+                                    protocol,
+                                  ),
+                                }, overflow: TextOverflow.ellipsis),
+                              ),
+                          ],
+                          onChanged: !widget.enabled
+                              ? null
+                              : (value) {
+                                  if (value == null) return;
+                                  setState(() {
+                                    _backendProtocol = value;
+                                    _pending = true;
+                                  });
+                                },
+                        ),
+                      )
+                    : null;
                 final currentPolicy = _accountPolicy;
                 final accountField = currentPolicy == null
                     ? CompactLabeledControl(
@@ -3940,6 +4182,7 @@ final class _EnvironmentEndpointAdderState
                         copy: widget.copy,
                         loadLibrary: () => _codeLibrary,
                         allowOriginal:
+                            !translatedChatGPT &&
                             selected?.origin == effectiveTarget?.clientOrigin &&
                             (selected?.backendProtocols.contains(
                                   effectiveTarget?.clientProtocol,
@@ -3991,6 +4234,10 @@ final class _EnvironmentEndpointAdderState
                         const SizedBox(height: 7),
                         endpointField,
                       ],
+                      if (!originalDestination && sendAsField != null) ...[
+                        const SizedBox(height: 7),
+                        sendAsField,
+                      ],
                       if (!originalDestination && selected != null) ...[
                         const SizedBox(height: 7),
                         accountField,
@@ -4027,6 +4274,10 @@ final class _EnvironmentEndpointAdderState
                           ],
                         ],
                       ),
+                      if (sendAsField != null) ...[
+                        const SizedBox(height: 7),
+                        sendAsField,
+                      ],
                     ],
                     const SizedBox(height: 8),
                     _ClientFlowCommitRow(
@@ -4087,6 +4338,14 @@ final class _EnvironmentEndpointAdderState
       final endpoint = widget.endpoints.firstWhere(
         (candidate) => candidate.id == _endpointId,
       );
+      final backendProtocol =
+          _backendProtocol ??
+          preferredBackendProtocolForClient(
+            target.clientProtocol,
+            endpoint,
+            protocolPaths: widget.controller.protocolPaths,
+            accounts: widget.accounts,
+          );
       final accountPolicy = _accountPolicy;
       if (accountPolicy == null) return;
       widget.onAdd(
@@ -4095,11 +4354,13 @@ final class _EnvironmentEndpointAdderState
         target.clientOrigin,
         target.clientProtocol,
         endpoint,
+        backendProtocol,
         accountPolicy,
       );
     }
     setState(() {
       _endpointId = '';
+      _backendProtocol = null;
       _accountPolicy = null;
       _pending = false;
     });
@@ -4399,6 +4660,7 @@ final class _RouteAccountEditor extends StatelessWidget {
           final authority = _RouteEditorAuthority(
             route: route,
             endpoint: upstreamEndpoint,
+            copy: copy,
           );
           final accountControl = RouteAccountScopeButton(
             key: Key('environment-route-accounts-${route.id}'),
@@ -5563,10 +5825,15 @@ final class _CatalogEditingController extends TextEditingController {
 }
 
 final class _RouteEditorAuthority extends StatelessWidget {
-  const _RouteEditorAuthority({required this.route, required this.endpoint});
+  const _RouteEditorAuthority({
+    required this.route,
+    required this.endpoint,
+    required this.copy,
+  });
 
   final EnvironmentRoute route;
   final UpstreamEndpoint? endpoint;
+  final AppCopy copy;
 
   @override
   Widget build(BuildContext context) {
@@ -5599,7 +5866,7 @@ final class _RouteEditorAuthority extends StatelessWidget {
           style: monoStyle,
         ),
         Text(
-          '${route.id} · ${route.backendProtocol}',
+          '${route.id} · ${_localizedCopy(copy, 'routes.protocol', route.backendProtocol)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: monoStyle.copyWith(color: context.viberColors.textFaint),

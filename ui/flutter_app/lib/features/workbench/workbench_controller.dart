@@ -110,6 +110,39 @@ final class WorkbenchController extends ChangeNotifier
 
   bool get _quotaReadsAllowed => webPrincipal == null || webPrincipal!.owner;
 
+  /// True on a local desktop runtime or when signed in to a remote Runtime
+  /// Server as the Server Owner. Non-owner users on a shared remote server
+  /// cannot use the personal ChatGPT plan preset.
+  bool get canUseTranslatedChatGPTPreset =>
+      webPrincipal == null || webPrincipal!.owner;
+
+  List<ProtocolPathCapability>? _protocolPaths;
+
+  /// Protocol pairs reported by `GET /api/v1/protocol-paths`, or null when the
+  /// connected Runtime answered 404 / has not reported them yet.
+  List<ProtocolPathCapability>? get protocolPaths => _protocolPaths;
+
+  bool get supportsClaudeOnResponses =>
+      _protocolPaths?.any(
+        (path) =>
+            path.clientProtocol == 'anthropic_messages' &&
+            path.backendProtocol == 'openai_responses',
+      ) ??
+      false;
+
+  Future<void> _refreshProtocolPaths(int generation) async {
+    if (_api case final ProtocolPathReader reader) {
+      try {
+        final paths = await reader.protocolPaths();
+        if (_disposed || generation != _dashboardGeneration) return;
+        _protocolPaths = paths;
+        notifyListeners();
+      } catch (_) {
+        // Optional capability read: leave protocolPaths as-is on transient error.
+      }
+    }
+  }
+
   bool _supportsProviderAccountQuota(ProviderAccount account) {
     final origin = Uri.tryParse(account.credentialOrigin);
     return account.usable && origin != null && isChatGPTCodexOrigin(origin);
@@ -2082,7 +2115,10 @@ final class WorkbenchController extends ChangeNotifier
       loading = false;
       _startProviderAccountQuotaPolling();
       notifyListeners();
-      final refreshes = <Future<void>>[refreshPendingApprovals()];
+      final refreshes = <Future<void>>[
+        refreshPendingApprovals(),
+        _refreshProtocolPaths(generation),
+      ];
       if (selectedCapture != null) {
         // Explicit refresh awaits visible evidence; initialization and account
         // readiness remain independent of this optional read. Approval
@@ -4028,6 +4064,7 @@ final class WorkbenchController extends ChangeNotifier
     required String secret,
     String codexAuthJson = '',
     required ProviderAccountHeaderPolicy headerPolicy,
+    bool unlinked = true,
   }) async {
     final current = data;
     if (current == null ||
@@ -4046,7 +4083,7 @@ final class WorkbenchController extends ChangeNotifier
         id: 'account.$provider.${_newUuid()}',
         displayName: displayName.trim(),
         upstreamEndpointId: endpoint.id,
-        unlinked: true,
+        unlinked: unlinked,
         kind: kind,
         secret: secret,
         codexAuthJson: codexAuthJson,
@@ -4115,6 +4152,7 @@ final class WorkbenchController extends ChangeNotifier
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) async {
     if (!_beginInventoryMutation()) return null;
     try {
@@ -4123,6 +4161,8 @@ final class WorkbenchController extends ChangeNotifier
         egressProfile: egressProfile,
         automaticRefresh: automaticRefresh,
         cyberAccessProgram: cyberAccessProgram ?? account.cyberAccessProgram,
+        allowTranslatedClients:
+            allowTranslatedClients ?? account.allowTranslatedClients,
       );
       if (_disposed || data == null) return null;
       data = _dashboardWith(
@@ -6030,6 +6070,8 @@ final class WorkbenchController extends ChangeNotifier
         left.automaticRefresh == right.automaticRefresh &&
         left.cyberAccessProgram == right.cyberAccessProgram &&
         left.supportsAutomaticRefresh == right.supportsAutomaticRefresh &&
+        left.allowTranslatedClients == right.allowTranslatedClients &&
+        left.supportsTranslatedClients == right.supportsTranslatedClients &&
         left.egressProfile == right.egressProfile &&
         left.credentialOrigin == right.credentialOrigin &&
         listEquals(left.linkedEndpointIds, right.linkedEndpointIds) &&

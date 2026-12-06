@@ -991,6 +991,7 @@ final class _CyberApi extends Fake implements ControlApi {
     required EgressProfileRevision? egressProfile,
     required bool automaticRefresh,
     String? cyberAccessProgram,
+    bool? allowTranslatedClients,
   }) async {
     settingsWrites++;
     if (settingsFailure != null) throw settingsFailure!;
@@ -999,6 +1000,7 @@ final class _CyberApi extends Fake implements ControlApi {
       egressProfile: egressProfile,
       automaticRefresh: automaticRefresh,
       cyberAccessProgram: cyberAccessProgram,
+      allowTranslatedClients: allowTranslatedClients,
     );
     if (timeoutAfterSettingsCommit) {
       throw ControlRequestTimeout(const Duration(seconds: 30));
