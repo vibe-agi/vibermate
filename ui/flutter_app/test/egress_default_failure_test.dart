@@ -137,8 +137,13 @@ void main() {
         if (lateMutation) {
           await tester.runAsync(() async {
             await tester.tap(
-              find.byKey(const Key('egress-default-set-profile.direct')),
+              find.byKey(const Key('egress-profile-menu-profile.direct')),
             );
+            await Future<void>.delayed(Duration.zero);
+          });
+          await tester.pumpAndSettle();
+          await tester.runAsync(() async {
+            await tester.tap(find.byKey(const Key('egress-menu-pin-direct')));
             await Future<void>.delayed(Duration.zero);
           });
           await tester.pump();
@@ -204,14 +209,14 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('egress-profile-row-profile.pinned')),
-          matching: find.text('Current default'),
+          matching: find.text('Default'),
         ),
-        findsNothing,
+        findsOneWidget,
       );
       final details = find.byKey(const Key('egress-default-details'));
       expect(details, findsOneWidget);
       await tapDefaultsAction(tester, details);
-      expect(find.textContaining('Revision 1'), findsWidgets);
+      expect(find.textContaining('Version 1'), findsWidgets);
       expect(puts, 0);
     },
   );
@@ -229,7 +234,8 @@ void main() {
           'messageKey': 'error.unavailable',
         }, 404);
       });
-      expect(find.text('The current default is unavailable.'), findsOneWidget);
+      expect(find.text("Couldn't load the default exit."), findsOneWidget);
+      expect(find.byKey(const Key('egress-default-retry')), findsOneWidget);
       expect(find.byKey(const Key('egress-default-unset')), findsNothing);
       expect(
         tester
@@ -286,10 +292,18 @@ void main() {
         expect(jsonDecode(request.body), {'profile': null});
         return jsonResponse(settingWire(8, null));
       });
-      final clear = find.byKey(const Key('egress-default-clear'));
-      expect(clear, findsOneWidget);
-      await tapDefaultsAction(tester, clear);
+      final menu = find.byKey(const Key('egress-profile-menu-profile.direct'));
+      expect(menu, findsOneWidget);
+      await tapDefaultsAction(tester, menu);
+      await tapDefaultsAction(
+        tester,
+        find.byKey(const Key('egress-menu-unpin-direct')),
+      );
       expect(puts, 1);
+      await tapDefaultsAction(
+        tester,
+        find.byKey(const Key('egress-default-details')),
+      );
       expect(find.byKey(const Key('egress-default-unset')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -319,7 +333,11 @@ void main() {
         });
         await tapDefaultsAction(
           tester,
-          find.byKey(const Key('egress-default-set-profile.direct')),
+          find.byKey(const Key('egress-profile-menu-profile.direct')),
+        );
+        await tapDefaultsAction(
+          tester,
+          find.byKey(const Key('egress-menu-pin-direct')),
         );
         expect(puts, 1);
         expect(reads, 2);
@@ -327,7 +345,7 @@ void main() {
           find.byKey(const Key('egress-default-unconfirmed')),
           findsOneWidget,
         );
-        expect(find.textContaining('Current default'), findsWidgets);
+        expect(find.text('Default'), findsWidgets);
         expect(tester.takeException(), isNull);
       },
     );

@@ -1317,6 +1317,7 @@ final class InlineNotice extends StatelessWidget {
     this.error = false,
     this.actionLabel,
     this.onAction,
+    this.actionEnabled = true,
     this.onDismiss,
     this.dismissLabel = 'Close',
     super.key,
@@ -1326,6 +1327,7 @@ final class InlineNotice extends StatelessWidget {
   final bool error;
   final String? actionLabel;
   final VoidCallback? onAction;
+  final bool actionEnabled;
   final VoidCallback? onDismiss;
   final String dismissLabel;
 
@@ -1350,36 +1352,68 @@ final class InlineNotice extends StatelessWidget {
             bottom: BorderSide(color: context.viberColors.dividerSoft),
           ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              error ? Icons.error_outline : Icons.info_outline,
-              size: 14,
-              color: color,
-            ),
-            const SizedBox(width: ViberSpacing.md),
-            Expanded(
-              child: Text(
-                message,
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ),
-            if (onAction case final action?) ...[
-              const SizedBox(width: ViberSpacing.sm),
-              TextButton(onPressed: action, child: Text(actionLabel!)),
-            ],
-            if (onDismiss case final action?)
-              IconButton(
-                onPressed: action,
-                tooltip: dismissLabel,
-                icon: const Icon(Icons.close, size: 14),
-                constraints: const BoxConstraints.tightFor(
-                  width: ViberMetrics.controlHeight,
-                  height: ViberMetrics.controlHeight,
+        child: Builder(
+          builder: (context) {
+            final compact =
+                onAction != null &&
+                (MediaQuery.sizeOf(context).width < 520 ||
+                    MediaQuery.textScalerOf(context).scale(1) > 1.25);
+            final actionButton = onAction == null
+                ? null
+                : TextButton(
+                    onPressed: actionEnabled ? onAction : null,
+                    child: Text(actionLabel!),
+                  );
+            final dismissButton = onDismiss == null
+                ? null
+                : IconButton(
+                    onPressed: onDismiss,
+                    tooltip: dismissLabel,
+                    icon: const Icon(Icons.close, size: 14),
+                    constraints: const BoxConstraints.tightFor(
+                      width: ViberMetrics.controlHeight,
+                      height: ViberMetrics.controlHeight,
+                    ),
+                    padding: EdgeInsets.zero,
+                  );
+            final headerRow = Row(
+              crossAxisAlignment: compact
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: compact ? 2 : 0),
+                  child: Icon(
+                    error ? Icons.error_outline : Icons.info_outline,
+                    size: 14,
+                    color: color,
+                  ),
                 ),
-                padding: EdgeInsets.zero,
-              ),
-          ],
+                const SizedBox(width: ViberSpacing.md),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                if (!compact && actionButton != null) ...[
+                  const SizedBox(width: ViberSpacing.sm),
+                  actionButton,
+                ],
+                ?dismissButton,
+              ],
+            );
+            if (!compact) return headerRow;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                headerRow,
+                const SizedBox(height: ViberSpacing.xs),
+                actionButton!,
+              ],
+            );
+          },
         ),
       ),
     );

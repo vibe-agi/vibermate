@@ -1079,6 +1079,7 @@ final class PreviewControlApi
   final Map<String, List<EgressProfileRevision>> _egressProfileRevisions = {
     EgressProfileRevision.direct.id: [EgressProfileRevision.direct],
   };
+  final Set<String> _archivedEgressProfileIds = {};
   ApprovalRecord _approval = _pendingApproval;
   ConnectionRuleSet _rules = const ConnectionRuleSet(
     revision: 3,
@@ -2379,9 +2380,13 @@ final class PreviewControlApi
     _requireOpen();
     return EgressProfileCatalog(
       items: List.unmodifiable(
-        _egressProfileRevisions.values
-            .where((revisions) => revisions.isNotEmpty)
-            .map((revisions) => revisions.last),
+        _egressProfileRevisions.entries
+            .where(
+              (entry) =>
+                  entry.value.isNotEmpty &&
+                  !_archivedEgressProfileIds.contains(entry.key),
+            )
+            .map((entry) => entry.value.last),
       ),
     );
   }
@@ -2437,8 +2442,11 @@ final class PreviewControlApi
     _requireOpen();
     final revisions =
         _egressProfileRevisions[id] ?? const <EgressProfileRevision>[];
-    final currentRevision = revisions.lastOrNull?.revision ?? 0;
+    final currentRevision = _archivedEgressProfileIds.contains(id)
+        ? 0
+        : (revisions.lastOrNull?.revision ?? 0);
     if (id == EgressProfileRevision.direct.id ||
+        (expectedRevision == 0 && revisions.isNotEmpty) ||
         currentRevision != expectedRevision) {
       throw const ControlProblem(
         status: 409,
@@ -2480,6 +2488,143 @@ final class PreviewControlApi
   ) async {
     _requireOpen();
     throw UnsupportedError('Private node settings are unavailable in preview');
+  }
+
+  @override
+  Future<DeletionOutcome> deleteEgressProfile({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    _requireOpen();
+    if (id == EgressProfileRevision.direct.id) {
+      throw const ControlProblem(
+        status: 422,
+        reasonCode: 'invalid_request',
+        messageKey: 'error.invalid_request',
+      );
+    }
+    final revisions = _egressProfileRevisions[id];
+    if (revisions == null ||
+        revisions.isEmpty ||
+        _archivedEgressProfileIds.contains(id)) {
+      throw const ControlProblem(
+        status: 404,
+        reasonCode: 'egress_profile_not_found',
+        messageKey: 'error.egress_profile_not_found',
+      );
+    }
+    if (revisions.last.revision != expectedRevision) {
+      throw const ControlProblem(
+        status: 409,
+        reasonCode: 'egress_profile_conflict',
+        messageKey: 'error.egress_profile_conflict',
+      );
+    }
+    final holders = <DeletionHolder>[];
+    if (_egressDefaultProfile?.id == id) {
+      holders.add(
+        const DeletionHolder(
+          kind: 'default_exit',
+          id: 'egress-default',
+          label: 'Default exit',
+          detail: '',
+        ),
+      );
+    }
+    for (final env in _environments) {
+      for (final endpoint in env.clientEndpoints) {
+        for (final plan in endpoint.protocolPlans) {
+          if (plan.egressProfile is EgressProfileRevision &&
+              (plan.egressProfile as EgressProfileRevision).id == id) {
+            holders.add(
+              DeletionHolder(
+                kind: 'environment_route',
+                id: '${env.id}/${plan.id}',
+                label: env.name,
+                detail: endpoint.clientOrigin.host,
+              ),
+            );
+          }
+        }
+      }
+      if (env.clientToolAccess?.route case final route?) {
+        if (route.egressProfile is EgressProfileRevision &&
+            (route.egressProfile as EgressProfileRevision).id == id) {
+          holders.add(
+            DeletionHolder(
+              kind: 'environment_route',
+              id: '${env.id}/${route.id}',
+              label: env.name,
+              detail: route.targetOrigin.host,
+            ),
+          );
+        }
+      }
+    }
+    for (final account in _accounts) {
+      if (account.egressProfile?.id == id) {
+        holders.add(
+          DeletionHolder(
+            kind: 'provider_account',
+            id: account.id,
+            label: account.displayName,
+            detail: '',
+          ),
+        );
+      }
+    }
+    if (holders.isNotEmpty) {
+      return DeletionOutcome(
+        deleted: false,
+        holderCount: holders.length,
+        holders: holders,
+        released: null,
+      );
+    }
+    _archivedEgressProfileIds.add(id);
+    return const DeletionOutcome(
+      deleted: true,
+      holderCount: 0,
+      holders: [],
+      released: null,
+    );
+  }
+
+  @override
+  Future<EgressTestOutcome> testEgressProfile({
+    String? egressId,
+    int? revision,
+    TrafficEgressPolicy? policy,
+    VlessTestInput? vless,
+  }) async {
+    _requireOpen();
+    if (vless != null) {
+      return const EgressTestOutcome(ok: true, latencyMs: 142);
+    }
+    final targetPolicy =
+        policy ??
+        (egressId != null
+            ? (_egressProfileRevisions[egressId]?.lastOrNull?.policy)
+            : null);
+    if (targetPolicy == null) {
+      throw const ControlProblem(
+        status: 404,
+        reasonCode: 'egress_profile_not_found',
+        messageKey: 'error.egress_profile_not_found',
+      );
+    }
+    if (targetPolicy.proxy.kind == 'socks5' &&
+        (targetPolicy.proxy.endpoint?.endsWith(':9999') ?? false)) {
+      return EgressTestOutcome(
+        ok: false,
+        errorClass: 'connection_failed',
+        proxyEndpoint: targetPolicy.proxy.endpoint,
+      );
+    }
+    return EgressTestOutcome(
+      ok: true,
+      latencyMs: targetPolicy.proxy.kind == 'direct' ? 38 : 118,
+    );
   }
 
   @override
@@ -5341,12 +5486,16 @@ final class PreviewControlApi
   Future<EgressAttemptPage> egressAttempts({
     String? cursor,
     int limit = 50,
+    String? proxyId,
   }) async {
     _requireOpen();
     final offset = _previewOffset(cursor, 'egress');
-    final evidence = _seedConfiguration
+    final base = _seedConfiguration
         ? _egressEvidence
         : const <EgressAttemptRecord>[];
+    final evidence = (proxyId == null || proxyId.isEmpty)
+        ? base
+        : base.where((item) => item.proxyId == proxyId).toList(growable: false);
     final end = (offset + limit).clamp(0, evidence.length).toInt();
     return EgressAttemptPage(
       items: evidence.sublist(offset, end),

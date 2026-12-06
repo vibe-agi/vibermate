@@ -83,6 +83,7 @@ func New(options Options) (*desktopcontrol.Handler, error) {
 		EgressProfiles: options.Runtime.EgressProfiles(),
 		VLESSProfiles:  options.Runtime.VLESSProfiles(),
 		EgressDefaults: options.Runtime.EgressDefaults(),
+		EgressTester:   options.Runtime,
 		RawEvidence:    options.Runtime.RawEvidence(),
 		Offline:        options.Runtime, ConnectionRules: options.Runtime.ConnectionRules(),
 		CaptureRuns: options.Runtime.CaptureRunReader(), ManualCaptures: options.Runtime.ManualCaptures(),

@@ -35,7 +35,7 @@ type egressInspectionCandidate struct {
 func egressInspectionFilter(q egressaudit.PageRequest) (string, []any) {
 	where := "1=1"
 	args := []any{}
-	for _, v := range []struct{ column, value string }{{"connection_id", q.ConnectionID}, {"parent_exchange_id", q.ExchangeID}, {"parent_kind", string(q.ParentKind)}, {"parent_id", q.ParentID}, {"purpose", string(q.Purpose)}} {
+	for _, v := range []struct{ column, value string }{{"connection_id", q.ConnectionID}, {"parent_exchange_id", q.ExchangeID}, {"parent_kind", string(q.ParentKind)}, {"parent_id", q.ParentID}, {"purpose", string(q.Purpose)}, {"proxy_id", q.ProxyID}} {
 		if v.value != "" {
 			where += ` AND ` + v.column + `=?`
 			args = append(args, v.value)
@@ -84,7 +84,7 @@ func (s *auditInspectionRead) egressCandidates(q egressaudit.PageRequest, p *ins
 	return result, more, rows.Err()
 }
 func egressInspectionMatches(a egressaudit.Attempt, q egressaudit.PageRequest) bool {
-	return (q.ConnectionID == "" || a.ConnectionID() == q.ConnectionID) && (q.ExchangeID == "" || a.Parent().ExchangeID == q.ExchangeID) && (q.ParentKind == "" || (a.Parent().Kind == q.ParentKind && a.Parent().ID == q.ParentID)) && (q.Purpose == "" || a.Purpose() == q.Purpose)
+	return (q.ConnectionID == "" || a.ConnectionID() == q.ConnectionID) && (q.ExchangeID == "" || a.Parent().ExchangeID == q.ExchangeID) && (q.ParentKind == "" || (a.Parent().Kind == q.ParentKind && a.Parent().ID == q.ParentID)) && (q.Purpose == "" || a.Purpose() == q.Purpose) && (q.ProxyID == "" || a.Decision().ProxyID == q.ProxyID)
 }
 func (r *EgressInspectionReader) List(ctx context.Context, request egressaudit.PageRequest) (result egressaudit.Page, resultErr error) {
 	if r != nil {
@@ -95,7 +95,7 @@ func (r *EgressInspectionReader) List(ctx context.Context, request egressaudit.P
 	if err != nil {
 		return empty, err
 	}
-	for _, value := range []string{q.ConnectionID, q.ExchangeID, q.ParentID, string(q.ParentKind)} {
+	for _, value := range []string{q.ConnectionID, q.ExchangeID, q.ParentID, string(q.ParentKind), q.ProxyID} {
 		if len(value) > 512 || !utf8.ValidString(value) || strings.TrimSpace(value) != value {
 			return empty, fmt.Errorf("invalid egress inspection filter")
 		}

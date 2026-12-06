@@ -184,9 +184,7 @@ void main() {
     expect(h.a.writes, hasLength(1));
     expect(jsonDecode(h.a.writes.single.body)['uri'], '');
     expect(
-      find.text(
-        'The save outcome is unknown. Refresh and confirm the profile before trying again.',
-      ),
+      find.text('ViberMate couldn\'t save right now. Try again.'),
       findsOneWidget,
     );
     await tester.pumpAndSettle();
@@ -324,7 +322,9 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const Key('egress-profile-publish')),
-            matching: find.text(AppCopy.forLanguage(language)('common.save')),
+            matching: find.text(
+              AppCopy.forLanguage(language)('settings.egress.create_action'),
+            ),
           ),
           findsOneWidget,
         );
@@ -350,7 +350,7 @@ void main() {
         await h.open(tester, id: id);
         expect(
           find.text(
-            language == AppLanguage.english ? 'Edit network exit' : '编辑网络出口方案',
+            language == AppLanguage.english ? 'Edit network exit' : '编辑网络出口',
           ),
           findsOneWidget,
         );
@@ -502,7 +502,8 @@ void main() {
         await h.save(tester);
         final reads = h.b.reads;
         h.a.pending!.complete();
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
         expect(h.b.reads, reads);
         expect(
           tester
@@ -511,7 +512,7 @@ void main() {
           isNull,
         );
         expect(
-          find.byKey(const Key('egress-profile-mutation-error')),
+          find.byKey(const Key('egress-profile-form-error')),
           findsNothing,
         );
         h.b.pending!.complete();
@@ -537,16 +538,18 @@ void main() {
       await h.enterPrivate(tester);
       await h.save(tester);
       expect(h.a.writes, hasLength(1));
+      // B10 keeps the editor open and surfaces the error inside the dialog.
       expect(
-        find.byKey(const Key('egress-profile-mutation-error')),
+        find.byKey(const Key('settings-egress-profile-dialog')),
         findsOneWidget,
       );
       expect(
-        find.text(
-          status == 422
-              ? 'Check the node link and certificate settings. TLS and REALITY + Vision nodes are supported.'
-              : 'The save outcome is unknown. Refresh and confirm the profile before trying again.',
-        ),
+        find.text(switch (status) {
+          422 =>
+            "ViberMate couldn't use these settings. Check the proxy address, the domain list and the DNS address.",
+          409 => 'Already saved.',
+          _ => "ViberMate couldn't save right now. Try again.",
+        }),
         findsOneWidget,
       );
       _expectSafeSurface(tester);
@@ -567,7 +570,7 @@ void main() {
     );
     expect(
       find.text(
-        'Check the node link and certificate settings. TLS and REALITY + Vision nodes are supported.',
+        "ViberMate couldn't import this node link. Check that it is a single vless:// link for TCP with TLS, or REALITY with Vision.",
       ),
       findsOneWidget,
     );
@@ -801,7 +804,13 @@ final class _Harness {
     WorkbenchController controller,
   ) async {
     rebuild(() => current = controller);
-    await tester.pumpAndSettle();
+    if ((a.pending != null && !a.pending!.isCompleted) ||
+        (b.pending != null && !b.pending!.isCompleted)) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> open(WidgetTester tester, {String? id}) async {
@@ -845,7 +854,13 @@ final class _Harness {
 
   Future<void> save(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('egress-profile-publish')));
-    await tester.pumpAndSettle();
+    if ((a.pending != null && !a.pending!.isCompleted) ||
+        (b.pending != null && !b.pending!.isCompleted)) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 }
 

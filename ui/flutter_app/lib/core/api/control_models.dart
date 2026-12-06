@@ -44,6 +44,59 @@ final class VlessTLSImportOptions {
   String toString() => 'VlessTLSImportOptions(redacted)';
 }
 
+/// Sanitized outcome of a TCP+TLS handshake test through an exit.
+final class EgressTestOutcome {
+  const EgressTestOutcome({
+    required this.ok,
+    this.latencyMs,
+    this.errorClass,
+    this.proxyEndpoint,
+  });
+
+  final bool ok;
+  final int? latencyMs;
+  final String? errorClass;
+  final String? proxyEndpoint;
+
+  factory EgressTestOutcome.fromJson(Object? json, String path) {
+    final value = requireObject(json, path);
+    requireFields(
+      value,
+      path,
+      required: const {'ok'},
+      optional: const {'latencyMs', 'errorClass', 'proxyEndpoint'},
+    );
+    return EgressTestOutcome(
+      ok: requireBoolean(value, 'ok', path),
+      latencyMs: optionalInteger(value, 'latencyMs', path),
+      errorClass: optionalString(value, 'errorClass', path),
+      proxyEndpoint: optionalString(value, 'proxyEndpoint', path),
+    );
+  }
+}
+
+/// Private input for testing an unsaved or edited VLESS node before Save.
+final class VlessTestInput {
+  const VlessTestInput({
+    this.egressId,
+    this.expectedRevision,
+    this.uri = '',
+    this.tls,
+    required this.resolver,
+    this.directDomains = '',
+  });
+
+  final String? egressId;
+  final int? expectedRevision;
+  final String uri;
+  final VlessTLSImportOptions? tls;
+  final TrafficResolverPolicy resolver;
+  final String directDomains;
+
+  @override
+  String toString() => 'VlessTestInput(redacted)';
+}
+
 final class ProductUpdateMetadata {
   const ProductUpdateMetadata({
     required this.checkedAt,

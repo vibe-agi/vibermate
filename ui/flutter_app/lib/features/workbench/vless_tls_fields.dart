@@ -5,6 +5,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/api/control_models.dart';
+import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 
@@ -14,11 +15,15 @@ final class VlessTLSFields extends StatefulWidget {
     required this.copy,
     required this.savedMode,
     required this.onChanged,
+    this.onLoadingChanged,
+    this.externalError,
     super.key,
   });
   final AppCopy copy;
   final String? savedMode;
   final void Function(VlessTLSImportOptions? options, bool valid) onChanged;
+  final ValueChanged<bool>? onLoadingChanged;
+  final String? externalError;
 
   @override
   State<VlessTLSFields> createState() => _VlessTLSFieldsState();
@@ -50,6 +55,7 @@ final class _VlessTLSFieldsState extends State<VlessTLSFields> {
       intent = VlessTLSImportOptions.customCA(_pem!);
     }
     widget.onChanged(intent, _valid);
+    widget.onLoadingChanged?.call(_loading);
   }
 
   @override
@@ -132,86 +138,122 @@ final class _VlessTLSFieldsState extends State<VlessTLSFields> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      CompactLabeledControl(
-        label: copy('environment.egress.tls.label'),
-        child: CompactSelectField<String>(
-          key: const Key('vless-tls-mode'),
-          initialValue: _mode,
-          isExpanded: true,
-          items: [
-            for (final mode in ['system', 'custom_ca'])
-              DropdownMenuItem(
-                key: Key('vless-tls-$mode'),
-                value: mode,
-                child: Text(
-                  copy('environment.egress.tls.$mode'),
-                  overflow: TextOverflow.ellipsis,
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final muted = Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: colors.textMuted);
+    final displayedError = _error ?? widget.externalError;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CompactLabeledControl(
+          label: copy('environment.egress.tls.label'),
+          detail: _mode == 'custom_ca'
+              ? copy('environment.egress.tls.custom_ca.detail')
+              : null,
+          child: CompactSelectField<String>(
+            key: const Key('vless-tls-mode'),
+            initialValue: _mode,
+            isExpanded: true,
+            items: [
+              for (final mode in ['system', 'custom_ca'])
+                DropdownMenuItem(
+                  key: Key('vless-tls-$mode'),
+                  value: mode,
+                  child: Text(
+                    copy('environment.egress.tls.$mode'),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-          ],
-          onChanged: (mode) => _select(mode ?? 'system'),
-        ),
-      ),
-      if (_mode == 'custom_ca') ...[
-        const SizedBox(height: 6),
-        if (_pem != null)
-          Text(copy('environment.egress.tls.selected'))
-        else if (widget.savedMode == 'custom_ca')
-          Text(copy('environment.egress.tls.saved')),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            OutlinedButton.icon(
-              key: const Key('vless-tls-file'),
-              onPressed: _loading ? null : _chooseFile,
-              icon: _loading
-                  ? const CompactProgressIndicator()
-                  : const Icon(Icons.upload_file, size: 15),
-              label: Text(
-                copy(
-                  widget.savedMode == 'custom_ca' || _pem != null
-                      ? 'environment.egress.tls.replace'
-                      : 'environment.egress.tls.import',
-                ),
-              ),
-            ),
-            TextButton(
-              key: const Key('vless-tls-paste-toggle'),
-              onPressed: () => setState(() => _expanded = !_expanded),
-              child: Text(copy('environment.egress.tls.paste')),
-            ),
-          ],
-        ),
-        if (_expanded)
-          TextFormField(
-            key: const Key('vless-tls-pem'),
-            controller: _paste,
-            minLines: 3,
-            maxLines: 5,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (value) {
-              setState(() {
-                _generation++;
-                _loading = false;
-                _pem = value.isEmpty ? null : value;
-                _error = _valid ? null : copy('environment.egress.tls.invalid');
-              });
-              _notify();
-            },
+            ],
+            onChanged: (mode) => _select(mode ?? 'system'),
           ),
-        const SizedBox(height: 6),
-        Text(
-          copy('environment.egress.tls.local'),
-          style: Theme.of(context).textTheme.bodySmall,
         ),
+        if (_mode == 'custom_ca') ...[
+          const SizedBox(height: ViberSpacing.sm),
+          if (_pem != null)
+            Text(copy('environment.egress.tls.selected'), style: muted)
+          else if (widget.savedMode == 'custom_ca')
+            Text(copy('environment.egress.tls.saved'), style: muted),
+          if (_pem != null || widget.savedMode == 'custom_ca')
+            const SizedBox(height: ViberSpacing.sm),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              OutlinedButton.icon(
+                key: const Key('vless-tls-file'),
+                onPressed: _loading ? null : _chooseFile,
+                icon: _loading
+                    ? const CompactProgressIndicator()
+                    : const Icon(Icons.upload_file, size: 15),
+                label: Text(
+                  copy(
+                    widget.savedMode == 'custom_ca' || _pem != null
+                        ? 'environment.egress.tls.replace'
+                        : 'environment.egress.tls.import',
+                  ),
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const Key('vless-tls-paste-toggle'),
+                onPressed: () => setState(() => _expanded = !_expanded),
+                icon: Icon(
+                  _expanded ? Icons.expand_less : Icons.expand_more,
+                  size: 15,
+                ),
+                label: Text(copy('environment.egress.tls.paste')),
+              ),
+            ],
+          ),
+          if (displayedError != null) ...[
+            const SizedBox(height: ViberSpacing.sm),
+            InlineNotice(
+              key: const Key('vless-tls-error'),
+              message: displayedError,
+              error: true,
+            ),
+          ],
+          if (_expanded) ...[
+            const SizedBox(height: ViberSpacing.sm),
+            CompactLabeledControl(
+              label: copy('environment.egress.tls.paste_label'),
+              child: TextFormField(
+                key: const Key('vless-tls-pem'),
+                controller: _paste,
+                minLines: 3,
+                maxLines: 5,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  hintText: copy('environment.egress.tls.paste_hint'),
+                ),
+                onChanged: (value) {
+                  setState(() {
+                    _generation++;
+                    _loading = false;
+                    _pem = value.isEmpty ? null : value;
+                    _error = value.isEmpty || _valid
+                        ? null
+                        : copy('environment.egress.tls.invalid');
+                  });
+                  _notify();
+                },
+              ),
+            ),
+          ],
+          const SizedBox(height: ViberSpacing.sm),
+          Text(copy('environment.egress.tls.local'), style: muted),
+        ] else if (displayedError != null) ...[
+          const SizedBox(height: ViberSpacing.sm),
+          InlineNotice(
+            key: const Key('vless-tls-error'),
+            message: displayedError,
+            error: true,
+          ),
+        ],
       ],
-      if (_error != null) InlineNotice(message: _error!, error: true),
-    ],
-  );
+    );
+  }
 }

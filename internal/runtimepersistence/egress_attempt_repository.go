@@ -364,6 +364,10 @@ func (repository *egressAttemptRepository) List(
 		conditions = append(conditions, "purpose = ?")
 		arguments = append(arguments, string(normalized.Purpose))
 	}
+	if normalized.ProxyID != "" {
+		conditions = append(conditions, "proxy_id = ?")
+		arguments = append(arguments, normalized.ProxyID)
+	}
 	query := egressAttemptSelect
 	if len(conditions) != 0 {
 		query += " WHERE " + strings.Join(conditions, " AND ")

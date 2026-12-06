@@ -1448,7 +1448,7 @@ void main() {
     );
     expect(profileDialog, findsOneWidget);
     expect(find.text('新建网络出口'), findsNWidgets(2));
-    expect(find.text('方案名称'), findsOneWidget);
+    expect(find.text('网络出口名称'), findsOneWidget);
     await tester.enterText(
       find.byKey(const Key('egress-profile-display-name')),
       '团队代理',
@@ -1465,15 +1465,29 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('egress-profile-resolver-doh')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('egress-profile-doh-preset')),
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('egress-profile-doh-preset')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('egress-profile-doh-cloudflare')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(
+      find.byKey(const Key('egress-profile-doh-transport')),
+    );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('egress-profile-doh-transport')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('egress-profile-doh-via-proxy')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('egress-profile-publish')));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('egress-first-create-default-dialog')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('egress-first-create-not-now')));
     await tester.pumpAndSettle();
 
     var catalog = await api.egressProfiles();
@@ -5260,10 +5274,11 @@ void main() {
       expect(
         find.descendant(
           of: networkPath,
-          matching: find.textContaining('Team proxy · v1'),
+          matching: find.textContaining('Team proxy'),
         ),
         findsOneWidget,
       );
+      expect(find.textContaining('Team proxy · v1'), findsNothing);
       expect(tester.takeException(), isNull);
 
       await api.publishEgressProfile(
@@ -5287,10 +5302,22 @@ void main() {
       expect(
         find.descendant(
           of: reopened,
-          matching: find.textContaining('Team proxy · v1'),
+          matching: find.textContaining('Team proxy'),
         ),
         findsOneWidget,
       );
+      final dashboardAfter = await api.loadDashboard();
+      final publishedWork = dashboardAfter.environments.singleWhere(
+        (env) => env.name == 'Work',
+      );
+      final pinnedPlan = publishedWork.clientEndpoints
+          .expand((endpoint) => endpoint.protocolPlans)
+          .singleWhere((plan) => plan.id == 'claude-client-plan');
+      expect(
+        (pinnedPlan.egressProfile as EgressProfileRevision).id,
+        profile.id,
+      );
+      expect((pinnedPlan.egressProfile as EgressProfileRevision).revision, 1);
       expect(tester.takeException(), isNull);
       controller.dispose();
       await tester.pumpWidget(const SizedBox.shrink());

@@ -58,6 +58,18 @@ func (repository *egressProfileRepository) Write(
 		return egressprofile.CommitResult{}, fmt.Errorf("begin egress profile publish: %w", err)
 	}
 	defer func() { _ = transaction.Rollback() }()
+	if expected == 0 {
+		var existing int
+		if err := transaction.QueryRowContext(
+			permit.context,
+			`SELECT 1 FROM egress_profile_revisions WHERE egress_id = ? LIMIT 1`,
+			candidate.ID.String(),
+		).Scan(&existing); err == nil {
+			return egressprofile.CommitResult{Outcome: egressprofile.CommitConflict}, nil
+		} else if err != sql.ErrNoRows {
+			return egressprofile.CommitResult{}, fmt.Errorf("check egress profile history: %w", err)
+		}
+	}
 	if _, err := transaction.ExecContext(
 		permit.context,
 		`INSERT INTO egress_profile_heads(egress_id, current_revision)
@@ -132,6 +144,50 @@ func (repository *egressProfileRepository) Write(
 		Outcome: egressprofile.CommitIndeterminate, Revision: stored,
 		ActualRevision: actual,
 	}, commitErr
+}
+
+func (repository *egressProfileRepository) Archive(
+	ctx context.Context,
+	id egressprofile.ID,
+	expected egressprofile.Revision,
+) (egressprofile.CommitResult, error) {
+	if id == egressprofile.DirectID || expected == 0 || expected > egressprofile.MaxRevision {
+		return egressprofile.CommitResult{}, egressprofile.ErrInvalidProfile
+	}
+	permit, err := repository.operations.admit(ctx)
+	if err != nil {
+		return egressprofile.CommitResult{}, err
+	}
+	defer permit.finish()
+	transaction, err := repository.database.BeginTx(permit.context, nil)
+	if err != nil {
+		return egressprofile.CommitResult{}, fmt.Errorf("begin egress profile archive: %w", err)
+	}
+	defer func() { _ = transaction.Rollback() }()
+	actual, exists, err := loadEgressProfileHead(permit.context, transaction, id)
+	if err != nil {
+		return egressprofile.CommitResult{}, err
+	}
+	if !exists || actual == 0 {
+		return egressprofile.CommitResult{}, egressprofile.ErrProfileNotFound
+	}
+	if actual != expected {
+		return egressprofile.CommitResult{
+			Outcome: egressprofile.CommitConflict, ActualRevision: actual,
+		}, nil
+	}
+	if _, err := transaction.ExecContext(
+		permit.context,
+		`UPDATE egress_profile_heads SET current_revision = 0
+		 WHERE egress_id = ? AND current_revision = ?`,
+		id.String(), int64(expected),
+	); err != nil {
+		return egressprofile.CommitResult{}, fmt.Errorf("archive egress profile: %w", err)
+	}
+	if err := repository.committer.Commit(transaction); err != nil {
+		return egressprofile.CommitResult{Outcome: egressprofile.CommitIndeterminate}, err
+	}
+	return egressprofile.CommitResult{Outcome: egressprofile.CommitCommitted}, nil
 }
 
 func (repository *egressProfileRepository) LoadRevision(

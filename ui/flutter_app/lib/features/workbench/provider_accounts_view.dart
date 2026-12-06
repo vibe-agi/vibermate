@@ -12,6 +12,7 @@ import '../../core/i18n/time_format.dart';
 import 'claude_openai_preset.dart';
 import 'control_failure_notice.dart';
 import 'egress_profile_editor.dart';
+import 'network_exits_view.dart';
 import 'provider_account_cyber_access.dart';
 import 'provider_account_editor.dart';
 import 'provider_account_facts.dart';
@@ -1353,6 +1354,7 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
 
   Future<void> _selectAccountEgress(ProviderAccount account) async {
     final controller = widget.controller;
+    final owner = controller.webPrincipal?.owner ?? true;
     final selection = await showEgressProfileSelection(
       context: context,
       selectionId: account.id,
@@ -1361,6 +1363,14 @@ final class _ProviderAccountsViewState extends State<ProviderAccountsView> {
       loadProfiles: controller.egressProfiles,
       loadDefault: controller.egressDefault,
       allowInheritance: true,
+      confirmLabel: widget.copy('provider_accounts.egress.save'),
+      onCreateExit: owner
+          ? () => createEgressProfileFromDialog(
+              context,
+              controller: controller,
+              copy: widget.copy,
+            )
+          : null,
     );
     if (!mounted ||
         selection == null ||

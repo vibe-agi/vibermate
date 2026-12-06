@@ -3,14 +3,27 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../core/api/control_api.dart' show ControlProblem;
 import '../../core/api/control_models.dart';
 import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'vless_tls_fields.dart';
+import 'vless_uri_parser.dart';
 
 typedef EgressProfileLoader = Future<EgressProfileCatalog> Function();
 typedef EgressDefaultLoader = Future<EgressDefaultSetting> Function();
+typedef EgressProfileCreator = Future<EgressProfileRevision?> Function();
+typedef EgressProfileSaver =
+    Future<EgressProfileRevision> Function(
+      String id,
+      EgressProfileEditIntent intent,
+    );
+typedef EgressProfileTester =
+    Future<EgressTestOutcome> Function({
+      TrafficEgressPolicy? policy,
+      VlessTestInput? vless,
+    });
 
 /// Selects one exact, published network-exit revision for a protocol path.
 final class EgressProfileButton extends StatelessWidget {
@@ -21,6 +34,7 @@ final class EgressProfileButton extends StatelessWidget {
     required this.loadProfiles,
     required this.onChanged,
     this.loadDefault,
+    this.onCreateExit,
     required this.selectionScope,
     super.key,
   });
@@ -30,6 +44,7 @@ final class EgressProfileButton extends StatelessWidget {
   final bool enabled;
   final EgressProfileLoader loadProfiles;
   final EgressDefaultLoader? loadDefault;
+  final EgressProfileCreator? onCreateExit;
   final Object selectionScope;
   final ValueChanged<EgressChoice> onChanged;
 
@@ -73,6 +88,7 @@ final class EgressProfileButton extends StatelessWidget {
       loadDefault: loadDefault,
       flowInheritance: true,
       confirmLabel: copy('common.apply'),
+      onCreateExit: onCreateExit,
     );
     if (!context.mounted) return;
     final current = context.widget;
@@ -101,6 +117,7 @@ Future<({EgressProfileRevision? profile})?> showEgressProfileSelection({
   EgressDefaultLoader? loadDefault,
   bool flowInheritance = false,
   String? confirmLabel,
+  EgressProfileCreator? onCreateExit,
 }) => showDialog<({EgressProfileRevision? profile})>(
   context: context,
   builder: (_) => _EgressProfileSelectionDialog(
@@ -112,9 +129,11 @@ Future<({EgressProfileRevision? profile})?> showEgressProfileSelection({
     loadDefault: loadDefault,
     flowInheritance: flowInheritance,
     confirmLabel: confirmLabel,
+    onCreateExit: onCreateExit,
   ),
 );
 
+/// Plain-language summary of an [EgressChoice] without internal `rN` tokens.
 String egressProfileSummary(AppCopy copy, EgressChoice choice) {
   if (choice is EgressInheritance) {
     return copy('environment.egress.use_global');
@@ -125,25 +144,93 @@ String egressProfileSummary(AppCopy copy, EgressChoice choice) {
   }
   return profile.policy.proxy.isVless
       ? '${profile.displayName} · VLESS'
-      : '${profile.displayName} · ${copy.format('common.revision.short', {'revision': profile.revision})}';
+      : profile.displayName;
 }
 
+/// Plain-language summary of a [TrafficEgressPolicy], shared by the default
+/// band, chooser, Routing button, and narrow list (`network-exits-7`,
+/// `network-exits-8`).
 String egressPolicySummary(AppCopy copy, TrafficEgressPolicy policy) {
   final proxy = switch (policy.proxy.kind) {
     'direct' => copy('environment.egress.proxy.direct'),
-    'socks5' => 'SOCKS5 · ${policy.proxy.endpoint}',
+    'socks5' => copy.format('environment.egress.summary.socks5', {
+      'endpoint': policy.proxy.endpoint ?? '',
+    }),
     'vless' => 'VLESS',
     _ => policy.proxy.kind,
   };
   final resolver = switch (policy.resolver.kind) {
     'system' => copy('environment.egress.resolver.system'),
-    'doh' =>
+    'doh' => copy(
       policy.resolver.transport == 'proxy'
-          ? 'DoH · ${copy(policy.proxy.isVless ? 'environment.egress.doh.transport.vless' : 'environment.egress.doh.transport.proxy')}'
-          : 'DoH · ${copy('environment.egress.doh.transport.direct')}',
+          ? 'environment.egress.summary.doh_proxy'
+          : 'environment.egress.summary.doh_direct',
+    ),
     _ => policy.resolver.kind,
   };
   return '$proxy · $resolver';
+}
+
+/// Short plain-language summary of a single exit's key address/kind, used in
+/// `old → new` diff lines (`network-exits-1`).
+String egressShortTargetSummary(AppCopy copy, TrafficEgressPolicy policy) {
+  final proxy = switch (policy.proxy.kind) {
+    'direct' => copy('environment.egress.proxy.direct'),
+    'socks5' => policy.proxy.endpoint ?? 'SOCKS5',
+    'vless' => 'VLESS',
+    _ => policy.proxy.kind,
+  };
+  if (policy.resolver.kind == 'doh') {
+    return '$proxy · ${copy('environment.egress.resolver.doh')}';
+  }
+  return proxy;
+}
+
+/// Maps an egress or probe error class to plain beginner wording (`network-exits-2`).
+String egressErrorReason(AppCopy copy, String? errorClass) {
+  final normalized = (errorClass ?? '').toLowerCase();
+  if (normalized == 'connection_failed' || normalized == 'transport_failed') {
+    return copy('network_exits.reason.connect');
+  }
+  if (normalized == 'dns_failed') {
+    return copy('network_exits.reason.dns');
+  }
+  if (normalized.startsWith('tls_')) {
+    return copy('network_exits.reason.tls');
+  }
+  if (normalized.endsWith('_timeout')) {
+    return copy('network_exits.reason.timeout');
+  }
+  if (normalized == 'vless_unavailable') {
+    return copy('network_exits.reason.vless_unavailable');
+  }
+  return copy('network_exits.reason.other');
+}
+
+/// Formats an [EgressTestOutcome] into a plain message for the editor or row.
+String formatEgressTestOutcome(AppCopy copy, EgressTestOutcome outcome) {
+  if (outcome.ok) {
+    return copy.format('network_exits.test.ok', {'ms': outcome.latencyMs ?? 1});
+  }
+  if (outcome.errorClass == 'connection_failed' &&
+      outcome.proxyEndpoint != null &&
+      outcome.proxyEndpoint!.isNotEmpty) {
+    return copy.format('network_exits.test.proxy_down', {
+      'address': outcome.proxyEndpoint!,
+    });
+  }
+  return copy.format('network_exits.test.failed', {
+    'reason': egressErrorReason(copy, outcome.errorClass),
+  });
+}
+
+final class _ChooserEntry {
+  const _ChooserEntry({required this.latest, this.pinnedOlder});
+
+  final EgressProfileRevision latest;
+  final EgressProfileRevision? pinnedOlder;
+
+  String get id => latest.id;
 }
 
 final class _EgressProfileSelectionDialog extends StatefulWidget {
@@ -156,6 +243,7 @@ final class _EgressProfileSelectionDialog extends StatefulWidget {
     required this.loadDefault,
     required this.flowInheritance,
     this.confirmLabel,
+    this.onCreateExit,
   }) : assert(initial != null || allowInheritance);
 
   final String planId;
@@ -166,6 +254,7 @@ final class _EgressProfileSelectionDialog extends StatefulWidget {
   final EgressDefaultLoader? loadDefault;
   final bool flowInheritance;
   final String? confirmLabel;
+  final EgressProfileCreator? onCreateExit;
 
   @override
   State<_EgressProfileSelectionDialog> createState() =>
@@ -174,10 +263,11 @@ final class _EgressProfileSelectionDialog extends StatefulWidget {
 
 final class _EgressProfileSelectionDialogState
     extends State<_EgressProfileSelectionDialog> {
-  List<EgressProfileRevision> _profiles = const [];
+  List<_ChooserEntry> _entries = const [];
   late EgressProfileRevision? _selected = widget.initial;
   bool _loading = true;
   bool _failed = false;
+  bool _creating = false;
   EgressDefaultSetting? _default;
   bool _defaultLoading = false;
 
@@ -207,7 +297,7 @@ final class _EgressProfileSelectionDialogState
     });
   }
 
-  Future<void> _load() async {
+  Future<void> _load({EgressProfileRevision? selectAfter}) async {
     setState(() {
       _loading = true;
       _failed = false;
@@ -215,15 +305,41 @@ final class _EgressProfileSelectionDialogState
     try {
       final catalog = await widget.loadProfiles();
       if (!mounted) return;
-      final profiles =
-          <String, EgressProfileRevision>{
-            for (final profile in [?widget.initial, ...catalog.items])
-              '${profile.id}@${profile.revision}': profile,
-          }.values.toList(growable: false)..sort(
-            (left, right) => left.displayName.compareTo(right.displayName),
-          );
+      final byId = <String, EgressProfileRevision>{};
+      for (final profile in catalog.items) {
+        final existing = byId[profile.id];
+        if (existing == null || profile.revision > existing.revision) {
+          byId[profile.id] = profile;
+        }
+      }
+      final initial = widget.initial;
+      if (initial != null && !byId.containsKey(initial.id)) {
+        // Keep archived/deleted pinned profile selectable while still referenced.
+        byId[initial.id] = initial;
+      }
+      final entries = <_ChooserEntry>[];
+      for (final latest in byId.values) {
+        final older =
+            initial != null &&
+                initial.id == latest.id &&
+                initial.revision < latest.revision
+            ? initial
+            : null;
+        entries.add(_ChooserEntry(latest: latest, pinnedOlder: older));
+      }
+      entries.sort((left, right) {
+        final leftDirect = left.id == EgressProfileRevision.direct.id;
+        final rightDirect = right.id == EgressProfileRevision.direct.id;
+        if (leftDirect != rightDirect) return leftDirect ? -1 : 1;
+        return left.latest.displayName.toLowerCase().compareTo(
+          right.latest.displayName.toLowerCase(),
+        );
+      });
       setState(() {
-        _profiles = profiles;
+        _entries = entries;
+        if (selectAfter != null) {
+          _selected = selectAfter;
+        }
         _loading = false;
       });
     } on Object {
@@ -235,133 +351,229 @@ final class _EgressProfileSelectionDialogState
     }
   }
 
+  Future<void> _createNewExit() async {
+    final creator = widget.onCreateExit;
+    if (creator == null || _creating) return;
+    setState(() => _creating = true);
+    try {
+      final created = await creator();
+      if (!mounted) return;
+      setState(() => _creating = false);
+      if (created != null) {
+        await _load(selectAfter: created);
+      }
+    } on Object {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    insetPadding: const EdgeInsets.all(24),
-    titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-    contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-    actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-    title: Text(copy('environment.egress.profile.title')),
-    content: SizedBox(
-      key: Key('environment-egress-profile-dialog-${widget.planId}'),
-      width: 520,
-      child: _loading
-          ? Padding(
-              padding: const EdgeInsets.symmetric(vertical: 28),
-              child: CompactLoadingMessage(label: copy('common.loading')),
-            )
-          : _failed
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                InlineNotice(
-                  message: copy('environment.egress.profile.load_failed'),
-                  error: true,
-                ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh, size: 15),
-                  label: Text(copy('common.retry')),
-                ),
-              ],
-            )
-          : Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (widget.loadDefault != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      key: Key(
-                        _default == null
-                            ? 'egress-selection-default-unavailable'
-                            : 'egress-selection-default-preview',
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final theme = Theme.of(context).textTheme;
+    return AlertDialog(
+      insetPadding: const EdgeInsets.all(24),
+      titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+      contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+      actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+      title: Text(copy('environment.egress.profile.title')),
+      content: SizedBox(
+        key: Key('environment-egress-profile-dialog-${widget.planId}'),
+        width: 520,
+        child: _loading
+            ? Padding(
+                padding: const EdgeInsets.symmetric(vertical: 28),
+                child: CompactLoadingMessage(label: copy('common.loading')),
+              )
+            : _failed
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  InlineNotice(
+                    message: copy('environment.egress.profile.load_failed'),
+                    error: true,
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _load,
+                    icon: const Icon(Icons.refresh, size: 15),
+                    label: Text(copy('common.retry')),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.loadDefault != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        key: Key(
+                          _default == null
+                              ? 'egress-selection-default-unavailable'
+                              : 'egress-selection-default-preview',
+                        ),
+                        _defaultLoading
+                            ? copy('common.loading')
+                            : _default == null
+                            ? copy('settings.egress.default_unavailable')
+                            : '${copy('settings.egress.current')}: ${egressProfileSummary(copy, _default!.effectiveProfile)}',
+                        style: theme.bodySmall?.copyWith(
+                          color: colors.textMuted,
+                        ),
                       ),
-                      _defaultLoading
-                          ? copy('common.loading')
-                          : _default == null
-                          ? copy('settings.egress.default_unavailable')
-                          : '${copy('settings.egress.current')}: ${egressProfileSummary(copy, _default!.effectiveProfile)}',
                     ),
-                  ),
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 420),
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      itemCount:
-                          _profiles.length + (widget.allowInheritance ? 1 : 0),
-                      separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, index) {
-                        final profile = widget.allowInheritance && index == 0
-                            ? null
-                            : _profiles[index -
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 420),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount:
+                            _entries.length + (widget.allowInheritance ? 1 : 0),
+                        separatorBuilder: (_, _) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          if (widget.allowInheritance && index == 0) {
+                            final selected = _selected == null;
+                            return ListTile(
+                              key: const Key('account-egress-inherit'),
+                              onTap: () => setState(() => _selected = null),
+                              leading: Icon(
+                                selected
+                                    ? Icons.radio_button_checked
+                                    : Icons.radio_button_unchecked,
+                                size: 18,
+                                color: selected
+                                    ? colors.route
+                                    : colors.textFaint,
+                              ),
+                              title: Text(
+                                copy(
+                                  widget.flowInheritance
+                                      ? 'environment.egress.use_global'
+                                      : 'provider_accounts.egress.inherit',
+                                ),
+                              ),
+                              subtitle: Text(
+                                copy(
+                                  widget.flowInheritance
+                                      ? 'settings.egress.default_detail'
+                                      : 'provider_accounts.egress.inherit.detail',
+                                ),
+                              ),
+                              contentPadding: EdgeInsets.zero,
+                            );
+                          }
+                          final entry =
+                              _entries[index -
                                   (widget.allowInheritance ? 1 : 0)];
-                        final selected =
-                            profile?.id == _selected?.id &&
-                            profile?.revision == _selected?.revision;
-                        return ListTile(
-                          key: Key(
-                            profile == null
-                                ? 'account-egress-inherit'
-                                : 'environment-egress-profile-${profile.id}-${profile.revision}',
-                          ),
-                          onTap: () => setState(() => _selected = profile),
-                          leading: Icon(
-                            selected
-                                ? Icons.radio_button_checked
-                                : Icons.radio_button_unchecked,
-                            size: 18,
-                            color: selected
-                                ? context.viberColors.route
-                                : context.viberColors.textFaint,
-                          ),
-                          title: Text(
-                            profile == null
-                                ? copy(
-                                    widget.flowInheritance
-                                        ? 'environment.egress.use_global'
-                                        : 'provider_accounts.egress.inherit',
-                                  )
-                                : egressProfileSummary(copy, profile),
-                          ),
-                          subtitle: profile == null
-                              ? Text(
-                                  copy(
-                                    widget.flowInheritance
-                                        ? 'settings.egress.default_detail'
-                                        : 'provider_accounts.egress.inherit.detail',
+                          final pinnedOlder = entry.pinnedOlder;
+                          final isSelected = _selected?.id == entry.id;
+                          final showingOlder =
+                              pinnedOlder != null &&
+                              isSelected &&
+                              _selected!.revision == pinnedOlder.revision;
+                          final displayed = showingOlder
+                              ? pinnedOlder
+                              : entry.latest;
+                          return ListTile(
+                            key: Key(
+                              'environment-egress-profile-${displayed.id}-${displayed.revision}',
+                            ),
+                            onTap: () => setState(() {
+                              _selected = entry.latest;
+                            }),
+                            leading: Icon(
+                              isSelected
+                                  ? Icons.radio_button_checked
+                                  : Icons.radio_button_unchecked,
+                              size: 18,
+                              color: isSelected
+                                  ? colors.route
+                                  : colors.textFaint,
+                            ),
+                            title: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(egressProfileSummary(copy, displayed)),
+                                if (showingOlder)
+                                  StatusPill(
+                                    label: copy('network_exits.older_version'),
+                                    color: colors.warning,
                                   ),
-                                )
-                              : profile.id == EgressProfileRevision.direct.id
-                              ? null
-                              : Text(egressPolicySummary(copy, profile.policy)),
-                          contentPadding: EdgeInsets.zero,
-                        );
-                      },
+                              ],
+                            ),
+                            subtitle:
+                                displayed.id == EgressProfileRevision.direct.id
+                                ? null
+                                : Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        egressPolicySummary(
+                                          copy,
+                                          displayed.policy,
+                                        ),
+                                      ),
+                                      if (showingOlder) ...[
+                                        const SizedBox(height: 4),
+                                        TextButton(
+                                          key: Key(
+                                            'environment-egress-update-latest-${entry.id}',
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            minimumSize: const Size(0, 24),
+                                            tapTargetSize: MaterialTapTargetSize
+                                                .shrinkWrap,
+                                          ),
+                                          onPressed: () => setState(
+                                            () => _selected = entry.latest,
+                                          ),
+                                          child: Text(
+                                            copy(
+                                              'environment.egress.update_latest',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                            contentPadding: EdgeInsets.zero,
+                          );
+                        },
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.of(context).pop(),
-        child: Text(copy('common.cancel')),
+                ],
+              ),
       ),
-      FilledButton(
-        key: const Key('environment-egress-profile-save'),
-        onPressed: _loading || _failed
-            ? null
-            : () => Navigator.of(context).pop((profile: _selected)),
-        child: Text(widget.confirmLabel ?? copy('common.save')),
-      ),
-    ],
-  );
+      actions: [
+        if (widget.onCreateExit != null)
+          TextButton.icon(
+            key: const Key('environment-egress-create-inline'),
+            onPressed: _creating ? null : () => unawaited(_createNewExit()),
+            icon: const Icon(Icons.add, size: 15),
+            label: Text(copy('environment.egress.profile.create')),
+          ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(copy('common.cancel')),
+        ),
+        FilledButton(
+          key: const Key('environment-egress-profile-save'),
+          onPressed: _loading || _failed || _creating
+              ? null
+              : () => Navigator.of(context).pop((profile: _selected)),
+          child: Text(widget.confirmLabel ?? copy('common.save')),
+        ),
+      ],
+    );
+  }
 }
 
 sealed class EgressProfileEditIntent {
@@ -404,20 +616,71 @@ final class VlessImportIntent {
   String toString() => 'VlessImportIntent(redacted)';
 }
 
+/// Opens the editor returning an unsaved [EgressProfileEditIntent] (used by
+/// direct dialog unit tests). Production pages use
+/// [showEgressProfileEditorAndSave] so the dialog stays open while saving.
 Future<EgressProfileEditIntent?> showEgressProfileEditor({
   required BuildContext context,
   required AppCopy copy,
   EgressProfileRevision? initial,
   Future<VlessProfileDescription> Function()? loadVlessDescription,
   bool? vlessEngineInstalled,
+  String? initialProxyKind,
+  String? initialResolverKind,
+  String? initialDohUrl,
+  EgressProfileTester? onTest,
 }) => showDialog<EgressProfileEditIntent>(
   context: context,
   barrierDismissible: true,
-  builder: (context) => _EgressProfileEditorDialog(
+  builder: (context) => _EgressProfileEditorDialog<EgressProfileEditIntent>(
     copy: copy,
     initial: initial,
     loadVlessDescription: loadVlessDescription,
     vlessEngineInstalled: vlessEngineInstalled,
+    initialProxyKind: initialProxyKind,
+    initialResolverKind: initialResolverKind,
+    initialDohUrl: initialDohUrl,
+    onTest: onTest,
+  ),
+);
+
+/// Opens the editor and executes [onSave] inside the dialog (`network-exits-3`):
+/// keeps typed input intact on any rejection/conflict/network failure, mints
+/// and reuses one ID on retries, and closes only on success.
+Future<EgressProfileRevision?> showEgressProfileEditorAndSave({
+  required BuildContext context,
+  required AppCopy copy,
+  required EgressProfileSaver onSave,
+  bool Function()? isCurrent,
+  ValueChanged<bool>? onSavingChanged,
+  Listenable? dismissSignal,
+  EgressProfileRevision? initial,
+  String Function()? mintId,
+  Future<EgressProfileRevision?> Function()? onReload,
+  Future<VlessProfileDescription> Function()? loadVlessDescription,
+  bool? vlessEngineInstalled,
+  String? initialProxyKind,
+  String? initialResolverKind,
+  String? initialDohUrl,
+  EgressProfileTester? onTest,
+}) => showDialog<EgressProfileRevision>(
+  context: context,
+  barrierDismissible: true,
+  builder: (context) => _EgressProfileEditorDialog<EgressProfileRevision>(
+    copy: copy,
+    initial: initial,
+    onSave: onSave,
+    isCurrent: isCurrent,
+    onSavingChanged: onSavingChanged,
+    dismissSignal: dismissSignal,
+    mintId: mintId,
+    onReload: onReload,
+    loadVlessDescription: loadVlessDescription,
+    vlessEngineInstalled: vlessEngineInstalled,
+    initialProxyKind: initialProxyKind,
+    initialResolverKind: initialResolverKind,
+    initialDohUrl: initialDohUrl,
+    onTest: onTest,
   ),
 );
 
@@ -430,11 +693,12 @@ final class _DoHPreset {
 }
 
 const _customDoH = 'custom';
+const _cloudflareDoHUrl = 'https://1.1.1.1/dns-query';
 const _doHPresets = [
   _DoHPreset(
     'cloudflare',
     'environment.egress.doh.preset.cloudflare',
-    'https://1.1.1.1/dns-query',
+    _cloudflareDoHUrl,
   ),
   _DoHPreset(
     'google',
@@ -448,29 +712,51 @@ const _doHPresets = [
   ),
 ];
 
-final class _EgressProfileEditorDialog extends StatefulWidget {
+final class _EgressProfileEditorDialog<T> extends StatefulWidget {
   const _EgressProfileEditorDialog({
     required this.copy,
     this.initial,
+    this.onSave,
+    this.isCurrent,
+    this.onSavingChanged,
+    this.dismissSignal,
+    this.mintId,
+    this.onReload,
     this.loadVlessDescription,
     this.vlessEngineInstalled,
+    this.initialProxyKind,
+    this.initialResolverKind,
+    this.initialDohUrl,
+    this.onTest,
   });
 
   final AppCopy copy;
   final EgressProfileRevision? initial;
+  final EgressProfileSaver? onSave;
+  final bool Function()? isCurrent;
+  final ValueChanged<bool>? onSavingChanged;
+  final Listenable? dismissSignal;
+  final String Function()? mintId;
+  final Future<EgressProfileRevision?> Function()? onReload;
   final Future<VlessProfileDescription> Function()? loadVlessDescription;
-
-  /// Whether this Runtime has the VLESS engine; null when it does not say.
   final bool? vlessEngineInstalled;
+  final String? initialProxyKind;
+  final String? initialResolverKind;
+  final String? initialDohUrl;
+  final EgressProfileTester? onTest;
 
   @override
-  State<_EgressProfileEditorDialog> createState() =>
-      _EgressProfileEditorDialogState();
+  State<_EgressProfileEditorDialog<T>> createState() =>
+      _EgressProfileEditorDialogState<T>();
 }
 
-final class _EgressProfileEditorDialogState
-    extends State<_EgressProfileEditorDialog> {
+final class _EgressProfileEditorDialogState<T>
+    extends State<_EgressProfileEditorDialog<T>> {
   final _formKey = GlobalKey<FormState>();
+  late EgressProfileRevision? _currentInitial = widget.initial;
+  late final String _profileId =
+      widget.initial?.id ?? widget.mintId?.call() ?? '';
+
   late final TextEditingController _displayName;
   late final TextEditingController _proxyEndpoint;
   late final TextEditingController _dohUrl;
@@ -480,7 +766,29 @@ final class _EgressProfileEditorDialogState
   late String _resolverKind;
   late String _resolverTransport;
   late String _dohPreset;
+  bool _userPickedTransport = false;
+
+  late String _origDisplayName;
+  late String _origProxyKind;
+  late String _origProxyEndpoint;
+  late String _origResolverKind;
+  late String _origResolverTransport;
+  late String _origDohUrl;
+  late String _origDirectDomains;
+
+  bool _obscureNodeLink = true;
+  bool _saving = false;
+  bool _dismissed = false;
+  bool _reloading = false;
+  bool _conflict = false;
+  bool _alreadySaved = false;
+  bool _testing = false;
+  EgressTestOutcome? _testOutcome;
+  String? _testError;
   String? _error;
+  String? _vlessRuntimeError;
+  String? _tlsExternalError;
+
   VlessProfileDescription? _description;
   bool _descriptionLoading = false;
   bool _descriptionFailed = false;
@@ -488,13 +796,36 @@ final class _EgressProfileEditorDialogState
   int _nodeContext = 0;
   VlessTLSImportOptions? _tls;
   bool _tlsValid = true;
+  bool _tlsLoading = false;
+
+  bool get _isEditing => _currentInitial != null;
+
+  bool get _dirty =>
+      _displayName.text != _origDisplayName ||
+      _proxyKind != _origProxyKind ||
+      _proxyEndpoint.text != _origProxyEndpoint ||
+      _resolverKind != _origResolverKind ||
+      _resolverTransport != _origResolverTransport ||
+      _dohUrl.text != _origDohUrl ||
+      _directDomains.text != _origDirectDomains ||
+      _nodeLink.text.isNotEmpty ||
+      _tls != null;
 
   bool get _usesSavedNode =>
       _nodeLink.text.trim().isEmpty &&
-      widget.initial?.policy.proxy.isVless == true;
+      _currentInitial?.policy.proxy.isVless == true;
+
+  VlessUriParseResult? get _parsedVlessLink {
+    final trimmed = _nodeLink.text.trim();
+    if (_proxyKind != 'vless' || trimmed.isEmpty) return null;
+    return parseVlessUri(trimmed);
+  }
+
   bool get _showsTLS {
     if (_proxyKind != 'vless') return false;
     if (_usesSavedNode) return _description?.security == 'tls';
+    final parsed = _parsedVlessLink;
+    if (parsed is VlessUriValid) return parsed.security == 'tls';
     try {
       final uri = Uri.tryParse(_nodeLink.text.trim());
       return uri?.scheme == 'vless' &&
@@ -505,8 +836,128 @@ final class _EgressProfileEditorDialogState
   }
 
   bool get _savedStateUnavailable =>
-      widget.initial?.policy.proxy.isVless == true &&
+      _currentInitial?.policy.proxy.isVless == true &&
       (_descriptionLoading || _descriptionFailed);
+
+  bool get _showDirectDomains =>
+      _proxyKind != 'direct' ||
+      _resolverKind != 'system' ||
+      _directDomains.text.trim().isNotEmpty;
+
+  bool get _isSocks5h =>
+      _proxyKind == 'socks5' &&
+      _proxyEndpoint.text.trim().toLowerCase().startsWith('socks5h://');
+
+  AppCopy get copy => widget.copy;
+
+  @override
+  void initState() {
+    super.initState();
+    _displayName = TextEditingController();
+    _proxyEndpoint = TextEditingController();
+    _dohUrl = TextEditingController();
+    _nodeLink = TextEditingController();
+    _directDomains = TextEditingController();
+    _populateFromInitial(_currentInitial, applyPresets: true);
+    for (final ctrl in [
+      _displayName,
+      _proxyEndpoint,
+      _dohUrl,
+      _nodeLink,
+      _directDomains,
+    ]) {
+      ctrl.addListener(_onTextChanged);
+    }
+    widget.dismissSignal?.addListener(_onDismissSignal);
+    if (_proxyKind == 'vless' &&
+        _currentInitial?.policy.proxy.isVless == true) {
+      unawaited(_loadDescription());
+    }
+  }
+
+  void _onDismissSignal() {
+    if (!_saving || _dismissed || !mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _removeOwnRoute());
+  }
+
+  void _removeOwnRoute() {
+    if (_dismissed || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    _dismissed = true;
+    _nodeLink.clear();
+    _tls = null;
+    Navigator.of(context).removeRoute(route);
+  }
+
+  void _closeDialog([T? result]) {
+    if (_dismissed || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isCurrent) return;
+    _dismissed = true;
+    _nodeLink.clear();
+    _tls = null;
+    Navigator.of(context).pop(result);
+  }
+
+  void _populateFromInitial(
+    EgressProfileRevision? initial, {
+    required bool applyPresets,
+  }) {
+    if (initial != null) {
+      final policy = initial.policy;
+      _displayName.text = initial.displayName;
+      _proxyKind = policy.proxy.kind;
+      _proxyEndpoint.text = policy.proxy.endpoint ?? '';
+      _directDomains.text = policy.directDomains;
+      _resolverKind = policy.resolver.kind;
+      _resolverTransport = policy.resolver.transport;
+      _dohUrl.text = policy.resolver.dohUrl ?? '';
+      _dohPreset = _presetFor(_dohUrl.text);
+      _userPickedTransport = policy.resolver.kind == 'doh';
+    } else {
+      _displayName.text = '';
+      _proxyKind = applyPresets
+          ? (widget.initialProxyKind ?? 'socks5')
+          : 'socks5';
+      _proxyEndpoint.text = '';
+      _directDomains.text = '';
+      _resolverKind = applyPresets
+          ? (widget.initialResolverKind ?? 'system')
+          : 'system';
+      _dohUrl.text = applyPresets ? (widget.initialDohUrl ?? '') : '';
+      if (_resolverKind == 'doh' && _dohUrl.text.trim().isEmpty) {
+        _dohUrl.text = _cloudflareDoHUrl;
+      }
+      _dohPreset = _presetFor(_dohUrl.text);
+      _resolverTransport = _resolverKind == 'doh' && _proxyKind != 'direct'
+          ? 'proxy'
+          : 'direct';
+      _userPickedTransport = false;
+    }
+    _nodeLink.clear();
+    _snapshotOriginals();
+  }
+
+  void _snapshotOriginals() {
+    _origDisplayName = _displayName.text;
+    _origProxyKind = _proxyKind;
+    _origProxyEndpoint = _proxyEndpoint.text;
+    _origResolverKind = _resolverKind;
+    _origResolverTransport = _resolverTransport;
+    _origDohUrl = _dohUrl.text;
+    _origDirectDomains = _directDomains.text;
+  }
+
+  void _onTextChanged() {
+    if (!mounted) return;
+    setState(() {
+      _testOutcome = null;
+      _testError = null;
+      _vlessRuntimeError = null;
+      if (_error != null) _error = null;
+    });
+  }
 
   Future<void> _loadDescription() async {
     final generation = ++_descriptionGeneration;
@@ -537,30 +988,24 @@ final class _EgressProfileEditorDialogState
     _nodeContext++;
     _tls = null;
     _tlsValid = true;
-  }
-
-  AppCopy get copy => widget.copy;
-
-  @override
-  void initState() {
-    super.initState();
-    final policy = widget.initial?.policy ?? const TrafficEgressPolicy.direct();
-    _displayName = TextEditingController(text: widget.initial?.displayName);
-    _proxyKind = policy.proxy.kind;
-    _proxyEndpoint = TextEditingController(text: policy.proxy.endpoint);
-    _nodeLink = TextEditingController();
-    _directDomains = TextEditingController(text: policy.directDomains);
-    _resolverKind = policy.resolver.kind;
-    _resolverTransport = policy.resolver.transport;
-    _dohUrl = TextEditingController(text: policy.resolver.dohUrl);
-    _dohPreset = _presetFor(_dohUrl.text);
-    if (policy.proxy.isVless) unawaited(_loadDescription());
+    _tlsLoading = false;
+    _tlsExternalError = null;
   }
 
   @override
   void dispose() {
+    widget.dismissSignal?.removeListener(_onDismissSignal);
     _descriptionGeneration++;
     _tls = null;
+    for (final ctrl in [
+      _displayName,
+      _proxyEndpoint,
+      _dohUrl,
+      _nodeLink,
+      _directDomains,
+    ]) {
+      ctrl.removeListener(_onTextChanged);
+    }
     _displayName.dispose();
     _proxyEndpoint.dispose();
     _dohUrl.dispose();
@@ -570,284 +1015,517 @@ final class _EgressProfileEditorDialogState
     super.dispose();
   }
 
+  Future<void> _handlePopAttempt() async {
+    if (_saving) return;
+    if (!_dirty) {
+      _closeDialog();
+      return;
+    }
+    final title = _isEditing
+        ? copy.format('settings.egress.discard.edit_title', {
+            'name': _currentInitial!.displayName,
+          })
+        : copy('settings.egress.discard.title');
+    final discard = await confirmDiscardChanges(
+      context,
+      copy: copy,
+      name: _currentInitial?.displayName ?? _displayName.text.trim(),
+      title: title,
+    );
+    if (!mounted || !discard) return;
+    _closeDialog();
+  }
+
+  Future<void> _reloadInitial() async {
+    final reloader = widget.onReload;
+    if (reloader == null || _reloading) return;
+    setState(() {
+      _reloading = true;
+      _error = null;
+      _conflict = false;
+    });
+    try {
+      final latest = await reloader();
+      if (!mounted) return;
+      setState(() {
+        _reloading = false;
+        if (latest != null) {
+          _currentInitial = latest;
+          _populateFromInitial(latest, applyPresets: false);
+          _clearTLS();
+        }
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _reloading = false;
+        _error = copy('settings.egress.load_failed');
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final theme = Theme.of(context).textTheme;
+    final muted = theme.bodySmall?.copyWith(color: colors.textMuted);
     final maxHeight = math.min(650.0, MediaQuery.sizeOf(context).height - 48);
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(24),
-      titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
-      contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
-      actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
-      title: Text(
-        copy(
-          widget.initial == null
-              ? 'settings.egress.create'
-              : 'settings.egress.edit',
+    final vlessParsed = _parsedVlessLink;
+    return PopScope(
+      canPop: !_dirty && !_saving,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        unawaited(_handlePopAttempt());
+      },
+      child: AlertDialog(
+        insetPadding: const EdgeInsets.all(24),
+        titlePadding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+        contentPadding: const EdgeInsets.fromLTRB(18, 0, 18, 4),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+        title: Text(
+          copy(_isEditing ? 'settings.egress.edit' : 'settings.egress.create'),
         ),
-      ),
-      content: SizedBox(
-        key: const Key('settings-egress-profile-dialog'),
-        width: 520,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CompactLabeledControl(
-                    label: copy('settings.egress.name'),
-                    child: TextFormField(
-                      key: const Key('egress-profile-display-name'),
-                      controller: _displayName,
-                      autofocus: true,
-                      validator: (value) =>
-                          value == null ||
-                              value.trim().isEmpty ||
-                              value.trim().length > 96
-                          ? copy('settings.egress.validation.name')
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(height: 9),
-                  CompactLabeledControl(
-                    label: copy('environment.egress.proxy.label'),
-                    child: CompactSelectField<String>(
-                      key: const Key('egress-profile-proxy-kind'),
-                      initialValue: _proxyKind,
-                      isExpanded: true,
-                      items: [
-                        for (final kind in const ['direct', 'socks5', 'vless'])
-                          DropdownMenuItem(
-                            key: Key('egress-profile-proxy-$kind'),
-                            value: kind,
-                            child: Text(
-                              copy('environment.egress.proxy.$kind'),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) => _setProxy(value ?? 'direct'),
-                    ),
-                  ),
-                  if (_proxyKind == 'socks5') ...[
-                    const SizedBox(height: 9),
+        content: SizedBox(
+          key: const Key('settings-egress-profile-dialog'),
+          width: 520,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: Form(
+              key: _formKey,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
                     CompactLabeledControl(
-                      label: copy('environment.egress.proxy.endpoint'),
+                      label: copy('settings.egress.name'),
                       child: TextFormField(
-                        key: const Key('egress-profile-proxy-endpoint'),
-                        controller: _proxyEndpoint,
-                        autocorrect: false,
-                        enableSuggestions: false,
+                        key: const Key('egress-profile-display-name'),
+                        controller: _displayName,
+                        autofocus: true,
+                        enabled: !_saving,
                         decoration: InputDecoration(
-                          hintText: copy(
-                            'environment.egress.proxy.endpoint_hint',
-                          ),
+                          hintText: copy('settings.egress.name_hint'),
                         ),
-                        validator: _validateProxy,
-                      ),
-                    ),
-                  ],
-                  if (_proxyKind == 'vless') ...[
-                    if (widget.vlessEngineInstalled case final installed?) ...[
-                      const SizedBox(height: 6),
-                      Text(
-                        copy(
-                          installed
-                              ? 'settings.access.vless.installed'
-                              : 'settings.access.vless.absent',
-                        ),
-                        key: const Key('egress-profile-vless-engine'),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                    const SizedBox(height: 9),
-                    CompactLabeledControl(
-                      label: copy('environment.egress.vless.link'),
-                      detail: copy(
-                        widget.initial?.policy.proxy.isVless == true
-                            ? 'environment.egress.vless.saved'
-                            : 'environment.egress.vless.supported',
-                      ),
-                      child: TextFormField(
-                        key: const Key('egress-profile-vless-uri'),
-                        controller: _nodeLink,
-                        obscureText: true,
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        onChanged: (_) => setState(_clearTLS),
                         validator: (value) =>
-                            (value == null || value.trim().isEmpty) &&
-                                widget.initial?.policy.proxy.isVless != true
-                            ? copy('environment.egress.validation.vless')
+                            value == null ||
+                                value.trim().isEmpty ||
+                                value.trim().length > 96
+                            ? copy('settings.egress.validation.name')
                             : null,
                       ),
                     ),
-                    if (_descriptionLoading)
-                      CompactLoadingMessage(label: copy('common.loading')),
-                    if (_descriptionFailed) ...[
-                      InlineNotice(
-                        message: copy('environment.egress.tls.load_failed'),
-                        error: true,
-                      ),
-                      OutlinedButton.icon(
-                        key: const Key('vless-settings-retry'),
-                        onPressed: _loadDescription,
-                        icon: const Icon(Icons.refresh, size: 15),
-                        label: Text(copy('common.retry')),
-                      ),
-                    ],
-                    if (_showsTLS) ...[
-                      const SizedBox(height: 9),
-                      VlessTLSFields(
-                        key: ValueKey(_nodeContext),
-                        copy: copy,
-                        savedMode: _usesSavedNode
-                            ? _description?.trustMode
-                            : null,
-                        onChanged: (tls, valid) => setState(() {
-                          _tls = tls;
-                          _tlsValid = valid;
-                        }),
-                      ),
-                    ],
-                  ],
-                  const SizedBox(height: 9),
-                  CompactLabeledControl(
-                    label: copy('environment.egress.direct_domains'),
-                    help: copy('environment.egress.direct_domains.detail'),
-                    copy: copy,
-                    child: TextFormField(
-                      key: const Key('egress-profile-direct-domains'),
-                      controller: _directDomains,
-                      minLines: 2,
-                      maxLines: 4,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                    ),
-                  ),
-                  const SizedBox(height: 9),
-                  CompactLabeledControl(
-                    label: copy('environment.egress.resolver.label'),
-                    child: CompactSelectField<String>(
-                      key: const Key('egress-profile-resolver-kind'),
-                      initialValue: _resolverKind,
-                      isExpanded: true,
-                      items: [
-                        for (final kind in const ['system', 'doh'])
-                          DropdownMenuItem(
-                            key: Key('egress-profile-resolver-$kind'),
-                            value: kind,
-                            child: Text(
-                              copy('environment.egress.resolver.$kind'),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) => _setResolver(value ?? 'system'),
-                    ),
-                  ),
-                  if (_resolverKind == 'doh') ...[
                     const SizedBox(height: 9),
                     CompactLabeledControl(
-                      label: copy('environment.egress.doh.service'),
+                      label: copy('environment.egress.proxy.label'),
+                      detail: copy(
+                        'environment.egress.proxy.$_proxyKind.detail',
+                      ),
                       child: CompactSelectField<String>(
-                        key: const Key('egress-profile-doh-preset'),
-                        initialValue: _dohPreset,
+                        key: const Key('egress-profile-proxy-kind'),
+                        initialValue: _proxyKind,
                         isExpanded: true,
                         items: [
-                          for (final preset in _doHPresets)
+                          for (final kind in const [
+                            'direct',
+                            'socks5',
+                            'vless',
+                          ])
                             DropdownMenuItem(
-                              key: Key('egress-profile-doh-${preset.id}'),
-                              value: preset.id,
-                              child: Text(copy(preset.copyKey)),
+                              key: Key('egress-profile-proxy-$kind'),
+                              value: kind,
+                              child: Text(
+                                copy('environment.egress.proxy.$kind'),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
+                        ],
+                        onChanged: _saving
+                            ? null
+                            : (value) => _setProxy(value ?? 'direct'),
+                      ),
+                    ),
+                    if (_proxyKind == 'socks5') ...[
+                      const SizedBox(height: 9),
+                      CompactLabeledControl(
+                        label: copy('environment.egress.proxy.endpoint'),
+                        detail: _isSocks5h
+                            ? copy('environment.egress.proxy.socks5h_note')
+                            : null,
+                        child: TextFormField(
+                          key: const Key('egress-profile-proxy-endpoint'),
+                          controller: _proxyEndpoint,
+                          enabled: !_saving,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            hintText: copy(
+                              'environment.egress.proxy.endpoint_hint',
+                            ),
+                          ),
+                          validator: _validateProxy,
+                        ),
+                      ),
+                    ],
+                    if (_proxyKind == 'vless') ...[
+                      if (widget.vlessEngineInstalled
+                          case final installed?) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          copy(
+                            installed
+                                ? 'settings.access.vless.installed'
+                                : 'settings.access.vless.absent',
+                          ),
+                          key: const Key('egress-profile-vless-engine'),
+                          style: muted,
+                        ),
+                      ],
+                      const SizedBox(height: 9),
+                      CompactLabeledControl(
+                        label: copy('environment.egress.vless.link'),
+                        detail: copy(
+                          _currentInitial?.policy.proxy.isVless == true
+                              ? 'environment.egress.vless.saved'
+                              : 'environment.egress.vless.supported',
+                        ),
+                        child: TextFormField(
+                          key: const Key('egress-profile-vless-uri'),
+                          controller: _nodeLink,
+                          enabled: !_saving,
+                          obscureText: _obscureNodeLink,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            hintText: copy(
+                              'environment.egress.vless.link_hint',
+                            ),
+                            suffixIcon: IconButton(
+                              key: const Key('egress-profile-vless-reveal'),
+                              tooltip: copy(
+                                _obscureNodeLink
+                                    ? 'environment.egress.vless.reveal'
+                                    : 'environment.egress.vless.hide',
+                              ),
+                              icon: Icon(
+                                _obscureNodeLink
+                                    ? Icons.visibility_outlined
+                                    : Icons.visibility_off_outlined,
+                                size: 16,
+                              ),
+                              onPressed: () => setState(
+                                () => _obscureNodeLink = !_obscureNodeLink,
+                              ),
+                            ),
+                          ),
+                          onChanged: (_) => setState(() {
+                            _clearTLS();
+                            _vlessRuntimeError = null;
+                          }),
+                          validator: _validateVlessLink,
+                        ),
+                      ),
+                      if (vlessParsed is VlessUriValid) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          vlessParsed.summary(copy),
+                          key: const Key('egress-profile-vless-readback'),
+                          style: theme.bodySmall?.copyWith(
+                            color: colors.verified,
+                          ),
+                        ),
+                      ] else if (vlessParsed is VlessUriInvalid) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          vlessParsed.message(copy),
+                          key: const Key('egress-profile-vless-inline-error'),
+                          style: theme.bodySmall?.copyWith(
+                            color: colors.danger,
+                          ),
+                        ),
+                      ] else if (_vlessRuntimeError case final vlessErr?) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          vlessErr,
+                          key: const Key('egress-profile-vless-inline-error'),
+                          style: theme.bodySmall?.copyWith(
+                            color: colors.danger,
+                          ),
+                        ),
+                      ],
+                      if (_descriptionLoading)
+                        CompactLoadingMessage(label: copy('common.loading')),
+                      if (_descriptionFailed) ...[
+                        InlineNotice(
+                          message: copy('environment.egress.tls.load_failed'),
+                          error: true,
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('vless-settings-retry'),
+                          onPressed: _loadDescription,
+                          icon: const Icon(Icons.refresh, size: 15),
+                          label: Text(copy('common.retry')),
+                        ),
+                      ],
+                      if (_showsTLS) ...[
+                        const SizedBox(height: 9),
+                        VlessTLSFields(
+                          key: ValueKey(_nodeContext),
+                          copy: copy,
+                          savedMode: _usesSavedNode
+                              ? _description?.trustMode
+                              : null,
+                          externalError: _tlsExternalError,
+                          onLoadingChanged: (loading) {
+                            if (_tlsLoading != loading) {
+                              setState(() => _tlsLoading = loading);
+                            }
+                          },
+                          onChanged: (tls, valid) => setState(() {
+                            _tls = tls;
+                            _tlsValid = valid;
+                            if (valid) _tlsExternalError = null;
+                          }),
+                        ),
+                      ],
+                    ],
+                    if (_showDirectDomains) ...[
+                      const SizedBox(height: 9),
+                      CompactLabeledControl(
+                        label: copy(
+                          _proxyKind == 'direct' && _resolverKind == 'doh'
+                              ? 'environment.egress.direct_domains.doh_label'
+                              : 'environment.egress.direct_domains',
+                        ),
+                        help: copy('environment.egress.direct_domains.detail'),
+                        copy: copy,
+                        child: TextFormField(
+                          key: const Key('egress-profile-direct-domains'),
+                          controller: _directDomains,
+                          enabled: !_saving,
+                          minLines: 2,
+                          maxLines: 4,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          decoration: InputDecoration(
+                            hintText: copy(
+                              'environment.egress.direct_domains.hint',
+                            ),
+                          ),
+                          validator: _validateDirectDomains,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 9),
+                    CompactLabeledControl(
+                      label: copy('environment.egress.resolver.label'),
+                      detail: _proxyKind != 'direct'
+                          ? copy('environment.egress.resolver.proxy_note')
+                          : null,
+                      child: CompactSelectField<String>(
+                        key: const Key('egress-profile-resolver-kind'),
+                        initialValue: _resolverKind,
+                        isExpanded: true,
+                        items: [
                           DropdownMenuItem(
-                            key: const Key('egress-profile-doh-custom'),
-                            value: _customDoH,
+                            key: const Key('egress-profile-resolver-system'),
+                            value: 'system',
                             child: Text(
-                              copy('environment.egress.doh.preset.custom'),
+                              copy('environment.egress.resolver.system'),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          DropdownMenuItem(
+                            key: const Key('egress-profile-resolver-doh'),
+                            value: 'doh',
+                            child: Text(
+                              copy('environment.egress.resolver.doh_option'),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
-                        onChanged: (value) => _setPreset(value ?? _customDoH),
+                        onChanged: _saving
+                            ? null
+                            : (value) => _setResolver(value ?? 'system'),
                       ),
                     ),
-                    const SizedBox(height: 9),
-                    if (_dohPreset == _customDoH)
-                      CompactLabeledControl(
-                        label: copy('environment.egress.doh.url'),
-                        detail: copy('environment.egress.doh.url_detail'),
-                        child: TextFormField(
-                          key: const Key('egress-profile-doh-url'),
-                          controller: _dohUrl,
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          validator: _validateDoH,
-                        ),
-                      )
-                    else
-                      CompactLabeledControl(
-                        label: copy('environment.egress.doh.endpoint'),
-                        child: _ReadOnlyValue(text: _dohUrl.text),
-                      ),
-                    if (_proxyKind != 'direct') ...[
+                    if (_resolverKind == 'doh') ...[
                       const SizedBox(height: 9),
                       CompactLabeledControl(
-                        label: copy('environment.egress.doh.transport'),
+                        label: copy('environment.egress.doh.service'),
                         child: CompactSelectField<String>(
-                          key: const Key('egress-profile-doh-transport'),
-                          initialValue: _resolverTransport,
+                          key: const Key('egress-profile-doh-preset'),
+                          initialValue: _dohPreset,
                           isExpanded: true,
                           items: [
-                            for (final transport in const ['direct', 'proxy'])
+                            for (final preset in _doHPresets)
                               DropdownMenuItem(
-                                key: Key(
-                                  transport == 'proxy'
-                                      ? 'egress-profile-doh-via-proxy'
-                                      : 'egress-profile-doh-direct',
-                                ),
-                                value: transport,
-                                child: Text(
-                                  copy(
-                                    transport == 'proxy' &&
-                                            _proxyKind == 'vless'
-                                        ? 'environment.egress.doh.transport.vless'
-                                        : 'environment.egress.doh.transport.$transport',
+                                key: Key('egress-profile-doh-${preset.id}'),
+                                value: preset.id,
+                                child: Text(copy(preset.copyKey)),
+                              ),
+                            DropdownMenuItem(
+                              key: const Key('egress-profile-doh-custom'),
+                              value: _customDoH,
+                              child: Text(
+                                copy('environment.egress.doh.preset.custom'),
+                              ),
+                            ),
+                          ],
+                          onChanged: _saving
+                              ? null
+                              : (value) => _setPreset(value ?? _customDoH),
+                        ),
+                      ),
+                      const SizedBox(height: 9),
+                      if (_dohPreset == _customDoH)
+                        CompactLabeledControl(
+                          label: copy('environment.egress.doh.url'),
+                          detail: copy('environment.egress.doh.url_detail'),
+                          child: TextFormField(
+                            key: const Key('egress-profile-doh-url'),
+                            controller: _dohUrl,
+                            enabled: !_saving,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: InputDecoration(
+                              hintText: copy('environment.egress.doh.url_hint'),
+                            ),
+                            validator: _validateDoH,
+                          ),
+                        )
+                      else
+                        CompactLabeledControl(
+                          label: copy('environment.egress.doh.endpoint'),
+                          child: _ReadOnlyValue(text: _dohUrl.text),
+                        ),
+                      if (_proxyKind != 'direct') ...[
+                        const SizedBox(height: 9),
+                        CompactLabeledControl(
+                          label: copy('environment.egress.doh.transport'),
+                          child: CompactSelectField<String>(
+                            key: const Key('egress-profile-doh-transport'),
+                            initialValue: _resolverTransport,
+                            isExpanded: true,
+                            items: [
+                              for (final transport in const ['direct', 'proxy'])
+                                DropdownMenuItem(
+                                  key: Key(
+                                    transport == 'proxy'
+                                        ? 'egress-profile-doh-via-proxy'
+                                        : 'egress-profile-doh-direct',
+                                  ),
+                                  value: transport,
+                                  child: Text(
+                                    copy(
+                                      transport == 'proxy' &&
+                                              _proxyKind == 'vless'
+                                          ? 'environment.egress.doh.transport.vless'
+                                          : 'environment.egress.doh.transport.$transport',
+                                    ),
                                   ),
                                 ),
-                              ),
-                          ],
-                          onChanged: (value) => setState(
-                            () => _resolverTransport = value ?? 'direct',
+                            ],
+                            onChanged: _saving
+                                ? null
+                                : (value) => setState(() {
+                                    _userPickedTransport = true;
+                                    _resolverTransport = value ?? 'direct';
+                                  }),
                           ),
                         ),
+                      ],
+                    ],
+                    if (_testOutcome case final outcome?) ...[
+                      const SizedBox(height: 10),
+                      InlineNotice(
+                        key: const Key('egress-profile-test-result'),
+                        message: formatEgressTestOutcome(copy, outcome),
+                        error: !outcome.ok,
+                      ),
+                    ] else if (_testError case final testErr?) ...[
+                      const SizedBox(height: 10),
+                      InlineNotice(
+                        key: const Key('egress-profile-test-result'),
+                        message: testErr,
+                        error: true,
+                      ),
+                    ],
+                    if (_error case final error?) ...[
+                      const SizedBox(height: 10),
+                      InlineNotice(
+                        key: const Key('egress-profile-form-error'),
+                        message: error,
+                        error: !_alreadySaved,
+                        actionLabel: _conflict && widget.onReload != null
+                            ? copy('settings.egress.reload')
+                            : null,
+                        onAction: _conflict && widget.onReload != null
+                            ? () => unawaited(_reloadInitial())
+                            : null,
                       ),
                     ],
                   ],
-                  if (_error case final error?) ...[
-                    const SizedBox(height: 10),
-                    InlineNotice(message: error, error: true),
-                  ],
-                ],
+                ),
               ),
             ),
           ),
         ),
+        actions: [
+          if (widget.onTest != null)
+            OutlinedButton.icon(
+              key: const Key('egress-profile-test-connection'),
+              onPressed:
+                  _saving || _testing || _savedStateUnavailable || _tlsLoading
+                  ? null
+                  : () => unawaited(_testConnection()),
+              icon: _testing
+                  ? const SizedBox(
+                      width: 13,
+                      height: 13,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                    )
+                  : const Icon(Icons.network_check_rounded, size: 15),
+              label: Text(
+                copy(
+                  _testing
+                      ? 'network_exits.testing'
+                      : 'network_exits.test_connection',
+                ),
+              ),
+            ),
+          TextButton(
+            onPressed: _saving ? null : () => unawaited(_handlePopAttempt()),
+            child: Text(copy('common.cancel')),
+          ),
+          FilledButton(
+            key: const Key('egress-profile-publish'),
+            onPressed: _saving || _savedStateUnavailable || _tlsLoading
+                ? null
+                : () => unawaited(_save()),
+            child: _saving
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(strokeWidth: 1.8),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(copy('settings.egress.saving')),
+                    ],
+                  )
+                : Text(
+                    copy(
+                      _isEditing
+                          ? 'common.save'
+                          : 'settings.egress.create_action',
+                    ),
+                  ),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: Text(copy('common.cancel')),
-        ),
-        FilledButton(
-          key: const Key('egress-profile-publish'),
-          onPressed: _savedStateUnavailable || !_tlsValid ? null : _save,
-          child: Text(copy('common.save')),
-        ),
-      ],
     );
   }
 
@@ -856,36 +1534,83 @@ final class _EgressProfileEditorDialogState
     _proxyKind = value;
     if (value != 'vless') _nodeLink.clear();
     _error = null;
-    if (value == 'direct') _resolverTransport = 'direct';
+    _vlessRuntimeError = null;
+    _testOutcome = null;
+    _testError = null;
+    if (value == 'direct') {
+      _resolverTransport = 'direct';
+    } else if (_resolverKind == 'doh' && !_userPickedTransport) {
+      _resolverTransport = 'proxy';
+    }
   });
 
   void _setResolver(String value) => setState(() {
     _resolverKind = value;
     _error = null;
-    if (value == 'system' || _proxyKind == 'direct') {
+    _testOutcome = null;
+    _testError = null;
+    if (value == 'system') {
       _resolverTransport = 'direct';
+    } else if (value == 'doh') {
+      if (_dohUrl.text.trim().isEmpty) {
+        _dohPreset = 'cloudflare';
+        _dohUrl.text = _cloudflareDoHUrl;
+      }
+      if (_proxyKind == 'direct') {
+        _resolverTransport = 'direct';
+      } else if (!_userPickedTransport) {
+        _resolverTransport = 'proxy';
+      }
     }
   });
 
   void _setPreset(String value) => setState(() {
     _dohPreset = value;
     _error = null;
+    _testOutcome = null;
+    _testError = null;
     for (final preset in _doHPresets) {
       if (preset.id == value) _dohUrl.text = preset.url;
     }
   });
 
   String? _validateProxy(String? value) {
-    if (_proxyKind == 'direct') return null;
-    try {
-      TrafficProxyPolicy.fromJson({
-        'kind': _proxyKind,
-        'endpoint': value?.trim() ?? '',
-      }, 'proxy');
-      return null;
-    } on ControlContractException {
-      return copy('environment.egress.validation.proxy');
+    if (_proxyKind != 'socks5') return null;
+    final parsed = parseSocks5ProxyInput(value ?? '');
+    return switch (parsed.status) {
+      Socks5ProxyInputStatus.valid => null,
+      Socks5ProxyInputStatus.httpScheme => copy(
+        'environment.egress.validation.proxy_http',
+      ),
+      Socks5ProxyInputStatus.invalid => copy(
+        'environment.egress.validation.proxy',
+      ),
+    };
+  }
+
+  String? _validateVlessLink(String? value) {
+    if (_proxyKind != 'vless') return null;
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return _currentInitial?.policy.proxy.isVless == true
+          ? null
+          : copy('environment.egress.validation.vless');
     }
+    final parsed = parseVlessUri(trimmed);
+    if (parsed is VlessUriInvalid) {
+      // Return empty error text here when inline error widget displays the
+      // full formatted message right underneath, or return the message so
+      // Form.validate() rejects cleanly.
+      return parsed.message(copy);
+    }
+    return null;
+  }
+
+  String? _validateDirectDomains(String? value) {
+    if (value == null || value.trim().isEmpty) return null;
+    return isValidDirectDomainsInput(value)
+        ? null
+        : copy('environment.egress.validation.direct_domains');
   }
 
   String? _validateDoH(String? value) {
@@ -902,54 +1627,222 @@ final class _EgressProfileEditorDialogState
     }
   }
 
-  void _save() {
-    if (_savedStateUnavailable || !_tlsValid) return;
-    setState(() => _error = null);
-    if (!_formKey.currentState!.validate()) return;
+  TrafficResolverPolicy _buildResolver() => TrafficResolverPolicy.fromJson({
+    'kind': _resolverKind,
+    'transport': _resolverKind == 'doh' && _proxyKind != 'direct'
+        ? _resolverTransport
+        : 'direct',
+    if (_resolverKind == 'doh') 'dohUrl': _dohUrl.text.trim(),
+  }, 'resolver');
+
+  String _normalizedSocks5Endpoint() {
+    final parsed = parseSocks5ProxyInput(_proxyEndpoint.text);
+    return parsed.status == Socks5ProxyInputStatus.valid
+        ? parsed.endpoint
+        : _proxyEndpoint.text.trim();
+  }
+
+  Future<void> _testConnection() async {
+    final tester = widget.onTest;
+    if (tester == null || _testing || _saving) return;
+    setState(() {
+      _testOutcome = null;
+      _testError = null;
+      _tlsExternalError = null;
+    });
+    if (_showsTLS && !_tlsValid) {
+      setState(
+        () => _tlsExternalError = copy('environment.egress.tls.required'),
+      );
+      return;
+    }
+    // Validate connection fields without requiring a name yet.
+    final proxyErr = _validateProxy(_proxyEndpoint.text);
+    final vlessErr = _validateVlessLink(_nodeLink.text);
+    final domainsErr = _validateDirectDomains(_directDomains.text);
+    final dohErr = _validateDoH(_dohUrl.text);
+    if (proxyErr != null ||
+        vlessErr != null ||
+        domainsErr != null ||
+        dohErr != null) {
+      _formKey.currentState?.validate();
+      return;
+    }
+    setState(() => _testing = true);
     try {
-      final resolver = TrafficResolverPolicy.fromJson({
-        'kind': _resolverKind,
-        'transport': _resolverKind == 'doh' && _proxyKind != 'direct'
-            ? _resolverTransport
-            : 'direct',
-        if (_resolverKind == 'doh') 'dohUrl': _dohUrl.text.trim(),
-      }, 'resolver');
-      if (_proxyKind == 'vless' &&
-          (_nodeLink.text.trim().isNotEmpty || _tls != null)) {
-        final intent = VlessImportIntent(
-          uri: _nodeLink.text.trim(),
-          resolver: resolver,
-          directDomains: _directDomains.text,
-          tls: _showsTLS ? _tls : null,
-        );
-        _nodeLink.clear();
-        Navigator.of(context).pop(
-          VlessEgressProfileDraft(
-            displayName: _displayName.text.trim(),
-            import: intent,
+      final resolver = _buildResolver();
+      final EgressTestOutcome outcome;
+      if (_proxyKind == 'vless') {
+        outcome = await tester(
+          vless: VlessTestInput(
+            egressId: _currentInitial?.id,
+            expectedRevision: _currentInitial?.revision,
+            uri: _nodeLink.text.trim(),
+            tls: _showsTLS ? _tls : null,
+            resolver: resolver,
+            directDomains: _directDomains.text,
           ),
         );
-        return;
+      } else {
+        final policy = TrafficEgressPolicy.fromJson({
+          'proxy': {
+            'kind': _proxyKind,
+            if (_proxyKind == 'socks5') 'endpoint': _normalizedSocks5Endpoint(),
+          },
+          'resolver': resolver.toJson(),
+          'directDomains': _directDomains.text,
+        }, 'egressProfile.policy');
+        outcome = await tester(policy: policy);
       }
-      final policy = TrafficEgressPolicy.fromJson({
-        'proxy': _proxyKind == 'vless'
-            ? widget.initial!.policy.proxy.toJson()
-            : {
-                'kind': _proxyKind,
-                if (_proxyKind == 'socks5')
-                  'endpoint': _proxyEndpoint.text.trim(),
-              },
-        'resolver': resolver.toJson(),
-        'directDomains': _directDomains.text,
-      }, 'egressProfile.policy');
-      Navigator.of(context).pop(
-        EgressProfileDraft(
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testOutcome = outcome;
+      });
+    } on ControlProblem catch (problem) {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testError = problem.status == 422
+            ? copy('settings.egress.save_rejected')
+            : copy('settings.egress.save_unavailable');
+      });
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testError = copy('settings.egress.save_unavailable');
+      });
+    }
+  }
+
+  Future<void> _save() async {
+    if (_saving || _savedStateUnavailable || _tlsLoading) return;
+    setState(() {
+      _error = null;
+      _conflict = false;
+      _alreadySaved = false;
+      _vlessRuntimeError = null;
+      _tlsExternalError = null;
+    });
+    if (_showsTLS && !_tlsValid) {
+      setState(
+        () => _tlsExternalError = copy('environment.egress.tls.required'),
+      );
+      return;
+    }
+    if (!_formKey.currentState!.validate()) return;
+
+    late final EgressProfileEditIntent intent;
+    try {
+      final resolver = _buildResolver();
+      if (_proxyKind == 'vless' &&
+          (_nodeLink.text.trim().isNotEmpty || _tls != null)) {
+        intent = VlessEgressProfileDraft(
+          displayName: _displayName.text.trim(),
+          import: VlessImportIntent(
+            uri: _nodeLink.text.trim(),
+            resolver: resolver,
+            directDomains: _directDomains.text,
+            tls: _showsTLS ? _tls : null,
+          ),
+        );
+      } else {
+        final policy = TrafficEgressPolicy.fromJson({
+          'proxy': _proxyKind == 'vless'
+              ? _currentInitial!.policy.proxy.toJson()
+              : {
+                  'kind': _proxyKind,
+                  if (_proxyKind == 'socks5')
+                    'endpoint': _normalizedSocks5Endpoint(),
+                },
+          'resolver': resolver.toJson(),
+          'directDomains': _directDomains.text,
+        }, 'egressProfile.policy');
+        intent = EgressProfileDraft(
           displayName: _displayName.text.trim(),
           policy: policy,
-        ),
-      );
+        );
+      }
     } on ControlContractException {
       setState(() => _error = copy('environment.egress.validation.policy'));
+      return;
+    }
+
+    final saver = widget.onSave;
+    if (saver == null) {
+      _closeDialog(intent as T);
+      return;
+    }
+
+    if (widget.isCurrent != null && !widget.isCurrent!()) {
+      _closeDialog();
+      return;
+    }
+
+    setState(() => _saving = true);
+    widget.onSavingChanged?.call(true);
+    try {
+      final saved = await saver(_profileId, intent);
+      if (!mounted) return;
+      widget.onSavingChanged?.call(false);
+      if (widget.isCurrent != null && !widget.isCurrent!()) {
+        _closeDialog();
+        return;
+      }
+      _closeDialog(saved as T);
+    } on UnsupportedError {
+      if (!mounted) return;
+      widget.onSavingChanged?.call(false);
+      if (widget.isCurrent != null && !widget.isCurrent!()) {
+        _closeDialog();
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = copy('environment.egress.vless.preview_unsupported');
+      });
+    } on ControlProblem catch (problem) {
+      if (!mounted) return;
+      widget.onSavingChanged?.call(false);
+      if (widget.isCurrent != null && !widget.isCurrent!()) {
+        _closeDialog();
+        return;
+      }
+      setState(() {
+        _saving = false;
+        if (problem.status == 422) {
+          if (_proxyKind == 'vless' &&
+              (problem.detail?.toLowerCase().contains('vless') ?? false)) {
+            _vlessRuntimeError = copy('environment.egress.validation.vless');
+          } else {
+            _error = copy('settings.egress.save_rejected');
+          }
+        } else if (problem.status == 409) {
+          if (!_isEditing) {
+            _alreadySaved = true;
+            _error = copy('settings.egress.already_saved');
+          } else {
+            _conflict = true;
+            _error = copy('settings.egress.save_conflict');
+          }
+        } else if (problem.status == 503) {
+          _error = copy('settings.egress.save_unavailable');
+        } else {
+          _error = copy('settings.egress.profile_unconfirmed');
+        }
+      });
+    } on Object {
+      if (!mounted) return;
+      widget.onSavingChanged?.call(false);
+      if (widget.isCurrent != null && !widget.isCurrent!()) {
+        _closeDialog();
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _error = copy('settings.egress.profile_unconfirmed');
+      });
     }
   }
 

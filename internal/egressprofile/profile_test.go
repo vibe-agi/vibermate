@@ -45,6 +45,24 @@ func (repository *memoryRepository) Write(
 	return CommitResult{Outcome: CommitCommitted, Revision: candidate}, nil
 }
 
+func (repository *memoryRepository) Archive(
+	_ context.Context,
+	id ID,
+	expected Revision,
+) (CommitResult, error) {
+	repository.mu.Lock()
+	defer repository.mu.Unlock()
+	actual, ok := repository.current[id]
+	if !ok || actual == 0 {
+		return CommitResult{}, ErrProfileNotFound
+	}
+	if actual != expected {
+		return CommitResult{Outcome: CommitConflict, ActualRevision: actual}, nil
+	}
+	delete(repository.current, id)
+	return CommitResult{Outcome: CommitCommitted}, nil
+}
+
 func (repository *memoryRepository) LoadRevision(
 	_ context.Context,
 	id ID,

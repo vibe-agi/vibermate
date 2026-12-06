@@ -208,6 +208,18 @@ abstract interface class ControlApi {
 
   Future<EgressProfileRevision> egressProfileRevision(String id, int revision);
 
+  Future<DeletionOutcome> deleteEgressProfile({
+    required String id,
+    required int expectedRevision,
+  });
+
+  Future<EgressTestOutcome> testEgressProfile({
+    String? egressId,
+    int? revision,
+    TrafficEgressPolicy? policy,
+    VlessTestInput? vless,
+  });
+
   Future<VlessProfileDescription> vlessProfileDescription(
     String id,
     int revision,
@@ -446,7 +458,11 @@ abstract interface class ControlApi {
 
   Future<ConnectionPage> connections({String? cursor, int limit = 50});
 
-  Future<EgressAttemptPage> egressAttempts({String? cursor, int limit = 50});
+  Future<EgressAttemptPage> egressAttempts({
+    String? cursor,
+    int limit = 50,
+    String? proxyId,
+  });
 
   Future<ApprovalRecord> decideApproval({
     required ApprovalRecord approval,
@@ -1519,6 +1535,65 @@ final class HttpControlApi
       );
     }
     return profile;
+  }
+
+  @override
+  Future<DeletionOutcome> deleteEgressProfile({
+    required String id,
+    required int expectedRevision,
+  }) async {
+    if (!_validResourceId(id) ||
+        id == EgressProfileRevision.direct.id ||
+        expectedRevision < 1) {
+      throw const ControlContractException(
+        'Egress profile deletion authority is invalid',
+      );
+    }
+    return DeletionOutcome.fromJson(
+      await _mutation(
+        'DELETE',
+        '/api/v1/egress-profiles/${Uri.encodeComponent(id)}',
+        expectedRevision: expectedRevision,
+      ),
+      'egressProfileDelete',
+    );
+  }
+
+  @override
+  Future<EgressTestOutcome> testEgressProfile({
+    String? egressId,
+    int? revision,
+    TrafficEgressPolicy? policy,
+    VlessTestInput? vless,
+  }) async {
+    final body = <String, Object?>{
+      'egressId': ?egressId,
+      if (revision != null && revision > 0) 'revision': revision,
+      if (policy != null) 'policy': policy.toJson(),
+      if (vless != null)
+        'vless': {
+          'egressId': ?vless.egressId,
+          if (vless.expectedRevision != null && vless.expectedRevision! > 0)
+            'expectedRevision': vless.expectedRevision,
+          if (vless.uri.isNotEmpty) 'uri': vless.uri,
+          if (vless.tls != null)
+            'tls': {
+              'mode': vless.tls!.mode,
+              if (vless.tls!.mode == 'custom_ca') 'caPem': vless.tls!.caPem,
+            },
+          'resolver': vless.resolver.toJson(),
+          if (vless.directDomains.isNotEmpty)
+            'directDomains': vless.directDomains,
+        },
+    };
+    return EgressTestOutcome.fromJson(
+      await _command(
+        'POST',
+        '/api/v1/egress-profiles/actions/test',
+        body: body,
+      ),
+      'egressTest',
+    );
   }
 
   @override
@@ -2903,10 +2978,12 @@ final class HttpControlApi
   Future<EgressAttemptPage> egressAttempts({
     String? cursor,
     int limit = 50,
+    String? proxyId,
   }) async {
     _validatePageRequest(cursor, limit);
     final query = <String, String>{'limit': '$limit'};
     if (cursor != null) query['cursor'] = cursor;
+    if (proxyId != null && proxyId.isNotEmpty) query['proxyId'] = proxyId;
     final uri = Uri(path: '/api/v1/egress-attempts', queryParameters: query);
     final value = requireObject(await _read(uri.toString()), 'egressAttempts');
     final items = requireList(value['items'], 'egressAttempts.items');
