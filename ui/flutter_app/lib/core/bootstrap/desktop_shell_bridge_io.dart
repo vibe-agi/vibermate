@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io' show Link, Platform;
 
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
@@ -22,7 +21,10 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
       !kIsWeb && defaultTargetPlatform == TargetPlatform.macOS;
 
   bool get _inFlutterTest =>
-      !_customChannel && Platform.environment['FLUTTER_TEST'] == 'true';
+      !_customChannel &&
+      ServicesBinding.instance.defaultBinaryMessenger.runtimeType
+          .toString()
+          .contains('Test');
 
   @override
   void setNavigationHandler(ShellNavigationHandler? handler) {
@@ -98,38 +100,20 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
 
   @override
   Future<String?> localTimeZone() async {
-    if (_inFlutterTest) return null;
-    if (_supported) {
-      try {
-        final zone = await _channel
-            .invokeMethod<String>('getLocalTimeZone')
-            .timeout(const Duration(milliseconds: 500));
-        final trimmed = zone?.trim();
-        if (trimmed != null && trimmed.isNotEmpty) return trimmed;
-      } on MissingPluginException {
-        // Fall through to localtime symlink lookup.
-      } on PlatformException {
-        // Fall through to localtime symlink lookup.
-      } on TimeoutException {
-        // Fall through to localtime symlink lookup.
-      }
-    }
-    return _readPosixLocalTimeZone();
-  }
-
-  static String? _readPosixLocalTimeZone() {
+    if (!_supported || _inFlutterTest) return null;
     try {
-      final resolved = Link('/etc/localtime').resolveSymbolicLinksSync();
-      const marker = 'zoneinfo/';
-      final idx = resolved.indexOf(marker);
-      if (idx >= 0) {
-        final zone = resolved.substring(idx + marker.length).trim();
-        if (zone.isNotEmpty) return zone;
-      }
-    } catch (_) {
-      // Unreadable or non-POSIX host; caller falls back to UTC with notice.
+      final zone = await _channel
+          .invokeMethod<String>('getLocalTimeZone')
+          .timeout(const Duration(milliseconds: 500));
+      final trimmed = zone?.trim();
+      return trimmed == null || trimmed.isEmpty ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    } on TimeoutException {
+      return null;
     }
-    return null;
   }
 
   @override
