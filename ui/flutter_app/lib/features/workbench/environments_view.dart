@@ -2719,7 +2719,7 @@ final class _EnvironmentEditorPageFrame extends StatelessWidget {
                         const SizedBox(width: ViberSpacing.xs),
                         Expanded(
                           child: DefaultTextStyle(
-                            style: Theme.of(context).textTheme.titleLarge!,
+                            style: Theme.of(context).textTheme.headlineLarge!,
                             child: title,
                           ),
                         ),
@@ -7021,43 +7021,27 @@ final class _ModelMappingsDialogState extends State<_ModelMappingsDialog> {
     );
 
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       child: ConstrainedBox(
         key: const Key('environment-model-selector'),
         constraints: BoxConstraints(maxWidth: 760, maxHeight: maximumHeight),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          copy('environment.model.dialog.title'),
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          copy.format('environment.model.dialog.scope', {
-                            'endpoint': endpointName,
-                          }),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: copy('common.dismiss'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, size: 16),
-                  ),
-                ],
+              ViberDialogHeader(
+                title: copy('environment.model.dialog.title'),
+                copy: copy,
+              ),
+              const SizedBox(height: 2),
+              Text(
+                copy.format('environment.model.dialog.scope', {
+                  'endpoint': endpointName,
+                }),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodySmall,
               ),
               const SizedBox(height: 8),
               LayoutBuilder(

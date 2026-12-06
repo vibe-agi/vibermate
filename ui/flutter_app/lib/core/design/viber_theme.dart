@@ -268,15 +268,22 @@ abstract final class ViberDialogInsets {
 }
 
 abstract final class ViberTheme {
-  static ThemeData light() =>
-      _build(brightness: Brightness.light, colors: ViberColors.light);
+  static ThemeData light({bool keyboardFocus = true}) => _build(
+    brightness: Brightness.light,
+    colors: ViberColors.light,
+    keyboardFocus: keyboardFocus,
+  );
 
-  static ThemeData dark() =>
-      _build(brightness: Brightness.dark, colors: ViberColors.dark);
+  static ThemeData dark({bool keyboardFocus = true}) => _build(
+    brightness: Brightness.dark,
+    colors: ViberColors.dark,
+    keyboardFocus: keyboardFocus,
+  );
 
   static ThemeData _build({
     required Brightness brightness,
     required ViberColors colors,
+    required bool keyboardFocus,
   }) {
     final dark = brightness == Brightness.dark;
     final onAccent = dark ? const Color(0xFF07131D) : Colors.white;
@@ -345,6 +352,14 @@ abstract final class ViberTheme {
           height: 1.1,
           fontWeight: FontWeight.w600,
         ),
+        titleLarge: TextStyle(
+          color: colors.text,
+          fontFamily: viberSystemFontFamily,
+          fontFamilyFallback: viberFontFallback,
+          fontSize: ViberType.dialog,
+          height: 1.15,
+          fontWeight: FontWeight.w600,
+        ),
         titleMedium: TextStyle(
           color: colors.text,
           fontFamilyFallback: viberFontFallback,
@@ -400,6 +415,8 @@ abstract final class ViberTheme {
         surfaceTintColor: Colors.transparent,
         barrierColor: Colors.black.withValues(alpha: dark ? 0.56 : 0.32),
         elevation: dark ? 18 : 12,
+        insetPadding: ViberDialogInsets.inset,
+        actionsPadding: ViberDialogInsets.actions,
         shape: RoundedRectangleBorder(
           borderRadius: ViberMetrics.dialogRadius,
           side: BorderSide(color: colors.divider),
@@ -573,7 +590,7 @@ abstract final class ViberTheme {
           ),
           foregroundColor: WidgetStatePropertyAll(colors.text),
           backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.focused)) {
+            if (keyboardFocus && states.contains(WidgetState.focused)) {
               return colors.focus.withValues(alpha: dark ? 0.14 : 0.07);
             }
             if (states.contains(WidgetState.hovered)) {
@@ -610,12 +627,14 @@ abstract final class ViberTheme {
               ),
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? BorderSide(color: colors.focus, width: 1.5)
                     : BorderSide.none,
               ),
               overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? colors.focus.withValues(alpha: dark ? 0.24 : 0.14)
                     : null,
               ),
@@ -638,12 +657,14 @@ abstract final class ViberTheme {
               ),
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? BorderSide(color: colors.focus, width: 1.5)
                     : BorderSide.none,
               ),
               overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? colors.focus.withValues(alpha: dark ? 0.24 : 0.14)
                     : null,
               ),
@@ -667,12 +688,14 @@ abstract final class ViberTheme {
               ),
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? BorderSide(color: colors.focus, width: 1.5)
                     : BorderSide(color: colors.divider),
               ),
               overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? colors.focus.withValues(alpha: dark ? 0.24 : 0.14)
                     : null,
               ),
@@ -698,12 +721,14 @@ abstract final class ViberTheme {
               ),
             ).copyWith(
               side: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? BorderSide(color: colors.focus, width: 1.5)
                     : BorderSide.none,
               ),
               overlayColor: WidgetStateProperty.resolveWith(
-                (states) => states.contains(WidgetState.focused)
+                (states) =>
+                    keyboardFocus && states.contains(WidgetState.focused)
                     ? colors.focus.withValues(alpha: dark ? 0.28 : 0.18)
                     : null,
               ),

@@ -40,32 +40,20 @@ final class _EndpointsViewState extends State<EndpointsView> {
           title: copy('routes.title'),
           help: copy('routes.subtitle'),
           copy: copy,
-          trailing: Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                key: const Key('endpoints-back-to-accounts'),
-                onPressed: controller.returnFromEndpoints,
-                icon: const Icon(Icons.arrow_back, size: 14),
-                label: Text(
-                  copy(
-                    controller.endpointsReturnSection ==
-                            WorkbenchSection.environments
-                        ? 'routes.back_to_routing'
-                        : 'routes.back_to_accounts',
-                  ),
-                ),
-              ),
-              FilledButton.icon(
-                key: const Key('endpoints-add'),
-                onPressed: controller.inventoryMutating
-                    ? null
-                    : () => _openEndpointEditor(context),
-                icon: const Icon(Icons.add, size: 14),
-                label: Text(copy('routes.add_endpoint')),
-              ),
-            ],
+          onBack: controller.returnFromEndpoints,
+          backKey: const Key('endpoints-back-to-accounts'),
+          backLabel: copy(
+            controller.endpointsReturnSection == WorkbenchSection.environments
+                ? 'routes.back_to_routing'
+                : 'routes.back_to_accounts',
+          ),
+          trailing: FilledButton.icon(
+            key: const Key('endpoints-add'),
+            onPressed: controller.inventoryMutating
+                ? null
+                : () => _openEndpointEditor(context),
+            icon: const Icon(Icons.add, size: 14),
+            label: Text(copy('routes.add_endpoint')),
           ),
         ),
         const Divider(height: 1),

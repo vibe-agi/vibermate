@@ -1073,6 +1073,8 @@ final class AppCopy {
     'approval.attention.none': 'No approvals',
     'approval.attention.unavailable': 'Approval inbox unavailable',
     'capture.search': 'Filter by agent or project',
+    'capture.heading.counts': '{running} running · {finished} finished',
+    'network.section': 'Approvals section',
     'capture.search.clear': 'Clear session filter',
     'capture.search.no_match': 'No sessions match “{filter}”.',
     'capture.search.hint':
@@ -5557,6 +5559,8 @@ final class AppCopy {
     'approval.attention.none': '没有待审批',
     'approval.attention.unavailable': '无法读取审批收件箱',
     'capture.search': '按 Agent 或项目筛选',
+    'capture.heading.counts': '{running} 个运行中 · {finished} 个已结束',
+    'network.section': '审批分区',
     'capture.search.clear': '清除运行记录筛选条件',
     'capture.search.no_match': '没有符合“{filter}”的运行记录。',
     'capture.search.hint': '筛选只查找 Agent 名称、项目文件夹和设备。',

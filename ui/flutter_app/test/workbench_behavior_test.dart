@@ -1828,6 +1828,7 @@ void main() {
       const Key('capture-row-managed_run:run-8'),
     );
     await tester.ensureVisible(finishedCapture);
+    await tester.pumpAndSettle();
     await tester.tap(finishedCapture);
     await tester.pumpAndSettle();
 
@@ -3671,7 +3672,13 @@ void main() {
 
       await tester.tap(find.byKey(const Key('manual-capture-create')));
       await tester.pumpAndSettle();
-      expect(find.text('Connect another app'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Connect another app'),
+        ),
+        findsOneWidget,
+      );
       expect(
         find.text(
           "For apps you don't start with vibermate run. ViberMate gives the app its own proxy login.",
@@ -4306,34 +4313,20 @@ void main() {
       await _openNetwork(tester);
 
       expect(find.text('审批'), findsWidgets);
-      final approvalsTab = find.byKey(const Key('network-tab-approvals'));
-      final approvalsLabel = find.descendant(
-        of: approvalsTab,
-        matching: find.text('待处理'),
-      );
-      expect(
-        (tester.getCenter(approvalsTab).dy -
-                tester.getCenter(approvalsLabel).dy)
-            .abs(),
-        lessThan(1.5),
-      );
-      final egressTab = find.byKey(const Key('network-tab-egress'));
-      await tester.ensureVisible(egressTab);
-      await tester.tap(egressTab);
+      final picker = find.byKey(const Key('network-section-picker'));
+      expect(picker, findsOneWidget);
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('network-tab-egress')).last);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('egress-1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('evidence-table-1-groups')), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      final rulesTab = find.byKey(const Key('network-tab-rules'));
-      final tabStrip = find.ancestor(
-        of: rulesTab,
-        matching: find.byType(ListView),
-      );
-      await tester.drag(tabStrip, const Offset(-120, 0));
+      await tester.tap(picker);
       await tester.pumpAndSettle();
-      await tester.tap(rulesTab);
+      await tester.tap(find.byKey(const Key('network-tab-rules')).last);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('rules-mode')), findsOneWidget);
 
@@ -5052,7 +5045,7 @@ void main() {
     await tester.tap(modelField);
     await tester.pumpAndSettle();
     final modelDialog = find.byKey(const Key('environment-model-selector'));
-    expect(tester.getSize(modelDialog).width, lessThanOrEqualTo(342));
+    expect(tester.getSize(modelDialog).width, lessThanOrEqualTo(358));
     await tester.tap(find.byKey(const Key('environment-model-match-0-glob')));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -5189,7 +5182,7 @@ void main() {
     await tester.pumpAndSettle();
     final modelDialog = find.byKey(const Key('environment-model-selector'));
     expect(modelDialog, findsOneWidget);
-    expect(tester.getSize(modelDialog).width, lessThanOrEqualTo(342));
+    expect(tester.getSize(modelDialog).width, lessThanOrEqualTo(358));
     await tester.enterText(
       find.byKey(const Key('environment-model-requested-0')),
       'claude-mobile-alias',
@@ -5418,7 +5411,7 @@ void main() {
       const Key('environment-transform-pipeline-dialog-claude-client-plan'),
     );
     expect(dialog, findsOneWidget);
-    expect(tester.getSize(dialog).width, lessThanOrEqualTo(342));
+    expect(tester.getSize(dialog).width, lessThanOrEqualTo(358));
     await tester.tap(
       find.byKey(
         Key(
@@ -6989,7 +6982,11 @@ Future<void> _openSettingsTab(WidgetTester tester, Key key) async {
 Future<void> _openNetwork(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('workbench-tab-network')));
   await tester.pumpAndSettle();
-  expect(find.byKey(const Key('network-tab-approvals')), findsOneWidget);
+  expect(
+    find.byKey(const Key('network-tab-approvals')).evaluate().isNotEmpty ||
+        find.byKey(const Key('network-section-picker')).evaluate().isNotEmpty,
+    isTrue,
+  );
 }
 
 /// Services are managed from Accounts; the sidebar has no entry of its own.

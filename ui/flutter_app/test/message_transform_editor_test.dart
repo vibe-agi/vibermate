@@ -690,7 +690,7 @@ void main() {
       final dialog = find.byKey(
         const Key('environment-transform-pipeline-dialog-plan-a'),
       );
-      expect(tester.getSize(dialog).width, lessThanOrEqualTo(350));
+      expect(tester.getSize(dialog).width, lessThanOrEqualTo(358));
 
       await tester.tap(
         find.byKey(const Key('environment-transform-pipeline-up-beta-1')),

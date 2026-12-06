@@ -89,7 +89,17 @@ final class _AccountLinkDialogState extends State<_AccountLinkDialog> {
             return name != 0 ? name : left.id.compareTo(right.id);
           });
     return AlertDialog(
-      title: Text(copy('provider_accounts.link')),
+      insetPadding: ViberDialogInsets.inset,
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogStandardWidth + ViberSpacing.xl * 2,
+      ),
+      title: ViberDialogHeader(
+        title: copy('provider_accounts.link'),
+        copy: copy,
+      ),
       content: SizedBox(
         width: ViberMetrics.dialogStandardWidth,
         child: Column(
@@ -409,21 +419,35 @@ Future<void> showAccountUnlinkConfirmation(
     var busy = false;
     return StatefulBuilder(
       builder: (context, setState) => AlertDialog(
-        title: Text(copy('provider_accounts.unlink')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('${endpoint.displayName} → ${account.displayName}'),
-            const SizedBox(height: 12),
-            Text(copy('provider_accounts.unlink_hint')),
-            if (controller.inventoryError case final error?)
-              ControlFailureNotice(
-                message: error,
-                copy: copy,
-                diagnostic: controller.inventoryErrorDiagnostic,
-              ),
-          ],
+        insetPadding: ViberDialogInsets.inset,
+        titlePadding: ViberDialogInsets.title,
+        contentPadding: ViberDialogInsets.content,
+        actionsPadding: ViberDialogInsets.actions,
+        constraints: const BoxConstraints(
+          maxWidth: ViberMetrics.dialogCompactWidth + ViberSpacing.xl * 2,
+        ),
+        title: ViberDialogHeader(
+          title: copy('provider_accounts.unlink'),
+          copy: copy,
+          closeEnabled: !busy,
+        ),
+        content: SizedBox(
+          width: ViberMetrics.dialogCompactWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('${endpoint.displayName} → ${account.displayName}'),
+              const SizedBox(height: 12),
+              Text(copy('provider_accounts.unlink_hint')),
+              if (controller.inventoryError case final error?)
+                ControlFailureNotice(
+                  message: error,
+                  copy: copy,
+                  diagnostic: controller.inventoryErrorDiagnostic,
+                ),
+            ],
+          ),
         ),
         actions: [
           TextButton(

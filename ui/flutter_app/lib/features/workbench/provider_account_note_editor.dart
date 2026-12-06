@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/api/control_models.dart';
+import '../../core/design/viber_theme.dart';
 import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import 'workbench_controller.dart';
@@ -49,42 +50,54 @@ final class _NoteEditorState extends State<_NoteEditor> {
       canPop: !_saving,
       child: AlertDialog(
         key: const Key('account-note-dialog'),
-        constraints: const BoxConstraints(maxWidth: 500),
-        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        insetPadding: ViberDialogInsets.inset,
+        titlePadding: ViberDialogInsets.title,
+        contentPadding: ViberDialogInsets.content,
+        actionsPadding: ViberDialogInsets.actions,
+        constraints: const BoxConstraints(
+          maxWidth: ViberMetrics.dialogCompactWidth + ViberSpacing.xl * 2,
+        ),
         scrollable: true,
-        title: Text(copy('provider_accounts.note.title')),
-        content: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              widget.account.displayName,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('account-note-input'),
-              controller: _note,
-              autofocus: true,
-              // Keep the editing connection/focus stable across failed saves.
-              readOnly: _saving,
-              maxLength: maxProviderAccountNoteCharacters,
-              textInputAction: TextInputAction.done,
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) => _save(),
-              decoration: InputDecoration(
-                hintText: copy('provider_accounts.note.hint'),
+        title: ViberDialogHeader(
+          title: copy('provider_accounts.note.title'),
+          copy: copy,
+          closeEnabled: !_saving,
+        ),
+        content: SizedBox(
+          width: ViberMetrics.dialogCompactWidth,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                widget.account.displayName,
+                style: Theme.of(context).textTheme.titleSmall,
               ),
-            ),
-            Text(
-              copy('provider_accounts.note.scope'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            if (_error case final message?) ...[
-              const SizedBox(height: 10),
-              InlineNotice(message: copy(message), error: true),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('account-note-input'),
+                controller: _note,
+                autofocus: true,
+                // Keep the editing connection/focus stable across failed saves.
+                readOnly: _saving,
+                maxLength: maxProviderAccountNoteCharacters,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => setState(() => _error = null),
+                onSubmitted: (_) => _save(),
+                decoration: InputDecoration(
+                  hintText: copy('provider_accounts.note.hint'),
+                ),
+              ),
+              Text(
+                copy('provider_accounts.note.scope'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              if (_error case final message?) ...[
+                const SizedBox(height: 10),
+                InlineNotice(message: copy(message), error: true),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           TextButton(

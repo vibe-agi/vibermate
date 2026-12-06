@@ -131,42 +131,21 @@ final class _LaunchEnvironmentDialogState
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         key: const Key('environment-launch-dialog'),
-        width: math.min(900, viewport.width - 48),
+        width: math.min(900, viewport.width - 32),
         height: math.min(720, viewport.height - 48),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.terminal_rounded,
-                    size: 18,
-                    color: context.viberColors.route,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      copy('dialog.title'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  ContextHelpButton(
-                    title: copy('dialog.title'),
-                    message: copy('security'),
-                    copy: widget.copy,
-                  ),
-                  IconButton(
-                    tooltip: widget.copy('common.dismiss'),
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
-                ],
+              padding: ViberDialogInsets.title,
+              child: ViberDialogHeader(
+                title: copy('dialog.title'),
+                help: copy('security'),
+                copy: widget.copy,
               ),
             ),
             Padding(

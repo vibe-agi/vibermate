@@ -1166,14 +1166,11 @@ final class ContextHelpButton extends StatelessWidget {
       padding: EdgeInsets.zero,
       onPressed: () => showDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
-          constraints: const BoxConstraints(maxWidth: 560),
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 24,
-          ),
+        builder: (context) => ViberAlertDialog(
+          copy: copy,
+          title: title,
+          width: ViberMetrics.dialogCompactWidth,
           scrollable: true,
-          title: Text(title),
           content: SelectionArea(child: Text(message)),
           actions: [
             TextButton(
@@ -1227,13 +1224,156 @@ final class ContextHelpHeading extends StatelessWidget {
   );
 }
 
+/// Shared dialog header across the app (`routing-design-2`): 18/600 title,
+/// optional (i) context help, and close × button with no decorative icon.
+final class ViberDialogHeader extends StatelessWidget {
+  const ViberDialogHeader({
+    required this.title,
+    required this.copy,
+    this.help,
+    this.onClose,
+    this.closeEnabled = true,
+    this.titleKey,
+    super.key,
+  });
+
+  final String title;
+  final AppCopy copy;
+  final String? help;
+  final VoidCallback? onClose;
+  final bool closeEnabled;
+  final Key? titleKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  key: titleKey,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+              ),
+              if (help case final message?) ...[
+                const SizedBox(width: ViberSpacing.xs),
+                ContextHelpButton(title: title, message: message, copy: copy),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: ViberSpacing.sm),
+        IconButton(
+          key: const Key('dialog-close-button'),
+          tooltip: copy('common.close'),
+          onPressed: closeEnabled
+              ? (onClose ?? () => Navigator.of(context).maybePop())
+              : null,
+          icon: const Icon(Icons.close, size: 17),
+          constraints: const BoxConstraints.tightFor(
+            width: ViberMetrics.compactControlHeight,
+            height: ViberMetrics.compactControlHeight,
+          ),
+          padding: EdgeInsets.zero,
+        ),
+      ],
+    );
+  }
+}
+
+/// Shared AlertDialog frame (`routing-design-2`, `accounts-design-4`,
+/// `network-exits-design-2`): standard insets, width classes (420 / 520 / 640),
+/// consistent 18/600 header with close ×, and OverflowBar actions.
+final class ViberAlertDialog extends StatelessWidget {
+  const ViberAlertDialog({
+    required this.copy,
+    required this.title,
+    required this.content,
+    required this.actions,
+    this.help,
+    this.width = ViberMetrics.dialogStandardWidth,
+    this.scrollable = false,
+    this.onClose,
+    this.closeEnabled = true,
+    this.titleKey,
+    super.key,
+  });
+
+  final AppCopy copy;
+  final String title;
+  final String? help;
+  final Widget content;
+  final List<Widget> actions;
+  final double width;
+  final bool scrollable;
+  final VoidCallback? onClose;
+  final bool closeEnabled;
+  final Key? titleKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final body = ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: width),
+      child: SizedBox(width: width, child: content),
+    );
+    return AlertDialog(
+      insetPadding: ViberDialogInsets.inset,
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: scrollable ? EdgeInsets.zero : ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      constraints: BoxConstraints(maxWidth: width + ViberSpacing.xl * 2),
+      title: ViberDialogHeader(
+        title: title,
+        copy: copy,
+        help: help,
+        onClose: onClose,
+        closeEnabled: closeEnabled,
+        titleKey: titleKey,
+      ),
+      content: scrollable
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Divider(height: 1, color: colors.dividerSoft),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(
+                      ViberSpacing.xl,
+                      ViberSpacing.md,
+                      ViberSpacing.xl,
+                      ViberSpacing.md,
+                    ),
+                    child: body,
+                  ),
+                ),
+                Divider(height: 1, color: colors.dividerSoft),
+              ],
+            )
+          : body,
+      actionsOverflowButtonSpacing: ViberSpacing.sm,
+      actions: actions,
+    );
+  }
+}
+
 final class PageHeading extends StatelessWidget {
   const PageHeading({
     required this.title,
     required this.help,
     required this.copy,
     this.summary,
+    this.inlineSummary,
     this.trailing,
+    this.onBack,
+    this.backLabel,
+    this.backKey,
+    this.compactTitle = false,
     super.key,
   });
 
@@ -1241,18 +1381,37 @@ final class PageHeading extends StatelessWidget {
   final String help;
   final AppCopy copy;
   final String? summary;
+  final String? inlineSummary;
   final Widget? trailing;
+  final VoidCallback? onBack;
+  final String? backLabel;
+  final Key? backKey;
+  final bool compactTitle;
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 520;
+        final compact = compactTitle || constraints.maxWidth < 520;
         final titleStyle = compact
             ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 16)
             : Theme.of(context).textTheme.headlineLarge;
         final titleRow = Row(
           children: [
+            if (onBack != null) ...[
+              IconButton(
+                key: backKey,
+                onPressed: onBack,
+                tooltip: backLabel,
+                icon: const Icon(Icons.arrow_back, size: 18),
+                constraints: const BoxConstraints.tightFor(
+                  width: ViberMetrics.controlHeight,
+                  height: ViberMetrics.controlHeight,
+                ),
+                padding: EdgeInsets.zero,
+              ),
+              const SizedBox(width: ViberSpacing.xs),
+            ],
             Flexible(
               child: Text(
                 title,
@@ -1263,6 +1422,20 @@ final class PageHeading extends StatelessWidget {
             ),
             const SizedBox(width: ViberSpacing.xs),
             ContextHelpButton(title: title, message: help, copy: copy),
+            if (inlineSummary case final meta?) ...[
+              const SizedBox(width: ViberSpacing.sm),
+              Flexible(
+                child: Text(
+                  meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: context.viberColors.textMuted,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
           ],
         );
         final heading = summary == null
@@ -1285,7 +1458,7 @@ final class PageHeading extends StatelessWidget {
               );
         return Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: ViberSpacing.lg,
+            horizontal: compactTitle ? ViberSpacing.md : ViberSpacing.lg,
             vertical: compact ? ViberSpacing.sm : ViberSpacing.md,
           ),
           child: compact && trailing != null
@@ -1309,6 +1482,258 @@ final class PageHeading extends StatelessWidget {
                 ),
         );
       },
+    );
+  }
+}
+
+/// One tab in [UnderlineTabBar].
+final class UnderlineTabItem<T> {
+  const UnderlineTabItem({
+    required this.value,
+    required this.label,
+    this.key,
+    this.icon,
+    this.count,
+    this.badgeText,
+    this.warnCount = false,
+    this.showDraftDot = false,
+    this.draftDotKey,
+    this.semanticsLabel,
+  });
+
+  final T value;
+  final String label;
+  final Key? key;
+  final IconData? icon;
+  final int? count;
+  final String? badgeText;
+  final bool warnCount;
+  final bool showDraftDot;
+  final Key? draftDotKey;
+  final String? semanticsLabel;
+}
+
+/// Shared 32 px underline sub-page tab bar (`shell-12`), used by Approvals,
+/// Scripts, and narrow Settings (600–999 px).
+final class UnderlineTabBar<T> extends StatelessWidget {
+  const UnderlineTabBar({
+    required this.items,
+    required this.selected,
+    required this.onSelected,
+    this.trailing,
+    super.key,
+  });
+
+  final List<UnderlineTabItem<T>> items;
+  final T selected;
+  final ValueChanged<T> onSelected;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    return ColoredBox(
+      color: colors.panel,
+      child: SizedBox(
+        height: 32,
+        child: Row(
+          children: [
+            Expanded(
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final item in items)
+                    _UnderlineTabButton<T>(
+                      item: item,
+                      selected: item.value == selected,
+                      onPressed: () => onSelected(item.value),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing case final action?) ...[
+              const SizedBox(width: ViberSpacing.sm),
+              action,
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+final class _UnderlineTabButton<T> extends StatelessWidget {
+  const _UnderlineTabButton({
+    required this.item,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final UnderlineTabItem<T> item;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final badge =
+        item.badgeText ?? (item.count == null ? null : '${item.count}');
+    return Semantics(
+      selected: selected,
+      button: true,
+      label:
+          item.semanticsLabel ??
+          (badge == null ? item.label : '${item.label}, $badge'),
+      child: Material(
+        color: selected ? colors.selection : Colors.transparent,
+        child: InkWell(
+          key: item.key,
+          onTap: onPressed,
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 76),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: selected ? colors.route : Colors.transparent,
+                  width: 2,
+                ),
+              ),
+            ),
+            alignment: Alignment.center,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (item.icon case final iconData?) ...[
+                  Icon(
+                    iconData,
+                    size: 14,
+                    color: selected ? colors.text : colors.textMuted,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  item.label,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: selected ? colors.text : colors.textMuted,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+                if (badge case final countText?) ...[
+                  const SizedBox(width: 5),
+                  Text(
+                    countText,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: item.warnCount ? colors.warning : colors.textFaint,
+                      fontWeight: item.warnCount
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+                if (item.showDraftDot) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    key: item.draftDotKey,
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: colors.warning,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared column specification for [ViberTableHeader].
+final class ViberTableColumn {
+  const ViberTableColumn({
+    required this.label,
+    this.flex,
+    this.width,
+    this.numeric = false,
+  }) : assert(flex != null || width != null);
+
+  final String label;
+  final int? flex;
+  final double? width;
+  final bool numeric;
+}
+
+/// Shared table header band (`shell-12`): square corners, `panel` background,
+/// bottom `divider`, 12 px w600 `textMuted` labels, right-aligned numbers.
+final class ViberTableHeader extends StatelessWidget {
+  const ViberTableHeader({
+    required this.columns,
+    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    this.gap = 12,
+    super.key,
+  });
+
+  final List<ViberTableColumn> columns;
+  final EdgeInsetsGeometry padding;
+  final double gap;
+
+  static TextStyle? labelStyle(BuildContext context) =>
+      Theme.of(context).textTheme.bodySmall?.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: context.viberColors.textMuted,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final style = labelStyle(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.panel,
+        border: Border(bottom: BorderSide(color: colors.divider)),
+      ),
+      child: Padding(
+        padding: padding,
+        child: Row(
+          children: [
+            for (final (index, column) in columns.indexed) ...[
+              if (index > 0) SizedBox(width: gap),
+              if (column.width case final width?)
+                SizedBox(
+                  width: width,
+                  child: Text(
+                    column.label,
+                    textAlign: column.numeric
+                        ? TextAlign.right
+                        : TextAlign.left,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                )
+              else
+                Expanded(
+                  flex: column.flex!,
+                  child: Text(
+                    column.label,
+                    textAlign: column.numeric
+                        ? TextAlign.right
+                        : TextAlign.left,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -47,7 +47,15 @@ must remain available without making opaque identifiers the visual headline.
   height. Helper and validation text live below the field instead of stretching
   one control in a row.
 - Focus-visible and selection are separate states. Keyboard focus must not look
-  like the currently selected resource.
+  like the currently selected resource. Button focus rings appear only after
+  keyboard navigation (`:focus-visible`), never after a mouse or trackpad click.
+- Tables share one frame: a `panel` header band with a bottom `divider`,
+  `12px/600` muted headers, `40–48px` rows, right-aligned tabular numbers, and
+  square corners.
+- Dialogs share one frame (`ViberDialogInsets` + `ViberDialogHeader`): `18/600`
+  title with optional `(i)` and a close `×`, no decorative leading icon,
+  standard widths (`420` compact, `520` standard, `640` wide), `16px` narrow
+  gutters, and `OverflowBar` actions.
 
 ## Evidence and identifiers
 

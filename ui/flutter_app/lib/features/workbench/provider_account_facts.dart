@@ -7,6 +7,7 @@ import '../../core/api/control_api.dart';
 import '../../core/api/control_models.dart';
 import '../../core/api/provider_origin.dart';
 import '../../core/design/viber_theme.dart';
+import '../../core/design/workbench_widgets.dart';
 import '../../core/i18n/app_copy.dart';
 import '../../core/i18n/time_format.dart';
 import 'egress_profile_editor.dart';
@@ -1043,9 +1044,19 @@ final class _ProviderAccountResetCreditsButtonState
                 generation == _generation;
             return AlertDialog(
               key: const Key('account-reset-dialog'),
-              title: Text(copy('account_facts.reset.choose_title')),
+              insetPadding: ViberDialogInsets.inset,
+              titlePadding: ViberDialogInsets.title,
+              contentPadding: ViberDialogInsets.content,
+              actionsPadding: ViberDialogInsets.actions,
+              constraints: const BoxConstraints(
+                maxWidth: ViberMetrics.dialogCompactWidth + ViberSpacing.xl * 2,
+              ),
+              title: ViberDialogHeader(
+                title: copy('account_facts.reset.choose_title'),
+                copy: copy,
+              ),
               content: SizedBox(
-                width: 520,
+                width: ViberMetrics.dialogCompactWidth,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
                     maxHeight: MediaQuery.sizeOf(dialogContext).height * .62,

@@ -161,6 +161,7 @@ final class _NetworkTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.viberColors;
     final partialNative =
         controller.nativeApprovalAttention &&
         !controller.nativeApprovalScanComplete;
@@ -171,126 +172,135 @@ final class _NetworkTabs extends StatelessWidget {
       NetworkViewPanel.egress: data?.egressAttempts.items.length,
       NetworkViewPanel.rules: data?.rules.rules.length,
     };
-    return ColoredBox(
-      color: context.viberColors.panel,
-      child: SizedBox(
-        height: 32,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          children: [
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 600) {
+          Widget optionRow(
+            NetworkViewPanel panel, {
+            bool highlightWarn = false,
+          }) {
+            final label = copy('network.tab.${panel.name}');
+            final count = counts[panel];
+            final badge = panel == NetworkViewPanel.approvals && partialNative
+                ? '•'
+                : count == null
+                ? null
+                : '$count';
+            final warn =
+                panel == NetworkViewPanel.approvals &&
+                (partialNative || (waitingCount ?? 0) > 0);
+            final showDot =
+                panel == NetworkViewPanel.rules &&
+                controller.connectionRulesDraftDirty;
+            return ColoredBox(
+              color: Colors.transparent,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (badge != null) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      '·',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: colors.textFaint),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      badge,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: highlightWarn && warn
+                            ? colors.warning
+                            : colors.textMuted,
+                        fontWeight: highlightWarn && warn
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                  if (showDot) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      key: const Key('network-tab-rules-draft-dot'),
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: colors.warning,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          }
+
+          return Material(
+            color: colors.panel,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Semantics(
+                label: copy('network.section'),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<NetworkViewPanel>(
+                    key: const Key('network-section-picker'),
+                    isExpanded: true,
+                    value: selected,
+                    selectedItemBuilder: (_) => [
+                      for (final panel in NetworkViewPanel.values)
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: optionRow(panel, highlightWarn: true),
+                        ),
+                    ],
+                    items: [
+                      for (final panel in NetworkViewPanel.values)
+                        DropdownMenuItem<NetworkViewPanel>(
+                          key: Key('network-tab-${panel.name}'),
+                          value: panel,
+                          child: optionRow(panel, highlightWarn: true),
+                        ),
+                    ],
+                    onChanged: (panel) {
+                      if (panel != null) onSelected(panel);
+                    },
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        return UnderlineTabBar<NetworkViewPanel>(
+          selected: selected,
+          onSelected: onSelected,
+          items: [
             for (final panel in NetworkViewPanel.values)
-              _NetworkTabButton(
-                panel: panel,
-                selected: panel == selected,
+              UnderlineTabItem<NetworkViewPanel>(
+                key: Key('network-tab-${panel.name}'),
+                value: panel,
                 label: copy('network.tab.${panel.name}'),
                 count: counts[panel],
-                partialIndicator:
-                    panel == NetworkViewPanel.approvals && partialNative,
+                badgeText: panel == NetworkViewPanel.approvals && partialNative
+                    ? '•'
+                    : null,
+                warnCount:
+                    panel == NetworkViewPanel.approvals &&
+                    (partialNative || (waitingCount ?? 0) > 0),
                 showDraftDot:
                     panel == NetworkViewPanel.rules &&
                     controller.connectionRulesDraftDirty,
-                onPressed: () => onSelected(panel),
+                draftDotKey: const Key('network-tab-rules-draft-dot'),
               ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-final class _NetworkTabButton extends StatelessWidget {
-  const _NetworkTabButton({
-    required this.panel,
-    required this.selected,
-    required this.label,
-    required this.count,
-    required this.partialIndicator,
-    required this.showDraftDot,
-    required this.onPressed,
-  });
-
-  final NetworkViewPanel panel;
-  final bool selected;
-  final String label;
-  final int? count;
-  final bool partialIndicator;
-  final bool showDraftDot;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.viberColors;
-    final badgeText = partialIndicator
-        ? '•'
-        : count == null
-        ? null
-        : '$count';
-    final warnCount =
-        panel == NetworkViewPanel.approvals &&
-        (partialIndicator || (count ?? 0) > 0);
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: badgeText == null ? label : '$label, $badgeText',
-      child: Material(
-        color: selected ? colors.selection : Colors.transparent,
-        child: InkWell(
-          key: Key('network-tab-${panel.name}'),
-          onTap: onPressed,
-          child: Container(
-            constraints: const BoxConstraints(minWidth: 82),
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(
-                  color: selected ? colors.route : Colors.transparent,
-                  width: 2,
-                ),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Text(
-                  label,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelMedium?.copyWith(height: 1),
-                ),
-                if (badgeText != null) ...[
-                  const SizedBox(width: 6),
-                  Text(
-                    badgeText,
-                    strutStyle: const StrutStyle(
-                      fontSize: ViberType.utility,
-                      height: 1.2,
-                      forceStrutHeight: true,
-                    ),
-                    style: monoStyle.copyWith(
-                      color: warnCount ? colors.warning : colors.textFaint,
-                      height: 1,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-                if (showDraftDot) ...[
-                  const SizedBox(width: 5),
-                  Container(
-                    key: const Key('network-tab-rules-draft-dot'),
-                    width: 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: colors.warning,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -1320,7 +1330,7 @@ final class _ConnectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelMedium;
+    final style = ViberTableHeader.labelStyle(context);
     return Container(
       height: ViberMetrics.compactRowHeight,
       color: context.viberColors.panel,
@@ -1994,7 +2004,7 @@ final class _EgressHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelMedium;
+    final style = ViberTableHeader.labelStyle(context);
     return Container(
       height: ViberMetrics.compactRowHeight,
       color: context.viberColors.panel,
@@ -3272,7 +3282,7 @@ final class _RuleHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = Theme.of(context).textTheme.labelMedium;
+    final style = ViberTableHeader.labelStyle(context);
     return Container(
       height: ViberMetrics.compactRowHeight,
       color: context.viberColors.panel,

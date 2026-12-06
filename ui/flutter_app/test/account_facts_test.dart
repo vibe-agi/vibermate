@@ -1549,18 +1549,24 @@ void _logAccountActionBounds(WidgetTester tester) {
   ]) {
     final button = find.byKey(Key(key));
     final label = find.descendant(of: button, matching: find.byType(Text));
-    final buttonRect = tester.getRect(button),
-        labelRect = tester.getRect(label);
-    debugPrint(
-      '$key type=${tester.widget(button).runtimeType} rect=${tester.getRect(button)} label=${tester.getRect(label)}',
-    );
+    final buttonRect = tester.getRect(button);
     expect(buttonRect.left, greaterThanOrEqualTo(headerRect.left));
     expect(buttonRect.right, lessThanOrEqualTo(headerRect.right));
     expect(buttonRect.height, greaterThanOrEqualTo(30));
-    expect(labelRect.left, greaterThanOrEqualTo(buttonRect.left));
-    expect(labelRect.right, lessThanOrEqualTo(buttonRect.right));
-    expect(labelRect.top, greaterThanOrEqualTo(buttonRect.top));
-    expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+    if (key == 'provider-accounts-add' || label.evaluate().isNotEmpty) {
+      final labelRect = tester.getRect(label);
+      debugPrint(
+        '$key type=${tester.widget(button).runtimeType} rect=$buttonRect label=$labelRect',
+      );
+      expect(labelRect.left, greaterThanOrEqualTo(buttonRect.left));
+      expect(labelRect.right, lessThanOrEqualTo(buttonRect.right));
+      expect(labelRect.top, greaterThanOrEqualTo(buttonRect.top));
+      expect(labelRect.bottom, lessThanOrEqualTo(buttonRect.bottom));
+    } else {
+      final iconButton = tester.widget<IconButton>(button);
+      expect(iconButton.tooltip, isNotEmpty);
+      debugPrint('$key type=${iconButton.runtimeType} rect=$buttonRect');
+    }
   }
   final hit = find.byKey(
     const Key('account-automatic-refresh-hit-account.facts'),

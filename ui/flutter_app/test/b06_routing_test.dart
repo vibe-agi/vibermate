@@ -193,12 +193,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.textContaining('Anthropic · Work'), findsWidgets);
 
-        // Clicking link icon navigates to AI services with 'Back to Routing'.
+        // Clicking link icon navigates to AI services with 'Back to Routing' tooltip.
         await tester.tap(
           find.byKey(const Key('environment-account-manage-anthropic-direct')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Back to Routing'), findsOneWidget);
+        expect(find.byTooltip('Back to Routing'), findsOneWidget);
         await tester.tap(find.byKey(const Key('endpoints-back-to-accounts')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('environment-title')), findsOneWidget);

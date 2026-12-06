@@ -184,11 +184,22 @@ class _DeletionConfirmationState extends State<DeletionConfirmation> {
     ].join('\n');
     return AlertDialog(
       key: const Key('deletion-confirm-dialog'),
-      title: Text(
-        refused != null ? (widget.refusedTitle ?? widget.title) : widget.title,
+      insetPadding: ViberDialogInsets.inset,
+      titlePadding: ViberDialogInsets.title,
+      contentPadding: ViberDialogInsets.content,
+      actionsPadding: ViberDialogInsets.actions,
+      constraints: const BoxConstraints(
+        maxWidth: ViberMetrics.dialogCompactWidth + ViberSpacing.xl * 2,
+      ),
+      title: ViberDialogHeader(
+        title: refused != null
+            ? (widget.refusedTitle ?? widget.title)
+            : widget.title,
+        copy: copy,
+        closeEnabled: !_running,
       ),
       content: SizedBox(
-        width: 440,
+        width: ViberMetrics.dialogCompactWidth,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,

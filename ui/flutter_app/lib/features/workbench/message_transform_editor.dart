@@ -189,10 +189,10 @@ final class _MessageTransformPipelineDialogState
   @override
   Widget build(BuildContext context) {
     final viewport = MediaQuery.sizeOf(context);
-    final width = math.max(280.0, math.min(640.0, viewport.width - 48));
+    final width = math.max(280.0, math.min(640.0, viewport.width - 32));
     final height = math.max(420.0, math.min(580.0, viewport.height - 48));
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         key: Key('environment-transform-pipeline-dialog-${widget.planId}'),
@@ -202,27 +202,10 @@ final class _MessageTransformPipelineDialogState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.data_object_rounded,
-                    size: 19,
-                    color: context.viberColors.route,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      copy('environment.transform.pipeline.title'),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: copy('common.dismiss'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, size: 18),
-                  ),
-                ],
+              padding: ViberDialogInsets.title,
+              child: ViberDialogHeader(
+                title: copy('environment.transform.pipeline.title'),
+                copy: copy,
               ),
             ),
             const Divider(height: 1),
@@ -1788,41 +1771,30 @@ final class _MessageTransformSampleDialogState
                   .replaceAll(RegExp(r'\s*·\s*$'), ''))
         : copy('environment.transform.sample.source.built_in');
     return Dialog(
-      insetPadding: const EdgeInsets.all(24),
+      insetPadding: ViberDialogInsets.inset,
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
         key: Key('environment-transform-sample-dialog-${widget.planId}'),
-        width: math.max(280, math.min(720, viewport.width - 48)),
+        width: math.max(280, math.min(720, viewport.width - 32)),
         height: math.max(420, math.min(620, viewport.height - 48)),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-              child: Row(
+              padding: ViberDialogInsets.title,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.science_outlined, size: 18),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          copy('environment.transform.sample.title'),
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        Text(
-                          copy('environment.transform.sample.local_detail'),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: context.viberColors.textMuted),
-                        ),
-                      ],
-                    ),
+                  ViberDialogHeader(
+                    title: copy('environment.transform.sample.title'),
+                    copy: copy,
                   ),
-                  IconButton(
-                    tooltip: copy('common.dismiss'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close, size: 18),
+                  const SizedBox(height: 2),
+                  Text(
+                    copy('environment.transform.sample.local_detail'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.viberColors.textMuted,
+                    ),
                   ),
                 ],
               ),
