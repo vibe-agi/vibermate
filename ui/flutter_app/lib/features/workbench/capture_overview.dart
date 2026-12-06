@@ -307,9 +307,12 @@ final class _CaptureRequestOverviewState extends State<CaptureRequestOverview>
                 ),
               ),
               if (!usage.collection.enabled)
-                InlineNotice(message: copy('usage.collection.disabled')),
+                InlineNotice(
+                  tone: InlineNoticeTone.info,
+                  message: copy('usage.collection.off_notice'),
+                ),
               const SizedBox(height: 12),
-              _CollectedUsage(report: usage, copy: copy),
+              UsageHeadlineStats(report: usage, copy: copy),
               UsagePricingNote(report: usage, copy: copy),
               const SizedBox(height: 12),
               UsageGroupTable(
@@ -601,51 +604,4 @@ final class _RequestStatus extends StatelessWidget {
       ],
     );
   }
-}
-
-final class _CollectedUsage extends StatelessWidget {
-  const _CollectedUsage({required this.report, required this.copy});
-  final RuntimeUsageReport report;
-  final AppCopy copy;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = constraints.maxWidth >= 820 ? 4 : 2;
-      final width = (constraints.maxWidth - 16 * (columns - 1)) / columns;
-      final total = report.total!;
-      return Wrap(
-        spacing: 16,
-        runSpacing: 12,
-        children: [
-          for (final (key, tokens) in [
-            ('usage.metric.input', total.tokens.inputUncached),
-            ('usage.cache_read', total.tokens.cacheRead),
-            ('usage.metric.output', total.tokens.output),
-          ])
-            SizedBox(
-              width: width,
-              child: UsageStat(
-                label: copy(key),
-                value: tokens.observed
-                    ? '${tokens.complete ? '' : '≥ '}${usageIntegerLabel(tokens.tokens)}'
-                    : '—',
-                detail: copy('usage.metric.protocol_declared'),
-              ),
-            ),
-          SizedBox(
-            width: width,
-            child: UsageStat(
-              label: copy('usage.cost.title'),
-              value: usageCostLabel(total.cost),
-              detail: copy.format('usage.cost.coverage', {
-                'known': '${total.cost.completeCalls}',
-                'total': '${total.agentApiCalls}',
-              }),
-            ),
-          ),
-        ],
-      );
-    },
-  );
 }

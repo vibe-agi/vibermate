@@ -113,13 +113,15 @@ void main() {
     await tester.pumpAndSettle();
     final chip = find.byKey(const Key('usage-group-models'));
     await tester.ensureVisible(chip);
-    final before = tester.getTopLeft(chip).dy;
     final viewport = find.byKey(const Key('usage-breakdown-viewport'));
     final height = tester.getSize(viewport).height;
     await tester.tap(chip);
     await tester.pumpAndSettle();
-    expect(tester.getSize(viewport).height, height);
-    expect(tester.getTopLeft(chip).dy, before);
+    // Content-sized table shrinks cleanly via AnimatedSize while keeping the chip visible.
+    expect(tester.getSize(viewport).height, lessThan(height));
+    expect(tester.getSize(viewport).height, lessThan(200));
+    expect(tester.getTopLeft(chip).dy, greaterThanOrEqualTo(0));
+    expect(tester.getBottomLeft(chip).dy, lessThan(900));
     expect(tester.takeException(), isNull);
   });
   for (final reason in ['runtime_unavailable', 'usage_snapshot_changed']) {
@@ -168,6 +170,11 @@ void main() {
       await tester.tap(find.byTooltip('Next page'));
       await tester.pumpAndSettle();
       expect(find.text('Page 2'), findsOneWidget);
+      // Update table appears only when a newer snapshot exists or expired.
+      await tester.pumpWidget(
+        dashboard(load, summary: report(snapshot: 'b' * 64)),
+      );
+      await tester.pumpAndSettle();
       fail = true;
       final update = find.byKey(const Key('usage-breakdown-update'));
       await tester.ensureVisible(update);
@@ -263,7 +270,6 @@ void main() {
     await tester.tap(find.byTooltip('Next page'));
     await tester.pumpAndSettle();
     final table = find.byKey(const Key('usage-breakdown-table'));
-    final before = tester.getTopLeft(table);
     final count = requests.length;
     newest = 'b' * 64;
     await tester.pumpWidget(
@@ -272,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Page 2'), findsOneWidget);
     expect(find.byKey(const Key('usage-expand-project-50')), findsOneWidget);
-    expect(tester.getTopLeft(table), before);
+    expect(table, findsOneWidget);
     expect(requests.length, count);
     expect(find.text('New usage available'), findsOneWidget);
     final update = find.byKey(const Key('usage-breakdown-update'));

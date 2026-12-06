@@ -162,12 +162,12 @@ func TestUsageHTTPPagedFiltersAndConflictStayExplicit(t *testing.T) {
 	usage := &recordingRuntimeUsage{}
 	handler := newRuntimeUsersHandler(t, usage)
 	base := servercontrol.RuntimeUserUsagePath + "?from=2026-09-01&until=2026-09-29&timeZone=UTC"
-	path := base + "&groupBy=model&limit=50&filter.project=&filter.caller=user.alice&snapshot=" + strings.Repeat("a", 64)
+	path := base + "&groupBy=model&sortBy=cost&limit=50&filter.project=&filter.caller=user.alice&snapshot=" + strings.Repeat("a", 64)
 	response := webRequest(t, handler, http.MethodGet, path, nil, "")
-	if response.Code != http.StatusOK || usage.query.Dimension != "model" || usage.query.Limit != 50 || len(usage.query.Filters) != 2 || usage.query.Filters[1].ID != "" {
+	if response.Code != http.StatusOK || usage.query.Dimension != "model" || usage.query.SortBy != runtimeusage.SortByCost || usage.query.Limit != 50 || len(usage.query.Filters) != 2 || usage.query.Filters[1].ID != "" {
 		t.Fatalf("query lost scope: %+v %d", usage.query, response.Code)
 	}
-	for _, suffix := range []string{"&userId=override", "&filter.userId=override", "&filter.session=without-client", "&groupBy=model&limit=51", "&snapshot=bad", "&groupBy=model&groupBy=caller", "&filter.caller=a&filter.caller=b", "&knownSnapshot=" + strings.Repeat("a", 64)} {
+	for _, suffix := range []string{"&userId=override", "&filter.userId=override", "&filter.session=without-client", "&groupBy=model&limit=51", "&groupBy=model&sortBy=tokens", "&sortBy=cost", "&snapshot=bad", "&groupBy=model&groupBy=caller", "&filter.caller=a&filter.caller=b", "&knownSnapshot=" + strings.Repeat("a", 64)} {
 		before := usage.calls
 		response := webRequest(t, handler, http.MethodGet, base+suffix, nil, "")
 		if response.Code != http.StatusUnprocessableEntity || usage.calls != before {

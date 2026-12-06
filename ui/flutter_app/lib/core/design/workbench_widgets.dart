@@ -1067,11 +1067,13 @@ final class InlineStatus extends StatelessWidget {
         children: [
           Icon(Icons.circle, size: 6, color: color),
           const SizedBox(width: ViberSpacing.xs),
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w500,
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
         ],
@@ -1318,6 +1320,7 @@ final class InlineNotice extends StatelessWidget {
     required this.message,
     this.error = false,
     this.tone,
+    this.actionKey,
     this.actionLabel,
     this.onAction,
     this.actionEnabled = true,
@@ -1336,6 +1339,7 @@ final class InlineNotice extends StatelessWidget {
   final String message;
   final bool error;
   final InlineNoticeTone? tone;
+  final Key? actionKey;
   final String? actionLabel;
   final VoidCallback? onAction;
   final bool actionEnabled;
@@ -1408,6 +1412,7 @@ final class InlineNotice extends StatelessWidget {
             final actionButton = onAction == null
                 ? null
                 : TextButton(
+                    key: actionKey,
                     style: actionStyle,
                     onPressed: actionEnabled ? onAction : null,
                     child: Text(actionLabel!),

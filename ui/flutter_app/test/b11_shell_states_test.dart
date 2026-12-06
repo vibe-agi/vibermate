@@ -54,6 +54,9 @@ final class _RecordingShellBridge implements DesktopShellBridge {
   }
 
   @override
+  Future<String?> localTimeZone() async => 'UTC';
+
+  @override
   void dispose() {
     navigationHandler = null;
   }

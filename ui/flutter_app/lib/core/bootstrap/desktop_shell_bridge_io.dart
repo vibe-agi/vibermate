@@ -89,6 +89,20 @@ final class PlatformDesktopShellBridge implements DesktopShellBridge {
   }
 
   @override
+  Future<String?> localTimeZone() async {
+    if (!_supported) return null;
+    try {
+      final zone = await _channel.invokeMethod<String>('getLocalTimeZone');
+      final trimmed = zone?.trim();
+      return trimmed == null || trimmed.isEmpty ? null : trimmed;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
+  @override
   void dispose() {
     _navigationHandler = null;
     if (_supported) {

@@ -22,6 +22,10 @@ abstract interface class DesktopShellBridge {
     required String quitLabel,
   });
 
+  /// Returns this computer's IANA time-zone identifier (for example
+  /// `Asia/Shanghai` or `America/Los_Angeles`), or null if it cannot be read.
+  Future<String?> localTimeZone();
+
   void dispose();
 }
 
@@ -49,6 +53,9 @@ final class NoopDesktopShellBridge implements DesktopShellBridge {
     required String cancelLabel,
     required String quitLabel,
   }) async {}
+
+  @override
+  Future<String?> localTimeZone() async => null;
 
   @override
   void dispose() {}

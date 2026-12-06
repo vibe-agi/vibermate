@@ -327,16 +327,16 @@ void main() {
       await tester.ensureVisible(metric);
       await tester.pumpAndSettle();
       await tester.tap(
-        find.descendant(of: metric, matching: find.text('Estimated cost')),
+        find.descendant(of: metric, matching: find.text('Cost')),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Daily estimated cost · USD'), findsOneWidget);
+      expect(find.text('Estimated API cost per day (USD)'), findsOneWidget);
       final basis = find.byKey(const Key('usage-price-basis'));
       await tester.ensureVisible(basis);
       await tester.pumpAndSettle();
       await tester.tap(basis);
       await tester.pumpAndSettle();
-      expect(find.textContaining('not subscription charges'), findsOneWidget);
+      expect(find.textContaining('It is not your bill'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),

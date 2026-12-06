@@ -13,7 +13,11 @@ import (
 	"github.com/vibe-agi/vibermate/internal/protocolcore"
 )
 
-const MaxGroupPage = 50
+const (
+	MaxGroupPage = 50
+	SortByCalls  = "calls"
+	SortByCost   = "cost"
+)
 
 var ErrSnapshotChanged = errors.New("usage snapshot changed; reload the report")
 
@@ -31,12 +35,14 @@ type AggregationQuery struct {
 	Period          Query
 	Filters         []Filter
 	Dimension       string
+	SortBy          string
 	Limit           int
 	Cursor          string
 	Snapshot        string
 	PricingRevision string
-	// Internal conditional read; never accepted from HTTP query parameters.
+	// Internal conditional read and pricing snapshot; never accepted from HTTP.
 	KnownSnapshot string
+	Prices        modelcatalog.PriceSnapshot
 }
 
 func (query AggregationQuery) Validate() error {
@@ -45,8 +51,13 @@ func (query AggregationQuery) Validate() error {
 		(query.KnownSnapshot != "" && !validSnapshot(query.KnownSnapshot)) {
 		return ErrInvalidQuery
 	}
+	switch query.SortBy {
+	case "", SortByCalls, SortByCost:
+	default:
+		return ErrInvalidQuery
+	}
 	if query.Dimension == "" {
-		if query.Limit != 0 || query.Cursor != "" {
+		if query.Limit != 0 || query.Cursor != "" || query.SortBy != "" {
 			return ErrInvalidQuery
 		}
 	} else if !groupDimension(query.Dimension) || query.Limit < 1 || query.Limit > MaxGroupPage {

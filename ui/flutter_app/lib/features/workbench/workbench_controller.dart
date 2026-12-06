@@ -388,6 +388,7 @@ final class WorkbenchController extends ChangeNotifier
     ValueChanged<WorkbenchTheme>? onThemeChanged,
     ValueChanged<AppLanguage>? onLanguageChanged,
     DesktopShellBridge? shellBridge,
+    String? localTimeZone,
     DateTime Function()? clock,
     ProductUpdateService? productUpdateService,
     this.webPrincipal,
@@ -414,6 +415,7 @@ final class WorkbenchController extends ChangeNotifier
        _onThemeChanged = onThemeChanged,
        _onLanguageChanged = onLanguageChanged,
        _shellBridge = shellBridge ?? PlatformDesktopShellBridge(),
+       _localTimeZoneOverride = localTimeZone,
        _desiredPreferences = initialPreferences,
        section =
            !serverManagement &&
@@ -1441,12 +1443,55 @@ final class WorkbenchController extends ChangeNotifier
   RootCAGuideIntent? rootCAGuideIntent;
   CapturedMessageTransformSample? capturedMessageTransformSample;
   int usageRangeDays = 7;
+  final String? _localTimeZoneOverride;
+  String usageTimeZone = 'UTC';
+  bool usageTimeZoneFallback = false;
+  bool _usageTimeZoneResolved = false;
+
+  static String? _sanitizeUsageTimeZone(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null ||
+        trimmed.isEmpty ||
+        utf8.encode(trimmed).length > 128 ||
+        trimmed.runes.any(
+          (character) => character < 0x20 || character == 0x7f,
+        )) {
+      return null;
+    }
+    return trimmed;
+  }
+
+  Future<void> _ensureUsageTimeZone() async {
+    if (_usageTimeZoneResolved) return;
+    final override = _sanitizeUsageTimeZone(_localTimeZoneOverride);
+    if (override != null) {
+      usageTimeZone = override;
+      usageTimeZoneFallback = false;
+      _usageTimeZoneResolved = true;
+      return;
+    }
+    final resolved = _sanitizeUsageTimeZone(await _shellBridge.localTimeZone());
+    if (_disposed) return;
+    if (resolved != null) {
+      usageTimeZone = resolved;
+      usageTimeZoneFallback = false;
+    } else {
+      usageTimeZone = 'UTC';
+      usageTimeZoneFallback = true;
+    }
+    _usageTimeZoneResolved = true;
+  }
 
   Future<void> setUsageRange(int days) async {
     if (![7, 30, 90, 365].contains(days) || days == usageRangeDays) return;
+    final previous = usageRangeDays;
     usageRangeDays = days;
-    runtimeUsage = null;
+    notifyListeners();
     await refreshUsage();
+    if (!_disposed && usageError != null && usageRangeDays == days) {
+      usageRangeDays = previous;
+      notifyListeners();
+    }
   }
 
   Future<bool> setUsageCollection({
@@ -2474,6 +2519,8 @@ final class WorkbenchController extends ChangeNotifier
       WidgetsFlutterBinding.ensureInitialized().addObserver(this);
       _observingLifecycle = true;
     }
+    await _ensureUsageTimeZone();
+    if (_disposed) return;
     await _refreshDashboard(awaitDetail: false, manual: false);
     if (_disposed) return;
     if (terminalManagement) await _maintainTerminalCommand();
@@ -3666,21 +3713,29 @@ final class WorkbenchController extends ChangeNotifier
   Future<RuntimeUsageReport> loadUsagePage(RuntimeUsageQuery query) =>
       _api.runtimeUsage(query);
 
-  Future<void> refreshUsage({bool quiet = false}) {
-    if (_disposed || !serverManagement) return Future<void>.value();
+  Future<void> refreshUsage({bool quiet = false}) async {
+    if (_disposed || !serverManagement) return;
+    if (!_usageTimeZoneResolved) {
+      await _ensureUsageTimeZone();
+      if (_disposed) return;
+    }
     final query = _usageQuery();
     final key = query.toQueryParameters().toString();
-    if (_usageRefreshKey == key && _usageRefresh != null) return _usageRefresh!;
+    if (_usageRefreshKey == key && _usageRefresh != null) {
+      return _usageRefresh!;
+    }
     if (quiet &&
         _usageLastChecked != null &&
         _clock().difference(_usageLastChecked!) < const Duration(seconds: 15)) {
-      return Future<void>.value();
+      return;
     }
     _usageRefreshKey = key;
     final generation = ++_usageGeneration;
-    return _usageRefresh = _loadUsage(query, generation).whenComplete(() {
+    final future = _loadUsage(query, generation).whenComplete(() {
       if (generation == _usageGeneration) _usageRefresh = null;
     });
+    _usageRefresh = future;
+    return future;
   }
 
   Future<void> _loadUsage(RuntimeUsageQuery query, int generation) async {
@@ -3703,17 +3758,20 @@ final class WorkbenchController extends ChangeNotifier
     }
   }
 
+  DateTime usageTodayCivilDate({DateTime? at}) {
+    final instant = at ?? _clock();
+    final localized = usageTimeZoneFallback
+        ? instant.toUtc()
+        : instant.toLocal();
+    return DateTime.utc(localized.year, localized.month, localized.day);
+  }
+
   RuntimeUsageQuery _usageQuery({
     int? days,
     Map<String, String> filters = const {},
     DateTime? at,
   }) {
-    final now = (at ?? _clock()).toUtc();
-    final until = DateTime.utc(
-      now.year,
-      now.month,
-      now.day,
-    ).add(const Duration(days: 1));
+    final until = usageTodayCivilDate(at: at).add(const Duration(days: 1));
     final from = until.subtract(Duration(days: days ?? usageRangeDays));
     String civilDate(DateTime value) => [
       value.year.toString().padLeft(4, '0'),
@@ -3723,7 +3781,7 @@ final class WorkbenchController extends ChangeNotifier
     return RuntimeUsageQuery(
       from: civilDate(from),
       until: civilDate(until),
-      timeZone: 'UTC',
+      timeZone: usageTimeZone,
       filters: filters,
     );
   }

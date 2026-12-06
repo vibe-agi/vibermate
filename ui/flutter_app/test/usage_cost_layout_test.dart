@@ -150,11 +150,16 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(of: table, matching: find.text('25,864')),
+            find.descendant(
+              of: table,
+              matching: width < 640
+                  ? find.textContaining('25,864')
+                  : find.text('25,864'),
+            ),
             findsNWidgets(2),
           );
           expect(
-            find.descendant(of: table, matching: find.text('≥ \$0.04')),
+            find.descendant(of: table, matching: find.text('≥ \$0.0460')),
             findsNWidgets(2),
           );
           expect(
@@ -180,13 +185,6 @@ void main() {
           );
           semantics.dispose();
           expect(tester.takeException(), isNull);
-          if (width < 600) {
-            await tester.drag(
-              find.byKey(const Key('usage-breakdown-scroll')),
-              const Offset(600, 0),
-            );
-            await tester.pumpAndSettle();
-          }
           await capture(tester, root, '$name-projects');
           if (!member) {
             await controller.refreshUsage();
