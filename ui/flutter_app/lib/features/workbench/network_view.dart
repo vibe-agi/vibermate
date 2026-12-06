@@ -466,11 +466,7 @@ final class _ApprovalRowState extends State<_ApprovalRow> {
                 ),
                 const SizedBox(width: 8),
                 StatusPill(
-                  label: _localizedWire(
-                    copy,
-                    'network.approval.kind',
-                    approval.kind,
-                  ),
+                  label: copy.localized('network.approval.kind', approval.kind),
                   color: context.viberColors.warning,
                 ),
               ],
@@ -482,18 +478,23 @@ final class _ApprovalRowState extends State<_ApprovalRow> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 _InlineEvidence(icon: Icons.language, text: target, mono: true),
-                _InlineEvidence(
-                  icon: Icons.call_split,
-                  text: copy.format('network.approval.requests', {
-                    'count': approval.requestCount,
-                  }),
-                ),
-                _InlineEvidence(
-                  icon: Icons.hourglass_top,
-                  text: copy.format('network.approval.waiters', {
-                    'count': approval.waiterCount,
-                  }),
-                ),
+                if (approval.kind == 'network_ask' &&
+                    !(approval.requestCount == 1 &&
+                        approval.waiterCount == 1)) ...[
+                  _InlineEvidence(
+                    icon: Icons.call_split,
+                    text: copy.plural(
+                      'network.approval.requests',
+                      approval.requestCount,
+                    ),
+                  ),
+                  _InlineEvidence(
+                    icon: Icons.hourglass_top,
+                    text: copy.format('network.approval.waiters', {
+                      'count': approval.waiterCount,
+                    }),
+                  ),
+                ],
                 _InlineEvidence(
                   icon: Icons.schedule,
                   text: copy.format('network.approval.expires', {
@@ -1003,8 +1004,8 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
               copy('network.connections.unknown_environment');
     final decision = record.decision == null
         ? copy('network.connections.undecided')
-        : _localizedWire(copy, 'network.value.decision', record.decision!);
-    final phase = _localizedWire(copy, 'network.value.phase', record.phase);
+        : copy.localized('network.value.decision', record.decision!);
+    final phase = copy.localized('network.value.phase', record.phase);
     return Column(
       children: [
         Semantics(
@@ -1035,8 +1036,7 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
               (copy('network.fact.sequence'), '${record.sequence}'),
               (
                 copy('network.fact.source_confidence'),
-                _localizedWire(
-                  copy,
+                copy.localized(
                   'network.value.confidence',
                   record.sourceConfidence,
                 ),
@@ -1048,18 +1048,13 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
               (copy('network.fact.rule'), record.ruleId ?? ''),
               (
                 copy('network.fact.decryption'),
-                _localizedWire(
-                  copy,
-                  'network.value.decryption',
-                  record.decryption,
-                ),
+                copy.localized('network.value.decryption', record.decryption),
               ),
               (
                 copy('network.fact.egress_authority'),
                 record.egressScope == null
                     ? ''
-                    : _localizedWire(
-                        copy,
+                    : copy.localized(
                         'network.value.scope',
                         record.egressScope!,
                       ),
@@ -1068,8 +1063,7 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
                 copy('network.fact.egress_source'),
                 record.egressSource == null
                     ? ''
-                    : _localizedWire(
-                        copy,
+                    : copy.localized(
                         'network.value.source',
                         record.egressSource!,
                       ),
@@ -1085,11 +1079,7 @@ final class _ConnectionEvidenceRowState extends State<_ConnectionEvidenceRow> {
                 copy('network.fact.outcome'),
                 record.outcome == null
                     ? ''
-                    : _localizedWire(
-                        copy,
-                        'network.value.outcome',
-                        record.outcome!,
-                      ),
+                    : copy.localized('network.value.outcome', record.outcome!),
               ),
               (copy('network.fact.error'), record.errorClass ?? ''),
             ],
@@ -1427,15 +1417,10 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
     final copy = widget.copy;
     final outcome = record.outcome == null
         ? copy('network.egress.running')
-        : _localizedWire(copy, 'network.value.outcome', record.outcome!);
-    final caller = _localizedWire(copy, 'network.value.caller', record.caller);
-    final purpose = _localizedWire(
-      copy,
-      'network.value.purpose',
-      record.purpose,
-    );
-    final authority = _localizedWire(
-      copy,
+        : copy.localized('network.value.outcome', record.outcome!);
+    final caller = copy.localized('network.value.caller', record.caller);
+    final purpose = copy.localized('network.value.purpose', record.purpose);
+    final authority = copy.localized(
       'network.value.authority',
       record.authority,
     );
@@ -1471,11 +1456,7 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
               (
                 copy('network.fact.parent'),
                 [
-                  _localizedWire(
-                    copy,
-                    'network.value.parent',
-                    record.parentKind,
-                  ),
+                  copy.localized('network.value.parent', record.parentKind),
                   ?record.parentId,
                 ].join(' · '),
               ),
@@ -1483,11 +1464,7 @@ final class _EgressEvidenceRowState extends State<_EgressEvidenceRow> {
               (copy('network.fact.caller_id'), record.callerId ?? ''),
               (
                 copy('network.fact.payload'),
-                _localizedWire(
-                  copy,
-                  'network.value.payload',
-                  record.payloadClass,
-                ),
+                copy.localized('network.value.payload', record.payloadClass),
               ),
               (
                 copy('network.fact.policy'),
@@ -2752,8 +2729,8 @@ String _connectionSearchText(ConnectionRecord record, AppCopy copy) =>
       record.outcome,
       record.errorClass,
       if (record.decision != null)
-        _localizedWire(copy, 'network.value.decision', record.decision!),
-      _localizedWire(copy, 'network.value.phase', record.phase),
+        copy.localized('network.value.decision', record.decision!),
+      copy.localized('network.value.phase', record.phase),
     ].whereType<String>().join(' ').toLowerCase();
 
 String _egressSearchText(EgressAttemptRecord record, AppCopy copy) => <String?>[
@@ -2773,11 +2750,11 @@ String _egressSearchText(EgressAttemptRecord record, AppCopy copy) => <String?>[
   record.proxyId,
   record.outcome,
   record.errorClass,
-  _localizedWire(copy, 'network.value.purpose', record.purpose),
-  _localizedWire(copy, 'network.value.caller', record.caller),
-  _localizedWire(copy, 'network.value.authority', record.authority),
+  copy.localized('network.value.purpose', record.purpose),
+  copy.localized('network.value.caller', record.caller),
+  copy.localized('network.value.authority', record.authority),
   if (record.outcome != null)
-    _localizedWire(copy, 'network.value.outcome', record.outcome!),
+    copy.localized('network.value.outcome', record.outcome!),
 ].whereType<String>().join(' ').toLowerCase();
 
 /// Wide enough for a prior-year timestamp ('Dec 31, 2025, 23:59' /
@@ -2788,17 +2765,6 @@ String _bytes(int value) {
   if (value < 1024) return '$value B';
   if (value < 1024 * 1024) return '${(value / 1024).toStringAsFixed(1)} KiB';
   return '${(value / (1024 * 1024)).toStringAsFixed(1)} MiB';
-}
-
-String _humanize(String value) {
-  if (value.isEmpty) return value;
-  final words = value.replaceAll('-', ' ').replaceAll('_', ' ');
-  return '${words[0].toUpperCase()}${words.substring(1)}';
-}
-
-String _localizedWire(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  return copy.maybe(key) ?? _humanize(value);
 }
 
 Color _decisionColor(BuildContext context, String? decision) =>

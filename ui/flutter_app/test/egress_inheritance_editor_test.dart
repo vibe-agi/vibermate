@@ -47,14 +47,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final label = find.text('Use global default');
+      final label = find.text('Follow the default exit');
       final paragraph = tester.renderObject<RenderParagraph>(label);
       expect(paragraph.didExceedMaxLines, isFalse);
       await tester.tap(find.byKey(Key('environment-egress-${plan.id}')));
       await tester.pumpAndSettle();
       final option = find.descendant(
         of: find.byKey(const Key('account-egress-inherit')),
-        matching: find.text('Use global default'),
+        matching: find.text('Follow the default exit'),
       );
       expect(
         tester.renderObject<RenderParagraph>(option).didExceedMaxLines,
@@ -197,7 +197,7 @@ void main() {
         await tester.tap(find.byKey(Key('environment-egress-${plan.id}')));
         await tester.pumpAndSettle();
         expect(reads, 1);
-        expect(find.text('Use global default'), findsOneWidget);
+        expect(find.text('Follow the default exit'), findsOneWidget);
         expect(
           find.byKey(
             Key(

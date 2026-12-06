@@ -966,7 +966,9 @@ final class _LedgerScriptOutcome extends StatelessWidget {
     final colors = context.viberColors;
     final text = Theme.of(context).textTheme;
     final name = script.name ?? script.scriptId ?? copy('ledger.detail.script');
-    final revision = script.revision == null ? '' : ' · r${script.revision}';
+    final revision = script.revision == null
+        ? ''
+        : ' · ${copy.format('common.revision.short', {'revision': script.revision!})}';
     final stage = copy(
       script.isRequestStage
           ? 'ledger.detail.stage.request'

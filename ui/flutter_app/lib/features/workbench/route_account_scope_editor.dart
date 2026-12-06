@@ -38,7 +38,7 @@ final class RouteAccountScopeButton extends StatelessWidget {
     final selection = policy.mode == 'original'
         ? copy('environment.account.original')
         : policy.mode == 'javascript'
-        ? '${copy('environment.account.javascript')} · ${policy.selector!.displayName} · r${policy.selector!.revision}'
+        ? '${copy('environment.account.javascript')} · ${policy.selector!.displayName} · ${copy.format('common.revision.short', {'revision': policy.selector!.revision})}'
         : _fixedLabel(name, account, copy);
     return CompactLabeledControl(
       label: copy('environment.account'),
@@ -62,7 +62,7 @@ final class RouteAccountScopeButton extends StatelessWidget {
               },
         icon: const Icon(Icons.filter_list, size: 15),
         label: Text(
-          '$selection · ${copy.format('environment.account.scope_count', {'count': policy.accounts.length})}',
+          '$selection · ${copy.plural('environment.account.scope_count', policy.accounts.length)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -203,7 +203,7 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
                             (id) => available[id]?.usable ?? false,
                           ),
                           child: Text(
-                            '${copy('environment.account.javascript')} · ${selector.displayName} · r${selector.revision}',
+                            '${copy('environment.account.javascript')} · ${selector.displayName} · ${copy.format('common.revision.short', {'revision': selector.revision})}',
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -253,9 +253,7 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
             ),
             const SizedBox(height: 8),
             Text(
-              copy.format('environment.account.scope_count', {
-                'count': _selected.length,
-              }),
+              copy.plural('environment.account.scope_count', _selected.length),
             ),
             const SizedBox(height: 8),
             Flexible(
@@ -324,7 +322,7 @@ final class _AccountScopeDialogState extends State<_AccountScopeDialog> {
                     ),
                   );
                 },
-          child: Text(copy('common.save')),
+          child: Text(copy('common.apply')),
         ),
       ],
     );

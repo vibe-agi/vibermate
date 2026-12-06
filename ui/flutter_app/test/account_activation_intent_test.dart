@@ -73,10 +73,7 @@ void main() {
         expect(api.writes, 0);
         expect(route().accountPolicy.mode, 'fixed');
         expect(tester.getSize(original), controlSize);
-        expect(
-          find.text('Activate Original request account · keep credentials'),
-          findsOneWidget,
-        );
+        expect(find.text("Activate The agent's own login"), findsOneWidget);
         await mouse.removePointer();
         await tester.pumpAndSettle();
         await _focus(tester, original);

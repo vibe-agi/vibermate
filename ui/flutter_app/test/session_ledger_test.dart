@@ -271,10 +271,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('ledger-inspector')), findsOneWidget);
       expect(
-        find.textContaining('Block dangerous commands · r2'),
+        find.textContaining('Block dangerous commands · v2'),
         findsOneWidget,
       );
-      expect(find.textContaining('Mask secrets · r4'), findsOneWidget);
+      expect(find.textContaining('Mask secrets · v4'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       // From the detail, the full request opens in place and comes back.

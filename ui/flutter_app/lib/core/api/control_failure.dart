@@ -19,6 +19,20 @@ final class ControlFailure implements Exception {
           'error.chatgpt_plan_native_only',
         'environment_translation_unavailable' =>
           'error.translation_unavailable',
+        'environment_system_owned' => 'error.environment_system_owned',
+        'environment_not_found' => 'error.environment_not_found',
+        'environment_unavailable' ||
+        'environment_projection_unavailable' => 'error.environment_unavailable',
+        'environment_client_tool_access_unsupported' =>
+          'error.configuration_invalid',
+        'manual_capture_not_active' => 'error.manual_capture_not_active',
+        'code_library_conflict' => 'error.code_library_conflict',
+        'code_library_not_found' => 'error.code_library_not_found',
+        'code_library_unavailable' => 'code_library.error.load',
+        'egress_profile_conflict' => 'error.egress_profile_conflict',
+        'egress_profile_not_found' => 'error.egress_profile_not_found',
+        'egress_profile_unavailable' => 'error.egress_profile_unavailable',
+        'provider_account_unavailable' => 'error.account_unavailable',
         'inspection_changed' => 'error.inspection_changed',
         'inspection_unavailable' => 'error.inspection_unavailable',
         'provider_account_scope_mismatch' => 'error.account_scope_mismatch',

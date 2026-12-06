@@ -498,7 +498,9 @@ final class _DryRunDecisionView extends StatelessWidget {
                 ),
               ),
               StatusPill(
-                label: 'r${decision.environmentRevision}',
+                label: copy.format('common.revision.short', {
+                  'revision': decision.environmentRevision,
+                }),
                 color: context.viberColors.route,
               ),
             ],

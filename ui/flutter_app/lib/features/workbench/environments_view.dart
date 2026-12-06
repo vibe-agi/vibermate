@@ -57,6 +57,7 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
         PageHeading(
           title: copy('environment.title'),
           help: copy('environment.subtitle'),
+          summary: copy('environment.summary'),
           copy: copy,
           trailing: Wrap(
             spacing: 8,
@@ -245,7 +246,7 @@ final class _EnvironmentDirectory extends StatelessWidget {
             button: true,
             label:
                 '$name, ${environment.state}, '
-                '${copy.format('environment.routes', {'count': '$routes'})}',
+                '${copy.plural('environment.routes', routes)}',
             child: Material(
               color: selected
                   ? context.viberColors.selection
@@ -330,7 +331,7 @@ final class _EnvironmentDirectory extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        '${copy.format('common.revision', {'revision': environment.revision})} · ${copy.format('environment.routes', {'count': '$routes'})}',
+                        '${copy.format('common.revision', {'revision': environment.revision})} · ${copy.plural('environment.routes', routes)}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: monoStyle,
@@ -503,9 +504,7 @@ final class _EnvironmentDetail extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(
-                    copy.format('environment.routes', {
-                      'count': value.routes.length,
-                    }),
+                    copy.plural('environment.routes', value.routes.length),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                   if (historical)
@@ -1077,7 +1076,7 @@ final class _OriginalDestinationRow extends StatelessWidget {
             Expanded(
               flex: full ? 2 : 3,
               child: Text(
-                _localizedCopy(copy, 'routes.protocol', clientProtocol),
+                copy.localized('routes.protocol', clientProtocol),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),
@@ -1302,7 +1301,7 @@ final class _RouteAuthorityRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _localizedCopy(copy, 'routes.protocol', clientProtocol),
+              copy.localized('routes.protocol', clientProtocol),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleSmall,
@@ -1341,7 +1340,7 @@ final class _RouteAuthorityRow extends StatelessWidget {
               ],
             ),
             Text(
-              '${_localizedCopy(copy, 'routes.protocol', route.backendProtocol)} · ${route.endpointOrigin}',
+              '${copy.localized('routes.protocol', route.backendProtocol)} · ${route.endpointOrigin}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: monoStyle,
@@ -1350,8 +1349,7 @@ final class _RouteAuthorityRow extends StatelessWidget {
               route.backendProtocol == clientProtocol
                   ? copy('environment.path.same_protocol')
                   : copy.format('environment.path.translated', {
-                      'protocol': _localizedCopy(
-                        copy,
+                      'protocol': copy.localized(
                         'routes.protocol',
                         route.backendProtocol,
                       ),
@@ -1703,7 +1701,7 @@ final class _RouteAccountActivationGroupState
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${route.accountPolicy.selector!.displayName} · r${route.accountPolicy.selector!.revision}',
+                    '${route.accountPolicy.selector!.displayName} · ${copy.format('common.revision.short', {'revision': route.accountPolicy.selector!.revision})}',
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
@@ -2765,7 +2763,9 @@ final class _EnvironmentEditorDialogState
                 }),
               ),
               StatusPill(
-                label: 'r${widget.environment.revision}',
+                label: copy.format('common.revision.short', {
+                  'revision': widget.environment.revision,
+                }),
                 color: context.viberColors.textMuted,
               ),
             ],
@@ -3989,8 +3989,7 @@ final class _EnvironmentEndpointAdderState
                           backend != effectiveTarget.clientProtocol;
                       final suffix = translated
                           ? widget.copy.format('environment.path.translated', {
-                              'protocol': _localizedCopy(
-                                widget.copy,
+                              'protocol': widget.copy.localized(
                                 'routes.protocol',
                                 backend,
                               ),
@@ -4022,8 +4021,7 @@ final class _EnvironmentEndpointAdderState
                               final suffix = translated
                                   ? widget.copy
                                         .format('environment.path.translated', {
-                                          'protocol': _localizedCopy(
-                                            widget.copy,
+                                          'protocol': widget.copy.localized(
                                             'routes.protocol',
                                             backend,
                                           ),
@@ -4139,8 +4137,7 @@ final class _EnvironmentEndpointAdderState
                                   'openai_chat' => widget.copy(
                                     'environment.endpoint.send_as.chat',
                                   ),
-                                  _ => _localizedCopy(
-                                    widget.copy,
+                                  _ => widget.copy.localized(
                                     'routes.protocol',
                                     protocol,
                                   ),
@@ -4590,7 +4587,7 @@ final class _OriginalDestinationEditorRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${_localizedCopy(copy, 'routes.protocol', plan.clientProtocol)} · ${copy('environment.destination.original')}',
+                '${copy.localized('routes.protocol', plan.clientProtocol)} · ${copy('environment.destination.original')}',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 2),
@@ -5866,7 +5863,7 @@ final class _RouteEditorAuthority extends StatelessWidget {
           style: monoStyle,
         ),
         Text(
-          '${route.id} · ${_localizedCopy(copy, 'routes.protocol', route.backendProtocol)}',
+          '${route.id} · ${copy.localized('routes.protocol', route.backendProtocol)}',
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: monoStyle.copyWith(color: context.viberColors.textFaint),
@@ -5925,7 +5922,7 @@ final class _EnvironmentImpactReview extends StatelessWidget {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           SelectableText(
-            '${candidate.id} · r${candidate.revision} · ${copy('environment.state.${candidate.state}')}',
+            '${candidate.id} · ${copy.format('common.revision.short', {'revision': candidate.revision})} · ${copy('environment.state.${candidate.state}')}',
             style: monoStyle.copyWith(color: context.viberColors.textMuted),
           ),
           const SizedBox(height: 6),
@@ -6041,9 +6038,4 @@ final class _EnvironmentImpactReview extends StatelessWidget {
       ),
     );
   }
-}
-
-String _localizedCopy(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  return copy.maybe(key) ?? value;
 }

@@ -312,8 +312,8 @@ void main() {
       find.byKey(const Key('environment-history-banner')),
     );
 
-    expect(find.text('冻结证据'), findsOneWidget);
-    expect(find.text('返回当前修订'), findsOneWidget);
+    expect(find.text('本次实际使用 · 只读'), findsOneWidget);
+    expect(find.text('查看最新版本'), findsOneWidget);
     expect(find.byKey(const Key('environment-edit')), findsNothing);
     expect(tester.takeException(), isNull);
 

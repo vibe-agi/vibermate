@@ -180,7 +180,7 @@ final class ProviderAccountRow extends StatelessWidget {
         : account.usable
         ? context.viberColors.verified
         : context.viberColors.danger;
-    final kindLabel = _localizedCopy(copy, 'routes.account.kind', account.kind);
+    final kindLabel = copy.localized('routes.account.kind', account.kind);
     final accountIdentity =
         oauth?.email ??
         account.tokenInfo?.email ??
@@ -1391,9 +1391,4 @@ final class _AuthorityLine extends StatelessWidget {
       ),
     );
   }
-}
-
-String _localizedCopy(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  return copy.maybe(key) ?? value;
 }

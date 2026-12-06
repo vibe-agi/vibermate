@@ -752,11 +752,7 @@ final class _TurnEvidenceItem extends StatelessWidget {
         : pending
         ? context.viberColors.warning
         : context.viberColors.verified;
-    final statusLabel = _localizedCopy(
-      copy,
-      'activity.status',
-      activity.status,
-    );
+    final statusLabel = copy.localized('activity.status', activity.status);
     final endpointLabel = controller.activityEndpointLabel(activity);
     final accountLabel = controller.activityAccountLabel(activity);
     final originalDestination = activity.routeId == null;
@@ -1202,8 +1198,7 @@ final class _ExchangeEvidencePanel extends StatelessWidget {
                 color: context.viberColors.route.withValues(alpha: 0.07),
                 child: Text(
                   copy.format('exchange.projection', {
-                    'relationship': _localizedCopy(
-                      copy,
+                    'relationship': copy.localized(
                       'exchange.projection.relationship',
                       projection.relationship,
                     ),
@@ -1655,8 +1650,12 @@ final class _EvidenceDisclosureState extends State<_EvidenceDisclosure> {
     final detail = widget.detail;
     final copy = widget.copy;
     final attemptCount = detail.processingTrace.attempts.length;
+    final resultCode = detail.processingTrace.result;
+    final resultLabel =
+        copy.maybe('exchange.failure.$resultCode.title') ??
+        copy.localized('activity.status', resultCode);
     final summary =
-        '${copy.format(attemptCount == 1 ? 'exchange.attempt.one' : 'exchange.attempt.many', {'count': attemptCount})}  ·  ${_localizedCopy(copy, 'activity.status', detail.processingTrace.result)}';
+        '${copy.plural('exchange.attempt', attemptCount)}  ·  $resultLabel';
     return DecoratedBox(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: context.viberColors.dividerSoft)),
@@ -3077,7 +3076,7 @@ final class _ResponseCard extends StatelessWidget {
                 ],
               );
               final model = Text(
-                '${response.reportedModel}  ·  ${_localizedCopy(copy, 'exchange.stop', response.stopReason)}',
+                '${response.reportedModel}  ·  ${copy.localized('exchange.stop', response.stopReason)}',
                 maxLines: constraints.maxWidth < 420 ? 2 : 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: constraints.maxWidth < 420
@@ -4376,7 +4375,7 @@ final class _AttemptRow extends StatelessWidget {
               children: [
                 Text(attempt.targetOrigin, style: monoStyle),
                 Text(
-                  '${_localizedCopy(copy, 'network.value.purpose', attempt.purpose)}  ·  ${attempt.outcome == null ? copy('network.egress.running') : _localizedCopy(copy, 'network.value.outcome', attempt.outcome!)}  ·  ${copy.format('network.egress.bytes', {'out': _bytes(attempt.bytesOut), 'in': _bytes(attempt.bytesIn)})}',
+                  '${copy.localized('network.value.purpose', attempt.purpose)}  ·  ${attempt.outcome == null ? copy('network.egress.running') : copy.localized('network.value.outcome', attempt.outcome!)}  ·  ${copy.format('network.egress.bytes', {'out': _bytes(attempt.bytesOut), 'in': _bytes(attempt.bytesIn)})}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -4441,22 +4440,8 @@ String? _turnEvidenceSummary(ExchangeDetail? detail, AppCopy copy) {
     addUsage('exchange.usage.output', value.usage.output);
   }
   final attemptCount = detail.processingTrace.attempts.length;
-  values.add(
-    copy.format(
-      attemptCount == 1 ? 'exchange.attempt.one' : 'exchange.attempt.many',
-      {'count': attemptCount},
-    ),
-  );
+  values.add(copy.plural('exchange.attempt', attemptCount));
   return values.join('  ·  ');
-}
-
-String _localizedCopy(AppCopy copy, String family, String value) {
-  final key = '$family.$value';
-  final localized = copy.maybe(key);
-  if (localized != null) return localized;
-  final words = value.replaceAll('-', ' ').replaceAll('_', ' ');
-  if (words.isEmpty) return words;
-  return '${words[0].toUpperCase()}${words.substring(1)}';
 }
 
 String _bytes(int value) {

@@ -1193,6 +1193,7 @@ final class PageHeading extends StatelessWidget {
     required this.title,
     required this.help,
     required this.copy,
+    this.summary,
     this.trailing,
     super.key,
   });
@@ -1200,6 +1201,7 @@ final class PageHeading extends StatelessWidget {
   final String title;
   final String help;
   final AppCopy copy;
+  final String? summary;
   final Widget? trailing;
 
   @override
@@ -1210,7 +1212,7 @@ final class PageHeading extends StatelessWidget {
         final titleStyle = compact
             ? Theme.of(context).textTheme.headlineSmall?.copyWith(fontSize: 16)
             : Theme.of(context).textTheme.headlineLarge;
-        final heading = Row(
+        final titleRow = Row(
           children: [
             Flexible(
               child: Text(
@@ -1224,6 +1226,24 @@ final class PageHeading extends StatelessWidget {
             ContextHelpButton(title: title, message: help, copy: copy),
           ],
         );
+        final heading = summary == null
+            ? titleRow
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  titleRow,
+                  const SizedBox(height: 2),
+                  Text(
+                    summary!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.viberColors.textMuted,
+                    ),
+                  ),
+                ],
+              );
         return Padding(
           padding: EdgeInsets.symmetric(
             horizontal: ViberSpacing.lg,

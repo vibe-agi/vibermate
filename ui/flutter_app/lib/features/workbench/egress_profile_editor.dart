@@ -72,6 +72,7 @@ final class EgressProfileButton extends StatelessWidget {
       allowInheritance: true,
       loadDefault: loadDefault,
       flowInheritance: true,
+      confirmLabel: copy('common.apply'),
     );
     if (!context.mounted) return;
     final current = context.widget;
@@ -99,6 +100,7 @@ Future<({EgressProfileRevision? profile})?> showEgressProfileSelection({
   bool allowInheritance = false,
   EgressDefaultLoader? loadDefault,
   bool flowInheritance = false,
+  String? confirmLabel,
 }) => showDialog<({EgressProfileRevision? profile})>(
   context: context,
   builder: (_) => _EgressProfileSelectionDialog(
@@ -109,6 +111,7 @@ Future<({EgressProfileRevision? profile})?> showEgressProfileSelection({
     allowInheritance: allowInheritance,
     loadDefault: loadDefault,
     flowInheritance: flowInheritance,
+    confirmLabel: confirmLabel,
   ),
 );
 
@@ -122,7 +125,7 @@ String egressProfileSummary(AppCopy copy, EgressChoice choice) {
   }
   return profile.policy.proxy.isVless
       ? '${profile.displayName} · VLESS'
-      : '${profile.displayName} · r${profile.revision}';
+      : '${profile.displayName} · ${copy.format('common.revision.short', {'revision': profile.revision})}';
 }
 
 String egressPolicySummary(AppCopy copy, TrafficEgressPolicy policy) {
@@ -152,6 +155,7 @@ final class _EgressProfileSelectionDialog extends StatefulWidget {
     required this.allowInheritance,
     required this.loadDefault,
     required this.flowInheritance,
+    this.confirmLabel,
   }) : assert(initial != null || allowInheritance);
 
   final String planId;
@@ -161,6 +165,7 @@ final class _EgressProfileSelectionDialog extends StatefulWidget {
   final bool allowInheritance;
   final EgressDefaultLoader? loadDefault;
   final bool flowInheritance;
+  final String? confirmLabel;
 
   @override
   State<_EgressProfileSelectionDialog> createState() =>
@@ -353,7 +358,7 @@ final class _EgressProfileSelectionDialogState
         onPressed: _loading || _failed
             ? null
             : () => Navigator.of(context).pop((profile: _selected)),
-        child: Text(copy('common.save')),
+        child: Text(widget.confirmLabel ?? copy('common.save')),
       ),
     ],
   );
