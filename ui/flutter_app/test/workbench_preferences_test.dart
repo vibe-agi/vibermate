@@ -80,6 +80,7 @@ void main() {
   test('system theme is the default and remains explicit on the wire', () {
     const preferences = WorkbenchPreferences();
     expect(preferences.theme, WorkbenchTheme.system);
+    expect(preferences.notifyApprovals, isTrue);
     expect(
       WorkbenchPreferences.decode(preferences.encode()).theme,
       WorkbenchTheme.system,
@@ -87,6 +88,20 @@ void main() {
     expect(
       (jsonDecode(preferences.encode()) as Map<String, Object?>)['theme'],
       'system',
+    );
+  });
+
+  test('approval notification preference persists cleanly when disabled', () {
+    const disabled = WorkbenchPreferences(notifyApprovals: false);
+    final decoded = WorkbenchPreferences.decode(disabled.encode());
+    expect(decoded, disabled);
+    expect(decoded.notifyApprovals, isFalse);
+    final payload = jsonDecode(disabled.encode()) as Map<String, Object?>;
+    expect(
+      () => WorkbenchPreferences.decode(
+        jsonEncode({...payload, 'notifyApprovals': 'yes'}),
+      ),
+      throwsA(isA<WorkbenchPreferencesException>()),
     );
   });
 

@@ -91,6 +91,7 @@ final class WorkbenchPreferences {
     this.selectedEnvironmentId,
     this.selectedEnvironmentRevision,
     this.selectedEndpointId,
+    this.notifyApprovals = true,
   });
 
   factory WorkbenchPreferences.decode(String encoded) {
@@ -126,12 +127,19 @@ final class WorkbenchPreferences {
       throw const WorkbenchPreferencesFutureSchema();
     }
     if (observedSchema != schema ||
-        value.keys.toSet().difference(_fields).isNotEmpty ||
+        value.keys.toSet().difference(_allFields).isNotEmpty ||
         !_fields.every(value.containsKey)) {
       throw const WorkbenchPreferencesException(
         'preference fields do not match the contract',
       );
     }
+    final rawNotifyApprovals = value['notifyApprovals'];
+    if (rawNotifyApprovals != null && rawNotifyApprovals is! bool) {
+      throw const WorkbenchPreferencesException(
+        'preference values do not match the contract',
+      );
+    }
+    final notifyApprovals = rawNotifyApprovals as bool? ?? true;
     final language = AppLanguage.fromWire(value['language']);
     final theme = WorkbenchTheme.fromWire(value['theme']);
     final section = WorkbenchSection.fromWire(value['section']);
@@ -164,6 +172,7 @@ final class WorkbenchPreferences {
       selectedEnvironmentId: environmentId,
       selectedEnvironmentRevision: environmentRevision,
       selectedEndpointId: endpointId,
+      notifyApprovals: notifyApprovals,
     );
   }
 
@@ -180,6 +189,7 @@ final class WorkbenchPreferences {
     'selectedEnvironmentRevision',
     'selectedEndpointId',
   };
+  static const _allFields = {..._fields, 'notifyApprovals'};
   static const _invalidSelection = '\u0000';
   static const _invalidInteger = -1;
   static final _resourceId = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$');
@@ -191,6 +201,7 @@ final class WorkbenchPreferences {
   final String? selectedEnvironmentId;
   final int? selectedEnvironmentRevision;
   final String? selectedEndpointId;
+  final bool notifyApprovals;
 
   String encode() {
     final encoded = jsonEncode({
@@ -202,6 +213,7 @@ final class WorkbenchPreferences {
       'selectedEnvironmentId': selectedEnvironmentId,
       'selectedEnvironmentRevision': selectedEnvironmentRevision,
       'selectedEndpointId': selectedEndpointId,
+      if (!notifyApprovals) 'notifyApprovals': false,
     });
     if (utf8.encode(encoded).length > maximumEncodedBytes) {
       throw const WorkbenchPreferencesException(
@@ -249,7 +261,8 @@ final class WorkbenchPreferences {
       other.selectedCaptureKey == selectedCaptureKey &&
       other.selectedEnvironmentId == selectedEnvironmentId &&
       other.selectedEnvironmentRevision == selectedEnvironmentRevision &&
-      other.selectedEndpointId == selectedEndpointId;
+      other.selectedEndpointId == selectedEndpointId &&
+      other.notifyApprovals == notifyApprovals;
 
   @override
   int get hashCode => Object.hash(
@@ -260,6 +273,7 @@ final class WorkbenchPreferences {
     selectedEnvironmentId,
     selectedEnvironmentRevision,
     selectedEndpointId,
+    notifyApprovals,
   );
 }
 

@@ -424,6 +424,55 @@ final class AppCopy {
     'status.state.stopped': 'Stopped',
     'status.state.stop_failed': 'Stop failed',
     'status.refresh': 'Refresh',
+    'status.refresh.updated': 'Refresh {shortcut} · Updated {time}',
+    'status.location.this_mac': 'This Mac',
+    'status.location.sample_data': 'Sample data',
+    'status.footer.running': 'Running · v{version}',
+    'status.footer.running_plain': 'Running',
+    'status.footer.needs_attention': 'Needs attention',
+    'status.footer.reconnecting': 'Reconnecting…',
+    'status.popover.running_local': 'Running on this Mac',
+    'status.popover.connected_to': 'Connected to {host}',
+    'status.popover.updated': 'Updated {time}',
+    'status.popover.open_settings': 'Open Settings',
+    'status.attention.more': '+{count} more',
+    'status.attention.less': 'Show less',
+    'status.attention.connection_lost':
+        'Lost connection to ViberMate Runtime, the background service behind this app. Showing data from {time}. Retrying…',
+    'status.attention.retry_now': 'Retry now',
+    'status.attention.refresh_failed':
+        'Couldn\'t refresh. Showing data from {time}.',
+    'status.attention.storage_failure':
+        'ViberMate stopped forwarding requests because it can\'t save to its data folder, so your agents\' requests are failing. Free up disk space or check the folder\'s permissions, then restart. ({time})',
+    'status.attention.proxy_stopped':
+        'ViberMate stopped forwarding requests. Agents started through ViberMate can\'t reach their service until it restarts.',
+    'status.attention.recording_failure':
+        'Requests still go through, but some are not being recorded. ({time})',
+    'status.attention.recording_incomplete':
+        'Requests still go through, but some are not being recorded.',
+    'status.attention.remote_restart':
+        'Ask whoever runs ViberMate on {host} to restart it.',
+    'status.attention.restart_runtime': 'Restart Runtime',
+    'status.attention.open_storage': 'Open storage settings',
+    'status.restart.title': 'Restart ViberMate Runtime?',
+    'status.restart.body':
+        'Requests in progress will fail. Running agents keep running but can\'t reach their service until it is back.',
+    'status.restart.confirm': 'Restart',
+    'nav.menu': 'Menu',
+    'nav.rail.captures': 'Sessions',
+    'nav.rail.network': 'Approvals',
+    'nav.rail.usage': 'Usage',
+    'nav.rail.environments': 'Routing',
+    'nav.rail.provider_accounts': 'Accounts',
+    'nav.rail.code_library': 'Scripts',
+    'nav.rail.network_exits': 'Exits',
+    'nav.rail.settings': 'Settings',
+    'app.quit.title': 'Quit ViberMate?',
+    'app.quit.body_one':
+        '1 agent is connected through ViberMate. It keeps running, but can\'t reach its service until you open ViberMate again.',
+    'app.quit.body':
+        '{count} agents are connected through ViberMate. They keep running, but can\'t reach their service until you open ViberMate again.',
+    'app.quit.confirm': 'Quit',
     'nav.area.traffic': 'Traffic',
     'nav.group.watch': 'Watch',
     'nav.group.control': 'Control',
@@ -995,6 +1044,29 @@ final class AppCopy {
     'nav.code_library': 'Scripts',
     'nav.settings': 'Settings',
     'approval.attention.count': '{count} pending approvals',
+    'approval.attention.pill': '{count} waiting',
+    'approval.attention.nav_semantic': 'Approvals, {count} waiting',
+    'approval.attention.nav_unavailable': 'Approvals, couldn\'t load',
+    'approval.attention.strip.connection':
+        'Waiting for your answer: allow a connection to {host}? It is blocked at {time} if nobody answers.',
+    'approval.attention.strip.tool':
+        'Waiting for your answer: allow the tool {tool} to run? It won\'t run if nobody answers by {time}.',
+    'approval.attention.strip.several':
+        '{count} questions are waiting for your answer. The first is blocked at {time}.',
+    'approval.attention.strip.unavailable':
+        'Couldn\'t load approval questions. Some may be waiting.',
+    'approval.attention.review': 'Review',
+    'approval.notification.title': 'Approval needed',
+    'approval.notification.connection':
+        'Approval needed: allow a connection to {host}?',
+    'approval.notification.tool':
+        'Approval needed: allow the tool {tool} to run?',
+    'approval.notification.several':
+        '{count} approval questions are waiting for your answer.',
+    'settings.preferences.notify_approvals':
+        'Notify me when an agent is waiting for my answer',
+    'settings.preferences.notify_approvals.detail':
+        'Shows a notification while ViberMate is in the background.',
     'approval.attention.pending': '{count} pending',
     'approval.attention.none': 'No approvals',
     'approval.attention.unavailable': 'Approval inbox unavailable',
@@ -1050,7 +1122,7 @@ final class AppCopy {
     'evidence_search.match.status': 'status',
     'evidence_search.match.error': 'error',
     'evidence_search.match.source': 'client',
-    'evidence_search.match.exchange': 'Request',
+    'evidence_search.match.exchange': 'request',
     'evidence_search.match.time': 'time',
     'capture.running': 'Running now',
     'capture.history': 'History',
@@ -1438,7 +1510,7 @@ final class AppCopy {
     'common.dismiss': 'Close',
     'common.technical_details': 'Technical details',
     'startup.unavailable':
-        'ViberMate Runtime is unavailable. No retained evidence was changed. Check the Runtime process, then try again.',
+        'ViberMate Runtime isn\'t responding. Your recorded sessions are safe.',
     'common.reload': 'Reload',
     'common.edit': 'Edit',
     'common.remove': 'Remove',
@@ -1488,8 +1560,9 @@ final class AppCopy {
     'common.time.days': '{count}d',
     'common.client_passthrough': 'Client passthrough',
     'bootstrap.preview': 'Preparing Preview evidence…',
-    'bootstrap.live':
-        'Preparing local data; backups and upgrades may take a few minutes',
+    'bootstrap.live': 'Starting ViberMate…',
+    'bootstrap.failure.daemon_exited':
+        'ViberMate Runtime, the background service that forwards your agents\' requests, stopped unexpectedly. Agents started through ViberMate can\'t reach their service until it restarts.',
     'bootstrap.failure.storage_upgrade_incomplete':
         'Data upgrade incomplete; original data retained',
     'bootstrap.sidecar_unavailable':
@@ -3926,6 +3999,7 @@ final class AppCopy {
     'updates.app': 'App',
     'updates.runtime': 'Runtime',
     'updates.terminal': 'Terminal',
+    'updates.instance_id': 'Instance ID',
     'updates.app_build': 'App {build}',
     'updates.runtime_build': 'Runtime {build}',
     'updates.terminal_build': 'Terminal {build}',
@@ -4769,9 +4843,10 @@ final class AppCopy {
     'error.dry_run_environment_disabled': '这个版本已停用流量策略。请选择启用的版本再试跑。',
     'error.dry_run_selector_failed': '账号选择脚本未能选出账号。请检查脚本及候选账号。',
     'error.dry_run_transform_failed': '请求转换脚本执行失败。请检查脚本和合成输入。',
-    'error.control_session_expired': '管理会话已失效。请重新连接运行时，或重新登录管理页面。',
+    'error.control_session_expired': '管理会话已失效。请重新连接 Runtime，或重新登录管理页面。',
     'error.control_result_unknown': '未能确认操作结果。请检查连接，并刷新页面确认是否已生效后再重试。',
-    'error.control_contract': '配置或运行时返回的数据不符合预期。请检查输入，确认 App 与运行时版本一致后刷新重试。',
+    'error.control_contract':
+        '配置或 Runtime 返回的数据不符合预期。请检查输入，确认 App 与 Runtime 版本一致后刷新重试。',
     'error.environment_upstream_stale': '上游服务已更新。请刷新页面后，重新检查并发布策略。',
     'error.environment_upstream_changed': '上游服务已变更或不可用。请刷新页面，重新选择该服务后再发布。',
     'error.chatgpt_plan_native_only':
@@ -4779,7 +4854,7 @@ final class AppCopy {
     'error.translation_unavailable':
         'ViberMate 目前还不能把此客户端协议转换为所选的上游协议。请为这条路由选择其他协议或服务。',
     'app.name': 'ViberMate',
-    'app.subtitle': 'Agent 流量运行时',
+    'app.subtitle': 'Agent 流量 Runtime',
     'status.ready': '就绪',
     'status.proxy_stopped': '代理已停止',
     'status.recording_degraded': '记录不完整',
@@ -4830,7 +4905,7 @@ final class AppCopy {
     'status.live.short': '实时',
     'status.server.short': 'Server',
     'status.running': '{count} 个运行中',
-    'status.runtime_instance': '运行时 {id}',
+    'status.runtime_instance': 'Runtime {id}',
     'status.state.starting': '正在启动',
     'status.state.initialized': '就绪',
     'status.state.degraded': '运行异常',
@@ -4838,6 +4913,50 @@ final class AppCopy {
     'status.state.stopped': '已停止',
     'status.state.stop_failed': '停止失败',
     'status.refresh': '刷新',
+    'status.refresh.updated': '刷新 {shortcut} · 更新于 {time}',
+    'status.location.this_mac': '本机',
+    'status.location.sample_data': '示例数据',
+    'status.footer.running': '运行中 · v{version}',
+    'status.footer.running_plain': '运行中',
+    'status.footer.needs_attention': '需要处理',
+    'status.footer.reconnecting': '正在重新连接…',
+    'status.popover.running_local': '在本机运行',
+    'status.popover.connected_to': '已连接到 {host}',
+    'status.popover.updated': '更新于 {time}',
+    'status.popover.open_settings': '打开设置',
+    'status.attention.more': '另有 {count} 条',
+    'status.attention.less': '收起',
+    'status.attention.connection_lost':
+        '与 ViberMate Runtime（本应用的后台服务）的连接已断开，当前显示 {time} 的数据，正在重试…',
+    'status.attention.retry_now': '立即重试',
+    'status.attention.refresh_failed': '刷新失败，当前显示 {time} 的数据。',
+    'status.attention.storage_failure':
+        'ViberMate 无法写入数据目录，已停止转发请求，Agent 的请求正在失败。请先清理磁盘空间或检查目录权限，再重启。（{time}）',
+    'status.attention.proxy_stopped':
+        'ViberMate 已停止转发请求。重启之前，通过 ViberMate 启动的 Agent 无法访问其服务。',
+    'status.attention.recording_failure': '请求仍在正常转发，但部分请求没有被记录。（{time}）',
+    'status.attention.recording_incomplete': '请求仍在正常转发，但部分请求没有被记录。',
+    'status.attention.remote_restart': '请联系在 {host} 上运行 ViberMate 的人重启它。',
+    'status.attention.restart_runtime': '重启 Runtime',
+    'status.attention.open_storage': '打开存储设置',
+    'status.restart.title': '重启 ViberMate Runtime？',
+    'status.restart.body': '进行中的请求会失败；在它恢复之前，运行中的 Agent 会继续运行，但无法访问其服务。',
+    'status.restart.confirm': '重启',
+    'nav.menu': '菜单',
+    'nav.rail.captures': '运行记录',
+    'nav.rail.network': '审批',
+    'nav.rail.usage': '用量',
+    'nav.rail.environments': '流量策略',
+    'nav.rail.provider_accounts': '账号',
+    'nav.rail.code_library': '脚本库',
+    'nav.rail.network_exits': '出口',
+    'nav.rail.settings': '设置',
+    'app.quit.title': '退出 ViberMate？',
+    'app.quit.body_one':
+        '有 1 个 Agent 正通过 ViberMate 连接。它会继续运行，但在你重新打开 ViberMate 之前无法访问服务。',
+    'app.quit.body':
+        '有 {count} 个 Agent 正通过 ViberMate 连接。它们会继续运行，但在你重新打开 ViberMate 之前无法访问服务。',
+    'app.quit.confirm': '退出',
     'nav.area.traffic': '流量',
     'nav.group.watch': '观察',
     'nav.group.control': '控制',
@@ -5180,9 +5299,10 @@ final class AppCopy {
         'App 会自动接收登录回调；如果没有自动返回，可在下方粘贴完整的 localhost 回调 URL。',
     'provider_accounts.oauth.unsupported':
         '暂无支持 Codex 授权的可用服务。请先添加或启用 ChatGPT 服务；其他服务请使用「API Key 或令牌」。',
-    'provider_accounts.oauth.start_failed': '无法开始 Codex 登录，请检查运行时连接后重试。',
+    'provider_accounts.oauth.start_failed': '无法开始 Codex 登录，请检查 Runtime 连接后重试。',
     'provider_accounts.oauth.open_failed': '无法打开浏览器，请复制授权链接后自行打开。',
-    'provider_accounts.oauth.status_failed': '暂时无法获取登录状态，请检查运行时连接，也可以取消后重试。',
+    'provider_accounts.oauth.status_failed':
+        '暂时无法获取登录状态，请检查 Runtime 连接，也可以取消后重试。',
     'provider_accounts.oauth.callback_invalid':
         '无法接受此回调。请复制本次登录的完整 localhost URL，包含 code 和 state，然后重试。',
     'provider_accounts.oauth.login_denied': '未完成授权，请重新开始登录。',
@@ -5319,6 +5439,21 @@ final class AppCopy {
     'nav.code_library': '脚本库',
     'nav.settings': '设置',
     'approval.attention.count': '{count} 个待审批请求',
+    'approval.attention.pill': '{count} 个待处理',
+    'approval.attention.nav_semantic': '审批，{count} 个等待中',
+    'approval.attention.nav_unavailable': '审批，无法读取',
+    'approval.attention.strip.connection':
+        '等待你回答：允许连接 {host}？{time} 前无人回答将被阻止。',
+    'approval.attention.strip.tool': '等待你回答：允许运行工具 {tool}？{time} 前无人回答将不会运行。',
+    'approval.attention.strip.several': '有 {count} 个问题等待你回答，最早一个将在 {time} 被阻止。',
+    'approval.attention.strip.unavailable': '无法读取审批问题，可能有问题正在等待。',
+    'approval.attention.review': '去处理',
+    'approval.notification.title': '需要你审批',
+    'approval.notification.connection': '需要你审批：允许连接 {host}？',
+    'approval.notification.tool': '需要你审批：允许运行工具 {tool}？',
+    'approval.notification.several': '有 {count} 个审批问题等待你回答。',
+    'settings.preferences.notify_approvals': '有 Agent 等待我回答时通知我',
+    'settings.preferences.notify_approvals.detail': '当 ViberMate 在后台运行时发送系统通知。',
     'approval.attention.pending': '{count} 个待审批',
     'approval.attention.none': '没有待审批',
     'approval.attention.unavailable': '无法读取审批收件箱',
@@ -5696,8 +5831,7 @@ final class AppCopy {
     'common.confirm': '确认',
     'common.dismiss': '关闭',
     'common.technical_details': '技术详情',
-    'startup.unavailable':
-        'ViberMate Runtime 暂时不可用，已保留的证据没有改变。请检查 Runtime 进程后重试。',
+    'startup.unavailable': 'ViberMate Runtime 没有响应。已记录的运行记录不受影响。',
     'common.reload': '重新载入',
     'common.edit': '编辑',
     'common.remove': '移除',
@@ -5746,10 +5880,13 @@ final class AppCopy {
     'common.time.days': '{count} 天前',
     'common.client_passthrough': '客户端凭据透传',
     'bootstrap.preview': '正在准备 Preview 证据…',
-    'bootstrap.live': '正在准备本地数据，备份和升级可能需要几分钟',
+    'bootstrap.live': '正在启动 ViberMate…',
+    'bootstrap.failure.daemon_exited':
+        'ViberMate Runtime（负责转发 Agent 请求的后台服务）意外停止。重启之前，通过 ViberMate 启动的 Agent 无法访问其服务。',
     'bootstrap.failure.storage_upgrade_incomplete': '数据升级未完成，原数据保留',
     'bootstrap.sidecar_unavailable': 'ViberMate 安装不完整。请重新安装或重新构建 App。',
-    'bootstrap.failure.runtime_unavailable': '本地流量运行时无法启动。请重试；已保存的证据未被修改。',
+    'bootstrap.failure.runtime_unavailable':
+        '本地流量 Runtime 无法启动。请重试；已保存的证据未被修改。',
     'bootstrap.failure.runtime_already_active':
         '已有一个 ViberMate 窗口正在运行。请先关闭它，再重试。',
     'bootstrap.failure.secret_store_unavailable':
@@ -6420,9 +6557,9 @@ final class AppCopy {
     'environment.dry_run.body_changed': '正文已改变，但顶层 JSON 字段名未变化。',
     'environment.dry_run.fields_unavailable': '无法比较顶层 JSON 字段。',
     'environment.dry_run.not_verified':
-        '非真实请求；账号关联/凭据、运行时身份/时间、DNS/TLS、额度及上游响应未验证。',
+        '非真实请求；账号关联/凭据、Runtime 身份/时间、DNS/TLS、额度及上游响应未验证。',
     'environment.dry_run.not_verified_original':
-        '非真实请求；客户端认证/Header、运行时身份/时间、DNS/TLS 与上游响应未验证。',
+        '非真实请求；客户端认证/Header、Runtime 身份/时间、DNS/TLS 与上游响应未验证。',
     'environment.dry_run.no_flow': '请先添加请求来源，再试跑这条策略。',
     'environment.dry_run.invalid_json': '请输入有效的 JSON 请求正文。',
     'environment.field.name': '流量策略名称',
@@ -6470,7 +6607,7 @@ final class AppCopy {
     'environment.launch.remote': '远程 CLI',
     'environment.launch.refresh': '刷新快照',
     'environment.launch.source_help':
-        '仅采集实际启动终端的变量名，值留在终端。刷新会读取最新快照，不会实时读取终端；通过 ViberMate 再启动一次即可更新。快照仅在运行时内存中保留。',
+        '仅采集实际启动终端的变量名，值留在终端。刷新会读取最新快照，不会实时读取终端；通过 ViberMate 再启动一次即可更新。快照仅在 Runtime 内存中保留。',
     'environment.launch.empty_snapshot':
         '暂无启动快照。通过 vibermate run 启动一次 Agent 后刷新，也可直接在下方添加变量名。',
     'environment.launch.load_failed': '快照加载失败。可重试或按名称编辑规则，现有规则不受影响。',
@@ -6487,7 +6624,7 @@ final class AppCopy {
     'environment.launch.essential_warning':
         '屏蔽 PATH、HOME 等变量可能导致命令不可用，或改变工具读取配置的位置。',
     'environment.launch.manual': '按名称添加屏蔽规则',
-    'environment.launch.managed': '运行时管理 · 不可编辑',
+    'environment.launch.managed': 'Runtime 管理 · 不可编辑',
     'environment.launch.managed_error': '此变量由 ViberMate 管理，请在账号、路由或信任设置中配置。',
     'environment.launch.name_error': '变量名只接受字母、数字和下划线，不能以数字开头，最多 128 个字符。',
     'environment.launch.conflict_error': '此变量名已用于其他规则，请先移除原规则。',
@@ -6495,7 +6632,7 @@ final class AppCopy {
     'environment.launch.save': '应用',
     'environment.launch.effective': '发布策略后，下次启动生效；不修改系统环境。',
     'environment.launch.security':
-        '这里只过滤子进程继承的变量，不限制文件或网络访问，并非沙箱。疑似凭据仅按名称识别，未识别或新增的密钥不会自动屏蔽。运行时管理的变量由路由和凭据策略处理。',
+        '这里只过滤子进程继承的变量，不限制文件或网络访问，并非沙箱。疑似凭据仅按名称识别，未识别或新增的密钥不会自动屏蔽。Runtime 管理的变量由路由和凭据策略处理。',
     'environment.launch.truncated': '快照不完整，仍可按名称添加未列出的变量。',
     'environment.launch.no_matches': '没有匹配的变量',
     'environment.launch.set_help': '此处填写的值会保存到策略中，并非密钥存储；账号凭据请在「账号」中管理。',
@@ -6523,7 +6660,7 @@ final class AppCopy {
     'environment.capture_scope.user_additions_help': '只采用符合同样限制的条目。',
     'environment.capture_scope.save': '保存',
     'environment.launch.dialog.title': '子进程环境变量',
-    'environment.launch.authority': '路由、代理、信任、凭据和 ViberMate 自身变量仍由运行时管理。',
+    'environment.launch.authority': '路由、代理、信任、凭据和 ViberMate 自身变量仍由 Runtime 管理。',
     'environment.launch.set': '设置变量',
     'environment.launch.set_detail': '精确绑定到当前流量策略版本的名称和值。',
     'environment.launch.delete': '删除变量',
@@ -6531,7 +6668,7 @@ final class AppCopy {
     'environment.launch.none': '此处没有规则。',
     'environment.launch.name': '变量名',
     'environment.launch.value': '值',
-    'environment.launch.validation': '请输入唯一且不由运行时保留的环境变量名。',
+    'environment.launch.validation': '请输入唯一且不由 Runtime 保留的环境变量名。',
     'environment.account': '账号',
     'environment.account.change': '更换',
     'environment.account.undo': '撤销',
@@ -6915,7 +7052,8 @@ final class AppCopy {
     'code_library.sample.picker.unavailable': '这次 API 调用没有完整留存的请求与响应，无法用于测试。',
     'account_selector.editor.title': '账号规则',
     'account_selector.editor.subtitle': '用于为每个请求从路径允许列表中选择一个账号的 JavaScript。',
-    'account_selector.editor.scope': '只读请求、运行时与账号元数据 · 返回一个精确账号 ID · 失败即停止',
+    'account_selector.editor.scope':
+        '只读请求、Runtime 与账号元数据 · 返回一个精确账号 ID · 失败即停止',
     'account_selector.editor.detail':
         '将 selection.accountId 设为 accounts 中的一个精确 ID。',
     'account_selector.editor.sandbox': '不暴露凭据，不修改消息，也无网络、文件、时钟或随机源',
@@ -7163,7 +7301,7 @@ final class AppCopy {
     'routes.account.delete.title': '删除 {name}？',
     'routes.account.delete.detail': '删除此账号及其保存的凭据。已记录的运行记录会保留。',
     'routes.account.delete.action': '删除账号',
-    'routes.account.delete.blocked': '运行时拒绝删除，因为仍有流量策略路由引用此账号。',
+    'routes.account.delete.blocked': 'Runtime 拒绝删除，因为仍有流量策略路由引用此账号。',
     'routes.account.delete.reference': '{environment}',
     'routes.account.delete.reference_detail':
         '{environment} · 版本 {revision} · 路由 {route}',
@@ -7237,7 +7375,7 @@ final class AppCopy {
     'network.approval.details.target': '目标',
     'network.approval.details.sessions': '运行记录',
     'network.approval.details.aggregate_key': '聚合键',
-    'network.approval.confirm.title': '确认这项运行时决定',
+    'network.approval.confirm.title': '确认这项 Runtime 决定',
     'network.approval.confirm.detail':
         '对 {target} 应用「{action}」。Runtime 接受后，等待中的连接会立即继续或停止。',
     'network.approval.confirm.always_allow.title': '始终允许 {target}？',
@@ -7329,7 +7467,7 @@ final class AppCopy {
     'network.value.payload.none': '无客户端正文',
     'network.value.payload.client_data': '客户端数据',
     'network.value.payload.opaque_tunnel': '请求内容未检查',
-    'network.value.payload.runtime': '运行时请求',
+    'network.value.payload.runtime': 'Runtime 请求',
     'network.value.parent.upstream_attempt': '上游尝试',
     'network.fact.connection_id': '连接 ID',
     'network.fact.attempt_id': '尝试 ID',
@@ -7670,7 +7808,7 @@ final class AppCopy {
     'settings.transparent_capture.state.unavailable': '不可用',
     'settings.transparent_capture.system_settings': '打开系统设置',
     'settings.storage': '证据存储',
-    'settings.storage.not_encrypted': '运行时数据库未加密，仅由当前用户的文件权限保护。',
+    'settings.storage.not_encrypted': 'Runtime 数据库未加密，仅由当前用户的文件权限保护。',
     'settings.storage.location':
         '对话、Raw HTTP 证据与配置保存在所连接 Runtime 的 SQLite 数据库中。',
     'settings.storage.directory': '数据目录',
@@ -7809,13 +7947,14 @@ final class AppCopy {
     'settings.root_ca.copy_fingerprint': '复制指纹',
     'settings.runtime': 'Runtime 来源',
     'settings.preview': '确定性预览数据',
-    'settings.live': '本地 ViberMate 运行时',
+    'settings.live': '本地 ViberMate Runtime',
     'settings.remote': 'Runtime Server · {target}',
     'updates.title': '版本与更新',
     'updates.detail': '对比 App、Runtime 与已安装终端命令；仅在你主动点击时联网检查。',
     'updates.app': 'App',
     'updates.runtime': 'Runtime',
     'updates.terminal': '终端命令',
+    'updates.instance_id': '实例 ID',
     'updates.app_build': 'App {build}',
     'updates.runtime_build': 'Runtime {build}',
     'updates.terminal_build': '终端命令 {build}',
@@ -8193,7 +8332,7 @@ final class AppCopy {
     'preferences.warning.future_schema':
         '工作台状态由较新版本的 ViberMate 写入。本版本会保留它且不会覆盖。',
     'preferences.warning.unavailable': '无法读取工作台偏好。本次会话仍可继续；后续变更会重试保存。',
-    'preferences.warning.save_failed': '无法保存工作台偏好。运行时证据不受影响；下次导航变更会重试。',
+    'preferences.warning.save_failed': '无法保存工作台偏好。Runtime 证据不受影响；下次导航变更会重试。',
     'terminal.title': '终端命令',
     'terminal.description':
         'vibermate 命令可在终端中通过 ViberMate 启动 Claude Code 或 Codex。',

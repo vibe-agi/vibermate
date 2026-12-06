@@ -51,6 +51,7 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
   String? _errorDetail;
   bool _loading = true;
   bool _mutating = false;
+  int _lastManualRefreshGeneration = 0;
   String _testWireProtocol = 'anthropic_messages';
   _LibraryKind _kind = _LibraryKind.transforms;
 
@@ -59,16 +60,54 @@ final class _CodeLibraryViewState extends State<CodeLibraryView> {
   @override
   void initState() {
     super.initState();
+    _lastManualRefreshGeneration = widget.controller.manualRefreshGeneration;
+    widget.controller.addListener(_onControllerChanged);
     _testWireProtocol =
         widget.controller.capturedMessageTransformSample?.wireProtocol ??
         _testWireProtocol;
     unawaited(_load());
+    scheduleMicrotask(() {
+      if (mounted) unawaited(widget.controller.refreshScriptActivity());
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant CodeLibraryView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _lastManualRefreshGeneration = widget.controller.manualRefreshGeneration;
+      unawaited(_load());
+      scheduleMicrotask(() {
+        if (mounted) unawaited(widget.controller.refreshScriptActivity());
+      });
+    } else {
+      _onControllerChanged();
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final generation = widget.controller.manualRefreshGeneration;
+    if (generation == _lastManualRefreshGeneration) return;
+    _lastManualRefreshGeneration = generation;
+    // Reload only the script lists; never touch an open editor dialog or
+    // unsaved draft (`shell-9`).
+    unawaited(_load(preserveCurrent: true));
     unawaited(widget.controller.refreshScriptActivity());
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveCurrent = false}) async {
     setState(() {
-      _loading = true;
+      if (!preserveCurrent || _catalog == null) {
+        _loading = true;
+      }
       _errorKey = null;
       _errorDetail = null;
     });

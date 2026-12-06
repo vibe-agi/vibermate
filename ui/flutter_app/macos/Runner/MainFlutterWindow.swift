@@ -4,6 +4,7 @@ import Darwin
 import FlutterMacOS
 import Security
 import UniformTypeIdentifiers
+import UserNotifications
 
 enum WorkbenchWindowTheme: String {
   case system
@@ -43,6 +44,7 @@ class MainFlutterWindow: NSWindow {
   private static let preferencesChannelName = "io.vibermate.desktop/preferences"
   private static let rootTrustInstallerChannelName =
     "io.vibermate.desktop/root-trust-installer"
+  private static let shellChannelName = "io.vibermate.desktop/shell"
   private static let frameAutosaveName = "ViberMateMainWindow"
 
   private var preferencesChannel: FlutterMethodChannel?
@@ -52,6 +54,7 @@ class MainFlutterWindow: NSWindow {
   private var publicCertificateChannel: FlutterMethodChannel?
   private var transparentCaptureChannel: FlutterMethodChannel?
   private var transparentProxyController: TransparentProxyController?
+  private var shellChannel: FlutterMethodChannel?
   private var restoreSizeAfterFullScreen = false
 
   override func awakeFromNib() {
@@ -129,6 +132,15 @@ class MainFlutterWindow: NSWindow {
     }
     self.transparentProxyController = transparentController
     self.transparentCaptureChannel = transparentChannel
+
+    let shell = FlutterMethodChannel(
+      name: Self.shellChannelName,
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    )
+    shell.setMethodCallHandler { [weak self] call, result in
+      self?.handleShell(call: call, result: result)
+    }
+    self.shellChannel = shell
 
     super.awakeFromNib()
     self.sharingType = .readOnly
@@ -242,6 +254,114 @@ class MainFlutterWindow: NSWindow {
 
   private func preferencesError(_ code: String, _ message: String) -> FlutterError {
     FlutterError(code: code, message: message, details: nil)
+  }
+
+  @IBAction func openSettings(_ sender: Any?) {
+    sendShellNavigation("settings")
+  }
+
+  @IBAction func goSessions(_ sender: Any?) {
+    sendShellNavigation("captures")
+  }
+
+  @IBAction func goApprovals(_ sender: Any?) {
+    sendShellNavigation("network")
+  }
+
+  @IBAction func goUsage(_ sender: Any?) {
+    sendShellNavigation("usage")
+  }
+
+  @IBAction func goRouting(_ sender: Any?) {
+    sendShellNavigation("environments")
+  }
+
+  @IBAction func goAccounts(_ sender: Any?) {
+    sendShellNavigation("provider_accounts")
+  }
+
+  @IBAction func goScripts(_ sender: Any?) {
+    sendShellNavigation("code_library")
+  }
+
+  @IBAction func goNetworkExits(_ sender: Any?) {
+    sendShellNavigation("network_exits")
+  }
+
+  @IBAction func openSearchRequests(_ sender: Any?) {
+    sendShellNavigation("search")
+  }
+
+  private func sendShellNavigation(_ target: String) {
+    makeKeyAndOrderFront(nil)
+    NSApp.activate(ignoringOtherApps: true)
+    shellChannel?.invokeMethod("navigate", arguments: target)
+  }
+
+  private func handleShell(call: FlutterMethodCall, result: @escaping FlutterResult) {
+    switch call.method {
+    case "setApprovalBadge":
+      guard let args = call.arguments as? [String: Any],
+            let count = args["count"] as? Int else {
+        result(preferencesError("invalid_arguments", "Approval badge count must be an integer"))
+        return
+      }
+      DispatchQueue.main.async {
+        NSApp.dockTile.badgeLabel = count > 0 ? "\(count)" : nil
+      }
+      result(nil)
+    case "notifyApproval":
+      guard let args = call.arguments as? [String: Any],
+            let id = args["id"] as? String,
+            let title = args["title"] as? String,
+            let body = args["body"] as? String else {
+        result(preferencesError("invalid_arguments", "Notification requires id, title, and body"))
+        return
+      }
+      postBackgroundApprovalNotification(id: id, title: title, body: body)
+      result(nil)
+    case "setActiveRuns":
+      guard let args = call.arguments as? [String: Any],
+            let count = args["count"] as? Int else {
+        result(preferencesError("invalid_arguments", "Active runs count must be an integer"))
+        return
+      }
+      if let delegate = NSApp.delegate as? AppDelegate {
+        delegate.activeManagedRunCount = max(0, count)
+        if let quitTitle = args["quitTitle"] as? String, !quitTitle.isEmpty {
+          delegate.quitAlertTitle = quitTitle
+        }
+        if let quitBody = args["quitBody"] as? String, !quitBody.isEmpty {
+          delegate.quitAlertBody = quitBody
+        }
+        if let cancelLabel = args["cancelLabel"] as? String, !cancelLabel.isEmpty {
+          delegate.quitCancelLabel = cancelLabel
+        }
+        if let quitLabel = args["quitLabel"] as? String, !quitLabel.isEmpty {
+          delegate.quitConfirmLabel = quitLabel
+        }
+      }
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
+  }
+
+  private func postBackgroundApprovalNotification(id: String, title: String, body: String) {
+    guard !NSApp.isActive,
+          Bundle.main.bundleURL.pathExtension == "app" else {
+      return
+    }
+    let center = UNUserNotificationCenter.current()
+    center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
+      guard granted else { return }
+      let content = UNMutableNotificationContent()
+      content.title = title
+      content.body = body
+      content.sound = .default
+      let request = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+      center.add(request, withCompletionHandler: nil)
+    }
   }
 
   private func handleRootTrustInstaller(
@@ -599,11 +719,14 @@ final class WorkbenchPreferencesBridge {
       return false
     }
     let observedFields = Set(payload.keys)
+    let optionalFields: Set<String> = ["notifyApprovals"]
     let activeSections: Set<String> = [
-      "captures", "environments", "routes", "provider_accounts", "network", "settings",
+      "captures", "usage", "environments", "routes", "provider_accounts",
+      "network", "code_library", "network_exits", "settings",
     ]
     guard fields.isSubset(of: observedFields),
-          observedFields.isSubset(of: fields),
+          observedFields.isSubset(of: fields.union(optionalFields)),
+          validOptionalBool(payload["notifyApprovals"]),
           payload["schema"] as? String == schema,
           let language = payload["language"] as? String,
           ["en-US", "zh-CN"].contains(language),
@@ -653,6 +776,12 @@ final class WorkbenchPreferencesBridge {
       return false
     }
     return true
+  }
+
+  private static func validOptionalBool(_ value: Any?) -> Bool {
+    if value == nil { return true }
+    guard let number = value as? NSNumber else { return false }
+    return CFGetTypeID(number) == CFBooleanGetTypeID()
   }
 
   private static func matchesResource(_ value: String) -> Bool {

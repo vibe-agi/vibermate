@@ -639,20 +639,54 @@ void main() {
       expect(controller.data!.accounts, same(accounts));
       expect(controller.runtimeStatus!.healthy, isFalse);
       expect(find.byKey(const Key('runtime-storage-failure')), findsOneWidget);
+      // B11 `shell-4`: highest-priority notice appears first and secondary
+      // notices fold under `+{count} more`; technical text stays inside
+      // Technical details.
+      await tester.tap(find.byKey(const Key('attention-slot-toggle-more')));
+      await tester.pumpAndSettle();
       for (final language in AppLanguage.values) {
         controller.setLanguage(language);
         await controller.refresh();
         await tester.pumpAndSettle();
         final copy = AppCopy.forLanguage(language);
         expect(
-          find.textContaining(copy('status.maintenance.phase.compact')),
+          find.byKey(const Key('runtime-storage-failure')),
           findsOneWidget,
         );
-        expect(find.text(copy('status.proxy_stopped')), findsOneWidget);
+        expect(
+          find.byKey(const Key('runtime-recording-maintenance-failure')),
+          findsOneWidget,
+        );
+        // Expand Technical details on the storage and maintenance notices to
+        // confirm first-cause diagnostics survive failed inventory refresh.
+        final storageDetails = find.descendant(
+          of: find.byKey(const Key('runtime-storage-failure')),
+          matching: find.text(copy('common.technical_details')),
+        );
+        await tester.ensureVisible(storageDetails);
+        await tester.tap(storageDetails);
+        await tester.pumpAndSettle();
         expect(
           find.textContaining(copy('status.failure.operation.egress_complete')),
           findsOneWidget,
         );
+        final maintenanceDetails = find.descendant(
+          of: find.byKey(const Key('runtime-recording-maintenance-failure')),
+          matching: find.text(copy('common.technical_details')),
+        );
+        await tester.ensureVisible(maintenanceDetails);
+        await tester.tap(maintenanceDetails);
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(copy('status.maintenance.phase.compact')),
+          findsOneWidget,
+        );
+        // Collapse disclosures so the next language iteration starts clean.
+        await tester.ensureVisible(storageDetails);
+        await tester.tap(storageDetails);
+        await tester.ensureVisible(maintenanceDetails);
+        await tester.tap(maintenanceDetails);
+        await tester.pumpAndSettle();
         expect(controller.errorMessage, copy('error.control_result_unknown'));
         expect(controller.data!.accounts, same(accounts));
         expect(tester.takeException(), isNull);

@@ -246,10 +246,13 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
               return Row(
                 children: [
                   if (_masterVisible) ...[
-                    SizedBox(
-                      key: const Key('environment-master-pane'),
-                      width: masterWidth,
-                      child: directory,
+                    FocusTraversalGroup(
+                      policy: ReadingOrderTraversalPolicy(),
+                      child: SizedBox(
+                        key: const Key('environment-master-pane'),
+                        width: masterWidth,
+                        child: directory,
+                      ),
                     ),
                     WorkbenchPaneDivider(
                       key: const Key('environment-master-divider'),
@@ -261,7 +264,12 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
                       }),
                     ),
                   ],
-                  Expanded(child: detail),
+                  Expanded(
+                    child: FocusTraversalGroup(
+                      policy: ReadingOrderTraversalPolicy(),
+                      child: detail,
+                    ),
+                  ),
                 ],
               );
             },

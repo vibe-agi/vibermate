@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../core/api/control_api.dart';
 import '../core/api/control_models.dart';
@@ -49,6 +50,9 @@ final class _ViberMateAppState extends State<ViberMateApp> {
   static const _windowAppearance = PlatformWorkbenchWindowAppearance();
 
   WorkbenchTheme _theme = WorkbenchTheme.system;
+  late AppLanguage _language = widget.preferChinese
+      ? AppLanguage.simplifiedChinese
+      : AppLanguage.english;
   late final WorkbenchPreferencesStore _preferencesStore;
   LoadedWorkbenchPreferences? _loadedPreferences;
 
@@ -68,6 +72,18 @@ final class _ViberMateAppState extends State<ViberMateApp> {
     return MaterialApp(
       title: 'ViberMate',
       debugShowCheckedModeBanner: false,
+      locale: _language == AppLanguage.simplifiedChinese
+          ? const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans')
+          : const Locale('en'),
+      supportedLocales: const [
+        Locale('en'),
+        Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hans'),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       themeAnimationDuration: Duration.zero,
       theme: ViberTheme.light(),
       darkTheme: ViberTheme.dark(),
@@ -80,10 +96,11 @@ final class _ViberMateAppState extends State<ViberMateApp> {
           ? const _PreferenceBootstrapView()
           : _RuntimeBootstrap(
               previewMode: widget.previewMode,
-              preferChinese: widget.preferChinese,
+              language: _language,
               preferencesStore: _preferencesStore,
               loadedPreferences: _loadedPreferences!,
               onThemeChanged: _setTheme,
+              onLanguageChanged: _setLanguage,
               runtimeConnector: widget.runtimeConnector,
             ),
     );
@@ -93,6 +110,11 @@ final class _ViberMateAppState extends State<ViberMateApp> {
     if (_theme == value || !mounted) return;
     setState(() => _theme = value);
     unawaited(_windowAppearance.apply(value));
+  }
+
+  void _setLanguage(AppLanguage value) {
+    if (_language == value || !mounted) return;
+    setState(() => _language = value);
   }
 
   Future<void> _loadPreferences() async {
@@ -106,6 +128,7 @@ final class _ViberMateAppState extends State<ViberMateApp> {
     unawaited(_windowAppearance.apply(loaded.value.theme));
     setState(() {
       _theme = loaded.value.theme;
+      _language = loaded.value.language;
       _loadedPreferences = loaded;
     });
   }
@@ -130,18 +153,20 @@ final class _PreferenceBootstrapView extends StatelessWidget {
 final class _RuntimeBootstrap extends StatefulWidget {
   const _RuntimeBootstrap({
     required this.previewMode,
-    required this.preferChinese,
+    required this.language,
     required this.preferencesStore,
     required this.loadedPreferences,
     required this.onThemeChanged,
+    required this.onLanguageChanged,
     required this.runtimeConnector,
   });
 
   final bool previewMode;
-  final bool preferChinese;
+  final AppLanguage language;
   final WorkbenchPreferencesStore preferencesStore;
   final LoadedWorkbenchPreferences loadedPreferences;
   final ValueChanged<WorkbenchTheme> onThemeChanged;
+  final ValueChanged<AppLanguage> onLanguageChanged;
   final RuntimeConnector runtimeConnector;
 
   @override
@@ -282,6 +307,7 @@ final class _RuntimeBootstrapState extends State<_RuntimeBootstrap> {
         preferencesWritable: loadedPreferences.writable,
         initialPreferencesIssue: loadedPreferences.issue,
         onThemeChanged: widget.onThemeChanged,
+        onLanguageChanged: widget.onLanguageChanged,
         webPrincipal: liveRuntime?.webPrincipal,
         onSignOut: liveRuntime?.signOut == null ? null : _signOut,
         changeWebPassword: liveRuntime?.changePassword,
@@ -467,11 +493,7 @@ final class _RuntimeBootstrapState extends State<_RuntimeBootstrap> {
 
   @override
   Widget build(BuildContext context) {
-    final copy = AppCopy.forLanguage(
-      widget.preferChinese
-          ? AppLanguage.simplifiedChinese
-          : AppLanguage.english,
-    );
+    final copy = AppCopy.forLanguage(widget.language);
     final controller = _controller;
     if (controller != null) return WorkbenchShell(controller: controller);
     final runtime = _runtime;
@@ -505,6 +527,9 @@ final class _RuntimeBootstrapState extends State<_RuntimeBootstrap> {
         _failure is RuntimeConnectionException &&
         (_failure as RuntimeConnectionException).message ==
             'desktop_sidecar_unavailable';
+    final daemonExited =
+        _failure is RuntimeConnectionException &&
+        (_failure as RuntimeConnectionException).message == 'daemon_exited';
     return Scaffold(
       body: Center(
         child: ConstrainedBox(
@@ -554,7 +579,13 @@ final class _RuntimeBootstrapState extends State<_RuntimeBootstrap> {
                     OutlinedButton.icon(
                       onPressed: () => _start(),
                       icon: const Icon(Icons.refresh, size: 15),
-                      label: Text(copy('common.retry')),
+                      label: Text(
+                        copy(
+                          daemonExited
+                              ? 'status.attention.restart_runtime'
+                              : 'common.retry',
+                        ),
+                      ),
                     ),
                 ],
               ],
@@ -569,6 +600,7 @@ final class _RuntimeBootstrapState extends State<_RuntimeBootstrap> {
 String _bootstrapFailureMessage(AppCopy copy, Object? failure) {
   if (failure is RuntimeConnectionException) {
     return switch (failure.message) {
+      'daemon_exited' => copy('bootstrap.failure.daemon_exited'),
       'runtime_unavailable' => copy('bootstrap.failure.runtime_unavailable'),
       'runtime_already_active' => copy(
         'bootstrap.failure.runtime_already_active',

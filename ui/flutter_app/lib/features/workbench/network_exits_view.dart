@@ -90,6 +90,7 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
   bool _unconfirmed = false;
   int _generation = 0;
   int _runtimeGeneration = 0;
+  int _lastManualRefreshGeneration = 0;
   final ValueNotifier<int> _dismissStaleDialog = ValueNotifier<int>(0);
 
   AppCopy get copy => widget.copy;
@@ -98,20 +99,38 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
   @override
   void initState() {
     super.initState();
+    _lastManualRefreshGeneration = widget.controller.manualRefreshGeneration;
+    widget.controller.addListener(_onControllerChanged);
     unawaited(_load());
-    unawaited(widget.controller.refreshNetwork());
+    scheduleMicrotask(() {
+      if (mounted) unawaited(widget.controller.refreshNetwork());
+    });
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
     _dismissStaleDialog.dispose();
     super.dispose();
+  }
+
+  void _onControllerChanged() {
+    final generation = widget.controller.manualRefreshGeneration;
+    if (generation == _lastManualRefreshGeneration) return;
+    _lastManualRefreshGeneration = generation;
+    // Reload only the exit list and status; never touch an open editor dialog
+    // or any unsaved draft (`shell-9`).
+    unawaited(_load(preserveCurrent: true));
+    unawaited(widget.controller.refreshNetwork());
   }
 
   @override
   void didUpdateWidget(covariant NetworkExitsPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.controller, widget.controller)) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _lastManualRefreshGeneration = widget.controller.manualRefreshGeneration;
       final dismissStaleSavingDialog = _dialogSaving;
       _runtimeGeneration++;
       _saving = false;
@@ -125,7 +144,11 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
         _dismissStaleDialog.value++;
       }
       unawaited(_load());
-      unawaited(widget.controller.refreshNetwork());
+      scheduleMicrotask(() {
+        if (mounted) unawaited(widget.controller.refreshNetwork());
+      });
+    } else {
+      _onControllerChanged();
     }
   }
 
@@ -149,13 +172,15 @@ final class _NetworkExitsPaneState extends State<NetworkExitsPane> {
     return sorted;
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool preserveCurrent = false}) async {
     final generation = ++_generation;
     final controller = widget.controller;
     setState(() {
-      _loading = true;
+      if (!preserveCurrent || _profiles.isEmpty) {
+        _loading = true;
+        _default = null;
+      }
       _failed = false;
-      _default = null;
     });
     try {
       final catalog = await controller.egressProfiles();
