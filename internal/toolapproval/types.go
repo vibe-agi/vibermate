@@ -465,9 +465,14 @@ type View struct {
 	AggregateKey        string               `json:"aggregateKey"`
 	// Target is what a connection question is about, so a window can name the
 	// host and port instead of taking a subject string apart.
-	Target         *Target    `json:"target,omitempty"`
-	SubjectRefs    []string   `json:"subjectRefs"`
-	SubjectLabels  []string   `json:"subjectLabels"`
+	Target        *Target  `json:"target,omitempty"`
+	SubjectRefs   []string `json:"subjectRefs"`
+	SubjectLabels []string `json:"subjectLabels"`
+	// SourceLabels and SessionKeys carry live process-memory attribution for
+	// pending connection questions: which programs and sessions are waiting.
+	// They are omitted when empty and cleared once the question resolves.
+	SourceLabels   []string   `json:"sourceLabels,omitempty"`
+	SessionKeys    []string   `json:"sessionKeys,omitempty"`
 	RequestCount   uint32     `json:"requestCount"`
 	WaiterCount    uint32     `json:"waiterCount"`
 	Choices        []Choice   `json:"choices"`

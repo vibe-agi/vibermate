@@ -215,6 +215,12 @@ void main() {
                 Key('native-approval-$nativeApprovalID-${choice.wire}'),
               ),
             );
+            if (choice == NativeDecision.allowOnce) {
+              await tester.pumpAndSettle();
+              await tester.tap(
+                find.byKey(const Key('approval-confirm-action')),
+              );
+            }
             await tester.runAsync(() async {
               while (controller.nativeApprovalError == null) {
                 await Future<void>.delayed(Duration.zero);
@@ -398,7 +404,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('frozen.txt'), findsOneWidget);
-      expect(find.text("Client's existing login"), findsOneWidget);
+      expect(find.text("Uses the agent's own sign-in"), findsOneWidget);
     },
   );
   test(
@@ -714,7 +720,7 @@ void main() {
     );
     expect(
       tester
-          .widget<FilledButton>(
+          .widget<OutlinedButton>(
             find.byKey(
               const Key('native-approval-$nativeApprovalID-allow-once'),
             ),
@@ -778,6 +784,11 @@ void main() {
       await tester.tap(
         find.byKey(const Key('native-approval-$nativeApprovalID-allow-once')),
       );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const Key('approval-confirm-action')),
+      );
+      await tester.tap(find.byKey(const Key('approval-confirm-action')));
       await tester.runAsync(() async {
         while (requests.length < 2) {
           await Future<void>.delayed(const Duration(milliseconds: 1));

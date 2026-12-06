@@ -3,7 +3,9 @@ package toolapproval_test
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -203,6 +205,77 @@ func TestACallerLeavingDoesNotAnswerForTheOthers(t *testing.T) {
 	}
 	if remaining := <-stayed; !remaining.Allowed {
 		t.Fatalf("remaining outcome = %+v", remaining)
+	}
+}
+
+func TestNetworkAskAttachesEphemeralSourceAndSessionAttribution(t *testing.T) {
+	t.Parallel()
+
+	authority := newAskAuthority(t, 10*time.Second)
+	firstDone := make(chan toolapproval.NetworkAskOutcome, 1)
+	secondDone := make(chan toolapproval.NetworkAskOutcome, 1)
+	go func() {
+		outcome, _ := authority.AskNetwork(context.Background(), toolapproval.NetworkAskRequest{
+			IngressID:   "shared-ingress",
+			SourceLabel: "Claude Code",
+			SessionKey:  "managed_run:run-1",
+			Host:        "github.com",
+			Port:        443,
+		})
+		firstDone <- outcome
+	}()
+	waitForPendingKind(t, authority, toolapproval.KindNetworkAsk)
+	go func() {
+		outcome, _ := authority.AskNetwork(context.Background(), toolapproval.NetworkAskRequest{
+			IngressID:   "shared-ingress",
+			SourceLabel: "Codex",
+			SessionKey:  "managed_run:run-2",
+			Host:        "github.com",
+			Port:        443,
+		})
+		secondDone <- outcome
+	}()
+	waitForWaiters(t, authority, 2)
+
+	pending := waitForPendingKind(t, authority, toolapproval.KindNetworkAsk)
+	if !slices.Equal(pending.SourceLabels, []string{"Claude Code", "Codex"}) {
+		t.Fatalf("pending sourceLabels = %q", pending.SourceLabels)
+	}
+	if !slices.Equal(pending.SessionKeys, []string{"managed_run:run-1", "managed_run:run-2"}) {
+		t.Fatalf("pending sessionKeys = %q", pending.SessionKeys)
+	}
+	resolved, err := authority.DecideApproval(
+		context.Background(),
+		toolapproval.DecisionCommand{
+			ApprovalID:       pending.ID,
+			ExpectedRevision: pending.Revision,
+			Decision:         toolapproval.DecisionAllowOnce,
+			Scope:            toolapproval.ScopeRequest,
+			IdempotencyKey:   "ask-attribution-idempotency-0001",
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(resolved.SourceLabels, []string{"Claude Code", "Codex"}) {
+		t.Fatalf("decision sourceLabels = %q", resolved.SourceLabels)
+	}
+	if !(<-firstDone).Allowed || !(<-secondDone).Allowed {
+		t.Fatal("waiting connections were not allowed")
+	}
+	after, err := authority.GetApproval(context.Background(), pending.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.SourceLabels) != 0 || len(after.SessionKeys) != 0 {
+		t.Fatalf("resolved approval retained ephemeral context: sources=%q sessions=%q", after.SourceLabels, after.SessionKeys)
+	}
+	raw, err := json.Marshal(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "sourceLabels") || strings.Contains(string(raw), "sessionKeys") {
+		t.Fatalf("empty attribution fields were not omitted from JSON: %s", raw)
 	}
 }
 

@@ -3849,51 +3849,50 @@ void main() {
     await tester.pump();
   });
 
-  testWidgets(
-    'network approval requires confirmation before the real decision',
-    (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1180, 760));
-      addTearDown(() => tester.binding.setSurfaceSize(null));
-      await tester.pumpWidget(
-        const ViberMateApp(previewMode: true, preferChinese: false),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.descendant(
-          of: find.byKey(const Key('approval-attention')),
-          matching: find.text('1'),
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.byKey(const Key('approval-attention')));
-      await tester.pumpAndSettle();
+  testWidgets('network approval requires confirmation before the real decision', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1180, 760));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      const ViberMateApp(previewMode: true, preferChinese: false),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('approval-attention')),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const Key('approval-attention')));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Network access confirmation required'), findsOneWidget);
-      await tester.tap(
-        find.byKey(
-          const Key('approval-approval-network-github-allow-once-request'),
-        ),
-      );
-      await tester.pumpAndSettle();
+    expect(
+      find.text('Claude Code and Codex want to connect to github.com'),
+      findsOneWidget,
+    );
+    // One-off Allow on a network question acts on the first click (`approvals-3`).
+    await tester.tap(
+      find.byKey(
+        const Key('approval-approval-network-github-allow-once-request'),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('approval-confirmation')), findsOneWidget);
-      expect(find.text('Network access confirmation required'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('approval-confirm-action')));
-      await tester.pumpAndSettle();
+    expect(find.byKey(const Key('approval-confirmation')), findsNothing);
+    expect(find.text('Allowed github.com:443 once.'), findsOneWidget);
+    expect(
+      find.text('Claude Code and Codex want to connect to github.com'),
+      findsNothing,
+    );
+    // Preview also carries one pending native tool approval (`approvals-7`).
+    expect(find.text('Codex wants to use read_file'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
-      expect(
-        find.text('Allowed. What was waiting will continue.'),
-        findsOneWidget,
-      );
-      expect(find.text('Nothing is waiting'), findsOneWidget);
-      expect(find.byKey(const Key('approval-attention')), findsNothing);
-      expect(find.text('Network access confirmation required'), findsNothing);
-      expect(tester.takeException(), isNull);
-
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump();
-    },
-  );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
 
   testWidgets(
     '390px Chinese approval keeps temporary decisions visible and permanent rules secondary',
@@ -3906,9 +3905,9 @@ void main() {
       await tester.pumpAndSettle();
       await _openNetwork(tester);
 
-      expect(find.text('本次允许该连接'), findsOneWidget);
-      expect(find.text('本次拒绝该连接'), findsOneWidget);
-      expect(find.text('永久规则…'), findsOneWidget);
+      expect(find.text('允许一次'), findsWidgets);
+      expect(find.text('阻止一次'), findsWidgets);
+      expect(find.text('始终…'), findsOneWidget);
       expect(find.text('始终允许该主机和端口'), findsNothing);
       await tester.tap(
         find.byKey(
@@ -3917,7 +3916,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('始终允许该主机和端口'), findsOneWidget);
-      expect(find.text('始终拒绝该主机和端口'), findsOneWidget);
+      expect(find.text('始终阻止该主机和端口'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());
@@ -4212,25 +4211,39 @@ void main() {
       tester.getSize(find.byKey(const Key('rules-mode'))).height,
       ViberMetrics.controlHeight,
     );
-    expect(find.text('Version 3  ·  2'), findsOneWidget);
+    expect(
+      find.text('3 rules · apply to every connection your agents open'),
+      findsOneWidget,
+    );
     expect(find.text('allow-anthropic'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('rule-remove-allow-anthropic')));
     await tester.pumpAndSettle();
-    expect(find.text('allow-anthropic'), findsNothing);
-    expect(find.text('Unsaved draft'), findsOneWidget);
-    expect(find.text('Version 3  ·  1'), findsOneWidget);
+    // Removed rule stays in place muted and struck through with Undo until saved.
+    expect(find.byKey(const Key('rule-undo-allow-anthropic')), findsOneWidget);
+    expect(find.byKey(const Key('rules-draft-bar')), findsOneWidget);
+    expect(
+      find.text('Not in force yet: 1 removed. Save the rules to apply them.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text('2 rules · apply to every connection your agents open'),
+      findsOneWidget,
+    );
 
+    // Save rules applies in one click with no second confirmation (`approvals-11`).
     await tester.tap(find.byKey(const Key('rules-save')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('rules-save-confirmation')), findsOneWidget);
-    expect(find.text('Version 3  ·  1'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('rules-save-confirm')));
-    await tester.pumpAndSettle();
-    expect(find.text('Connection rule set saved atomically.'), findsOneWidget);
-    expect(find.text('Version 4  ·  1'), findsOneWidget);
-    expect(find.text('Unsaved draft'), findsNothing);
+    expect(
+      find.text('Rules saved. New connections use them now.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('rules-draft-bar')), findsNothing);
+    expect(find.text('allow-anthropic'), findsNothing);
+    expect(
+      find.text('2 rules · apply to every connection your agents open'),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -4283,6 +4296,10 @@ void main() {
       await tester.tap(find.byKey(const Key('rules-add')));
       await tester.pumpAndSettle();
       expect(find.text('添加规则'), findsWidgets);
+      expect(find.byKey(const Key('rule-editor-host')), findsOneWidget);
+      expect(find.byKey(const Key('rule-editor-id')), findsNothing);
+      await tester.tap(find.byKey(const Key('rule-editor-advanced')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('rule-editor-id')), findsOneWidget);
       final ruleField = tester.widget<TextField>(
         find.descendant(
@@ -4302,9 +4319,7 @@ void main() {
         Key('rule-editor-id'),
         Key('rule-editor-priority'),
         Key('rule-editor-decision'),
-        Key('rule-editor-match'),
         Key('rule-editor-host'),
-        Key('rule-editor-port'),
       ]) {
         expect(
           tester.getSize(find.byKey(key)).height,
@@ -4316,7 +4331,7 @@ void main() {
 
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('rule-editor-id')), findsNothing);
+      expect(find.byKey(const Key('rule-editor-host')), findsNothing);
       expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(const SizedBox.shrink());

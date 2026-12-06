@@ -299,9 +299,13 @@ void main() {
       expect(controller.nativePendingCount, 2);
       expect(controller.pendingApprovalCount, 2);
       expect(
-        find.text('${network.approvals.length + 2}'),
+        find.descendant(
+          of: find.byKey(const Key('network-tab-approvals')),
+          matching: find.text('2'),
+        ),
         findsOneWidget,
-        reason: 'the Waiting heading counts tool questions too',
+        reason:
+            'the Waiting tab uses pendingApprovalCount including tool questions',
       );
       for (final (key, label) in [
         ('managed_run:same-id', 'claude · Tool approvals: 1'),

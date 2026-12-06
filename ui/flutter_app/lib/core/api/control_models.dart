@@ -11516,6 +11516,8 @@ final class ApprovalRecord {
     required this.target,
     required this.subjectRefs,
     required this.subjectLabels,
+    this.sourceLabels = const [],
+    this.sessionKeys = const [],
     required this.requestCount,
     required this.waiterCount,
     required this.choices,
@@ -11557,6 +11559,8 @@ final class ApprovalRecord {
         'routeId',
         'routeRevision',
         'target',
+        'sourceLabels',
+        'sessionKeys',
         'resolvedAt',
         'decision',
         'decisionScope',
@@ -11644,6 +11648,18 @@ final class ApprovalRecord {
     if (subjectRefs.isEmpty || subjectRefs.length != subjectLabels.length) {
       throw ControlContractException('$path subject evidence is inconsistent');
     }
+    final sourceLabels = _optionalApprovalIdentityList(
+      value,
+      'sourceLabels',
+      path,
+      maximumItems: 128,
+    );
+    final sessionKeys = _optionalApprovalIdentityList(
+      value,
+      'sessionKeys',
+      path,
+      maximumItems: 128,
+    );
 
     final choices = requireList(value['choices'], '$path.choices');
     if (choices.isEmpty || choices.length > 8) {
@@ -11739,6 +11755,8 @@ final class ApprovalRecord {
       target: target,
       subjectRefs: List.unmodifiable(subjectRefs),
       subjectLabels: List.unmodifiable(subjectLabels),
+      sourceLabels: List.unmodifiable(sourceLabels),
+      sessionKeys: List.unmodifiable(sessionKeys),
       requestCount: requestCount,
       waiterCount: waiterCount,
       choices: List.unmodifiable(parsedChoices),
@@ -11768,6 +11786,8 @@ final class ApprovalRecord {
   final ApprovalTarget? target;
   final List<String> subjectRefs;
   final List<String> subjectLabels;
+  final List<String> sourceLabels;
+  final List<String> sessionKeys;
   final int requestCount;
   final int waiterCount;
   final List<ApprovalChoice> choices;
@@ -11839,6 +11859,21 @@ String? _optionalApprovalIdentity(JsonObject value, String key, String path) {
 String? _optionalApprovalResourceId(JsonObject value, String key, String path) {
   if (value[key] == null) return null;
   return _requireResourceId(value, key, path);
+}
+
+List<String> _optionalApprovalIdentityList(
+  JsonObject value,
+  String key,
+  String path, {
+  required int maximumItems,
+}) {
+  if (value[key] == null) return const [];
+  return _requireApprovalIdentityList(
+    value,
+    key,
+    path,
+    maximumItems: maximumItems,
+  );
 }
 
 List<String> _requireApprovalIdentityList(

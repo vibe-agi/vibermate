@@ -149,7 +149,13 @@ func (u *runtimeUDP) OpenUDP(ctx context.Context, admission captureadmission.Adm
 		if err = connection.Decide(ctx, connectionevent.DecisionEvidence{Source: source, Decision: connectionevent.DecisionAsk, RuleID: outcome.RuleID, Decryption: connectionevent.DecryptionNone}); err != nil {
 			return opened, err
 		}
-		answer, askErr := u.approvals.AskNetwork(ctx, toolapproval.NetworkAskRequest{IngressID: admission.AdmissionRef(), Host: host, Port: target.Port})
+		answer, askErr := u.approvals.AskNetwork(ctx, toolapproval.NetworkAskRequest{
+			IngressID:   admission.AdmissionRef(),
+			SourceLabel: source.Label,
+			SessionKey:  capture.Key(),
+			Host:        host,
+			Port:        target.Port,
+		})
 		outcome.Decision = connectionpolicy.DecisionDeny
 		if askErr == nil && answer.Allowed {
 			outcome.Decision = connectionpolicy.DecisionAllow

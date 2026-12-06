@@ -2270,3 +2270,167 @@ final class CompactDirectoryStrip extends StatelessWidget {
     );
   }
 }
+
+/// Visual tone for an [InlineConfirmation] bar.
+enum InlineConfirmationTone { warning, danger, neutral }
+
+/// Shared full-width inline confirmation bar used inside approval cards and
+/// rule banners (`approvals-design-2`).
+///
+/// Places action buttons trailing at 560 px and up and wraps them below the
+/// copy on narrower widths. Always uses the theme [FilledButton] (switching to
+/// the danger style only when [destructive] is true) paired with a [TextButton]
+/// cancel action, and keeps live-region semantics for assistive technologies.
+final class InlineConfirmation extends StatelessWidget {
+  const InlineConfirmation({
+    required this.tone,
+    required this.icon,
+    required this.title,
+    required this.detail,
+    required this.confirmLabel,
+    required this.cancelLabel,
+    required this.onConfirm,
+    required this.onCancel,
+    this.extra,
+    this.busy = false,
+    this.destructive = false,
+    this.bordered = true,
+    this.confirmKey,
+    this.cancelKey,
+    this.containerKey,
+    super.key,
+  });
+
+  final InlineConfirmationTone tone;
+  final IconData icon;
+  final String title;
+  final String detail;
+  final Widget? extra;
+  final String confirmLabel;
+  final String cancelLabel;
+  final VoidCallback? onConfirm;
+  final VoidCallback? onCancel;
+  final bool busy;
+  final bool destructive;
+  final bool bordered;
+  final Key? confirmKey;
+  final Key? cancelKey;
+  final Key? containerKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.viberColors;
+    final (background, borderColor, iconColor) = switch (tone) {
+      InlineConfirmationTone.warning => (
+        colors.warning.withValues(alpha: 0.08),
+        colors.warning.withValues(alpha: 0.38),
+        colors.warning,
+      ),
+      InlineConfirmationTone.danger => (
+        colors.danger.withValues(alpha: 0.08),
+        colors.danger.withValues(alpha: 0.38),
+        colors.danger,
+      ),
+      InlineConfirmationTone.neutral => (
+        colors.selection,
+        colors.divider,
+        colors.textMuted,
+      ),
+    };
+    final textColumn = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 2),
+        Text(detail, style: Theme.of(context).textTheme.bodySmall),
+        if (extra case final extraWidget?) ...[
+          const SizedBox(height: 6),
+          extraWidget,
+        ],
+      ],
+    );
+    final buttons = Wrap(
+      spacing: 7,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        TextButton(
+          key: cancelKey,
+          onPressed: busy ? null : onCancel,
+          child: Text(cancelLabel),
+        ),
+        FilledButton(
+          key: confirmKey,
+          style: destructive
+              ? FilledButton.styleFrom(
+                  backgroundColor: colors.danger,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
+                )
+              : null,
+          onPressed: busy ? null : onConfirm,
+          child: busy
+              ? SizedBox.square(
+                  dimension: 13,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.5,
+                    color: destructive
+                        ? Theme.of(context).colorScheme.onError
+                        : Theme.of(context).colorScheme.onPrimary,
+                  ),
+                )
+              : Text(confirmLabel),
+        ),
+      ],
+    );
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      child: Container(
+        key: containerKey,
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+        decoration: BoxDecoration(
+          color: background,
+          border: bordered ? Border.all(color: borderColor) : null,
+          borderRadius: bordered ? ViberMetrics.surfaceRadius : null,
+        ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final header = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(icon, size: 15, color: iconColor),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: textColumn),
+              ],
+            );
+            if (constraints.maxWidth >= 560) {
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: header),
+                  const SizedBox(width: 10),
+                  buttons,
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                header,
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(left: 23),
+                  child: buttons,
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

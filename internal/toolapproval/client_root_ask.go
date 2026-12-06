@@ -98,7 +98,7 @@ func (authority *Authority) AskClientRoot(
 		// for a program to start, so an unanswered question denies after a
 		// grace and the client starts without a Root.
 		grace,
-		[]string{request.SignedPath},
+		ephemeralAskEvidence{subjectLabels: []string{request.SignedPath}},
 		func(identifier string, now time.Time) Record {
 			return Record{
 				ID:           identifier,

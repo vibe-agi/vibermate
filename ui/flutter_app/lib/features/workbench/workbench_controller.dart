@@ -35,6 +35,12 @@ export '../../core/preferences/workbench_preferences.dart'
 
 enum RootCAGuideIntent { remove, replace }
 
+/// Sub-tabs inside Approvals (`network_view.dart`), held in the controller so
+/// links from Decided recently, Connection log, and Waiting can switch tabs
+/// without losing unsaved Rules drafts (`approvals-1`, `approvals-8`,
+/// `approvals-12`).
+enum NetworkViewPanel { approvals, rules, connections, egress }
+
 /// What a link into Access and launch is for: starting an agent on this Mac,
 /// or connecting from a browser or another computer.
 enum AccessFocus { terminal, remote }
@@ -1168,6 +1174,7 @@ final class WorkbenchController extends ChangeNotifier
   /// them; editors in dialogs and full pages ask before discarding instead.
   Set<WorkbenchSection> get sectionsWithDrafts => {
     if (_serverIpAllowlistDraft != null) WorkbenchSection.settings,
+    if (connectionRulesDraftDirty) WorkbenchSection.network,
   };
 
   /// The Settings sections holding unsaved changes, marked beside the section
@@ -1266,6 +1273,15 @@ final class WorkbenchController extends ChangeNotifier
   String? networkErrorDiagnostic;
   String? captureDirectoryError;
   String? networkNotice;
+  Map<String, Object> networkNoticeParams = const {};
+  NetworkViewPanel networkPanel = NetworkViewPanel.approvals;
+  String? pendingRuleEditId;
+  ({String host, int port})? pendingApprovalFocusTarget;
+  bool connectionRulesShowRecentHostsPrompt = false;
+  ConnectionRuleSet? _rulesDraftBase;
+  List<ConnectionRule> _rulesDraft = const [];
+  String? _rulesDraftMode;
+  bool _rulesDraftConflict = false;
   String? inventoryError;
   String? inventoryErrorDiagnostic;
   String? inventoryNotice;
@@ -4111,6 +4127,269 @@ final class WorkbenchController extends ChangeNotifier
 
   Future<void> refreshNetwork() => _refreshNetwork();
 
+  ConnectionRuleSet? get rulesDraftBase =>
+      _rulesDraftBase ?? networkData?.rules;
+
+  List<ConnectionRule> get rulesDraft => _rulesDraftBase != null
+      ? List.unmodifiable(_rulesDraft)
+      : (networkData?.rules.rules ?? const []);
+
+  String get rulesDraftMode =>
+      _rulesDraftMode ?? networkData?.rules.mode ?? 'monitor';
+
+  bool get connectionRulesDraftConflict => _rulesDraftConflict;
+
+  bool get connectionRulesDraftDirty {
+    final base = _rulesDraftBase;
+    if (base == null) return false;
+    final mode = _rulesDraftMode ?? base.mode;
+    return mode != base.mode || !_sameConnectionRules(_rulesDraft, base.rules);
+  }
+
+  bool get rulesDraftModeChanged {
+    final base = _rulesDraftBase;
+    if (base == null) return false;
+    return (_rulesDraftMode ?? base.mode) != base.mode;
+  }
+
+  Set<String> get rulesDraftAddedIds {
+    final base = _rulesDraftBase;
+    if (base == null) return const {};
+    final baseIds = {for (final rule in base.rules) rule.id};
+    return {
+      for (final rule in _rulesDraft)
+        if (!baseIds.contains(rule.id)) rule.id,
+    };
+  }
+
+  Set<String> get rulesDraftChangedIds {
+    final base = _rulesDraftBase;
+    if (base == null) return const {};
+    final baseById = {for (final rule in base.rules) rule.id: rule};
+    return {
+      for (final rule in _rulesDraft)
+        if (baseById[rule.id] case final previous?)
+          if (!_sameConnectionRule(rule, previous)) rule.id,
+    };
+  }
+
+  List<ConnectionRule> get rulesDraftRemoved {
+    final base = _rulesDraftBase;
+    if (base == null) return const [];
+    final currentIds = {for (final rule in _rulesDraft) rule.id};
+    return List.unmodifiable([
+      for (final rule in base.rules)
+        if (!currentIds.contains(rule.id)) rule,
+    ]);
+  }
+
+  void _adoptConnectionRulesDraft(ConnectionRuleSet incoming) {
+    _rulesDraftBase = incoming;
+    _rulesDraft = List<ConnectionRule>.of(incoming.rules);
+    _rulesDraftMode = incoming.mode;
+    _rulesDraftConflict = false;
+    connectionRulesShowRecentHostsPrompt = false;
+  }
+
+  void _reconcileConnectionRulesDraft(ConnectionRuleSet incoming) {
+    final base = _rulesDraftBase;
+    if (base == null) {
+      _adoptConnectionRulesDraft(incoming);
+      return;
+    }
+    if (incoming.revision == base.revision) return;
+    if (!connectionRulesDraftDirty ||
+        (incoming.mode == rulesDraftMode &&
+            _sameConnectionRules(incoming.rules, _rulesDraft))) {
+      _adoptConnectionRulesDraft(incoming);
+    } else {
+      _rulesDraftConflict = true;
+    }
+  }
+
+  void _ensureConnectionRulesDraftInitialized() {
+    if (_rulesDraftBase == null && networkData != null) {
+      _adoptConnectionRulesDraft(networkData!.rules);
+    }
+  }
+
+  void _syncDraftConflictAfterEdit() {
+    if (!connectionRulesDraftDirty) {
+      _rulesDraftConflict = false;
+      final latest = networkData?.rules;
+      if (latest != null &&
+          _rulesDraftBase != null &&
+          latest.revision != _rulesDraftBase!.revision) {
+        _adoptConnectionRulesDraft(latest);
+      }
+    }
+  }
+
+  void setConnectionRulesDraftMode(String mode) {
+    _ensureConnectionRulesDraftInitialized();
+    _rulesDraftMode = mode;
+    connectionRulesShowRecentHostsPrompt =
+        mode == 'ask_unknown' || mode == 'deny_unknown';
+    _syncDraftConflictAfterEdit();
+    notifyListeners();
+  }
+
+  void upsertConnectionRuleDraft(ConnectionRule rule, {String? previousId}) {
+    _ensureConnectionRulesDraftInitialized();
+    final targetId = previousId ?? rule.id;
+    final index = _rulesDraft.indexWhere(
+      (candidate) => candidate.id == targetId,
+    );
+    if (index < 0) {
+      _rulesDraft = [..._rulesDraft, rule];
+    } else {
+      final updated = List<ConnectionRule>.of(_rulesDraft);
+      updated[index] = rule;
+      _rulesDraft = updated;
+    }
+    _syncDraftConflictAfterEdit();
+    notifyListeners();
+  }
+
+  void removeConnectionRuleDraft(String ruleId) {
+    _ensureConnectionRulesDraftInitialized();
+    _rulesDraft = _rulesDraft
+        .where((candidate) => candidate.id != ruleId)
+        .toList(growable: false);
+    _syncDraftConflictAfterEdit();
+    notifyListeners();
+  }
+
+  void undoRemoveConnectionRuleDraft(String ruleId) {
+    final base = _rulesDraftBase;
+    if (base == null) return;
+    final original = base.rules
+        .where((candidate) => candidate.id == ruleId)
+        .firstOrNull;
+    if (original == null) return;
+    if (_rulesDraft.any((candidate) => candidate.id == ruleId)) return;
+    _rulesDraft = [..._rulesDraft, original];
+    _syncDraftConflictAfterEdit();
+    notifyListeners();
+  }
+
+  void addConnectionRulesToDraft(List<ConnectionRule> rules) {
+    if (rules.isEmpty) return;
+    _ensureConnectionRulesDraftInitialized();
+    final existingIds = {for (final rule in _rulesDraft) rule.id};
+    final additions = [
+      for (final rule in rules)
+        if (existingIds.add(rule.id)) rule,
+    ];
+    if (additions.isEmpty) return;
+    _rulesDraft = [..._rulesDraft, ...additions];
+    _syncDraftConflictAfterEdit();
+    notifyListeners();
+  }
+
+  void discardConnectionRulesDraft() {
+    final latest = networkData?.rules;
+    if (latest == null) return;
+    _adoptConnectionRulesDraft(latest);
+    notifyListeners();
+  }
+
+  void reloadConnectionRulesFromPublished() {
+    final latest = networkData?.rules;
+    if (latest == null) return;
+    _adoptConnectionRulesDraft(latest);
+    notifyListeners();
+  }
+
+  Future<bool> saveConnectionRulesDraft() async {
+    final base = rulesDraftBase;
+    if (base == null) return false;
+    final saved = await replaceConnectionRules(
+      base: base,
+      rules: List<ConnectionRule>.unmodifiable(rulesDraft),
+      mode: rulesDraftMode,
+    );
+    if (saved) return true;
+    await _refreshNetwork();
+    if (!_disposed &&
+        networkData != null &&
+        _rulesDraftBase != null &&
+        networkData!.rules.revision != _rulesDraftBase!.revision) {
+      _rulesDraftConflict = true;
+      notifyListeners();
+    }
+    return false;
+  }
+
+  void selectNetworkPanel(NetworkViewPanel panel, {bool clearNotice = true}) {
+    networkPanel = panel;
+    setNativeApprovalsVisible(panel == NetworkViewPanel.approvals);
+    if (clearNotice) {
+      networkNotice = null;
+      networkNoticeParams = const {};
+    }
+    notifyListeners();
+  }
+
+  void openRulesWithModeDraft(String mode) {
+    _ensureConnectionRulesDraftInitialized();
+    _rulesDraftMode = mode;
+    connectionRulesShowRecentHostsPrompt =
+        mode == 'ask_unknown' || mode == 'deny_unknown';
+    _syncDraftConflictAfterEdit();
+    selectNetworkPanel(NetworkViewPanel.rules);
+  }
+
+  void openRuleInRules(String ruleId) {
+    pendingRuleEditId = ruleId;
+    selectNetworkPanel(NetworkViewPanel.rules);
+  }
+
+  void openRuleForHostPort(String host, int port) {
+    final normalizedHost = host.toLowerCase();
+    final candidates = rulesDraft;
+    final match =
+        candidates
+            .where(
+              (rule) =>
+                  rule.match == 'exact_host_port' &&
+                  rule.host.toLowerCase() == normalizedHost &&
+                  rule.port == port,
+            )
+            .firstOrNull ??
+        candidates
+            .where(
+              (rule) =>
+                  rule.match == 'exact_host' &&
+                  rule.host.toLowerCase() == normalizedHost,
+            )
+            .firstOrNull;
+    pendingRuleEditId = match?.id;
+    selectNetworkPanel(NetworkViewPanel.rules);
+  }
+
+  String? consumePendingRuleEditId() {
+    final id = pendingRuleEditId;
+    pendingRuleEditId = null;
+    return id;
+  }
+
+  void openWaitingForTarget(String host, int port) {
+    pendingApprovalFocusTarget = (host: host.toLowerCase(), port: port);
+    selectNetworkPanel(NetworkViewPanel.approvals);
+  }
+
+  ({String host, int port})? consumePendingApprovalFocusTarget() {
+    final target = pendingApprovalFocusTarget;
+    pendingApprovalFocusTarget = null;
+    return target;
+  }
+
+  Future<void> openSessionFromApproval(String captureKey) async {
+    selectSection(WorkbenchSection.captures);
+    await selectCapture(captureKey);
+  }
+
   Future<void> _refreshNetwork({bool quiet = false}) async {
     await refreshNativeApprovals();
     if (_disposed || networkLoading || networkMutating) return;
@@ -4120,13 +4399,28 @@ final class WorkbenchController extends ChangeNotifier
       notifyListeners();
     }
     try {
+      final previousWaitingIds = {
+        for (final item
+            in networkData?.approvals ??
+                pendingApprovals ??
+                const <ApprovalRecord>[])
+          item.id,
+      };
       final updated = await _api.loadNetwork();
       if (_disposed) return;
       networkData = updated;
       pendingApprovals = updated.approvals;
+      _reconcileConnectionRulesDraft(updated.rules);
       approvalAttentionError = null;
       networkLoading = false;
+      final updatedWaitingIds = {for (final item in updated.approvals) item.id};
+      final waitingShrunk = previousWaitingIds.any(
+        (id) => !updatedWaitingIds.contains(id),
+      );
       notifyListeners();
+      if (waitingShrunk || decidedApprovals == null) {
+        unawaited(refreshDecidedApprovals());
+      }
     } catch (error) {
       if (_disposed || quiet) return;
       networkLoading = false;
@@ -4212,13 +4506,15 @@ final class WorkbenchController extends ChangeNotifier
 
   Future<bool> decideApproval(
     ApprovalRecord approval,
-    ApprovalChoice choice,
-  ) async {
+    ApprovalChoice choice, {
+    String? targetLabel,
+  }) async {
     final current = networkData;
     if (networkMutating) return false;
     networkMutating = true;
     _clearNetworkError();
     networkNotice = null;
+    networkNoticeParams = const {};
     notifyListeners();
     try {
       final resolved = await _api.decideApproval(
@@ -4239,11 +4535,28 @@ final class WorkbenchController extends ChangeNotifier
       pendingApprovals = pendingApprovals
           ?.where((candidate) => candidate.id != resolved.id)
           .toList(growable: false);
+      final target =
+          targetLabel ??
+          (approval.target != null
+              ? '${approval.target!.host}:${approval.target!.port}'
+              : approval.subjectLabels.isNotEmpty
+              ? approval.subjectLabels.join(', ')
+              : approval.kind);
+      final permanent = choice.scope == 'host_port';
       networkNotice = resolved.state == 'allowed'
-          ? 'network.approval_allowed'
-          : 'network.approval_denied';
+          ? (permanent
+                ? 'network.approval_always_allowed'
+                : 'network.approval_allowed_once')
+          : (permanent
+                ? 'network.approval_always_blocked'
+                : 'network.approval_blocked_once');
+      networkNoticeParams = {'target': target};
       networkMutating = false;
       notifyListeners();
+      await refreshDecidedApprovals();
+      if (permanent && !_disposed) {
+        unawaited(_refreshNetwork(quiet: true));
+      }
       return true;
     } catch (error) {
       if (_disposed) return false;
@@ -4264,6 +4577,7 @@ final class WorkbenchController extends ChangeNotifier
     networkMutating = true;
     _clearNetworkError();
     networkNotice = null;
+    networkNoticeParams = const {};
     notifyListeners();
     try {
       final updated = await _api.replaceConnectionRules(
@@ -4281,8 +4595,10 @@ final class WorkbenchController extends ChangeNotifier
         egressAttempts: current.egressAttempts,
         rules: updated,
       );
+      _adoptConnectionRulesDraft(updated);
       networkMutating = false;
       networkNotice = 'network.rules_saved';
+      networkNoticeParams = const {};
       notifyListeners();
       return true;
     } catch (error) {
@@ -5164,6 +5480,7 @@ final class WorkbenchController extends ChangeNotifier
 
   void clearNetworkNotice() {
     networkNotice = null;
+    networkNoticeParams = const {};
     notifyListeners();
   }
 
@@ -6800,4 +7117,29 @@ final class PendingRoutingEdit {
   final bool openReviewImmediately;
   final String? postPublishNoticeKey;
   final Map<String, Object> postPublishNoticeParams;
+}
+
+bool _sameConnectionRule(ConnectionRule left, ConnectionRule right) =>
+    left.id == right.id &&
+    left.priority == right.priority &&
+    left.decision == right.decision &&
+    left.match == right.match &&
+    left.host == right.host &&
+    left.port == right.port;
+
+bool _sameConnectionRules(
+  List<ConnectionRule> left,
+  List<ConnectionRule> right,
+) {
+  if (left.length != right.length) return false;
+  final leftSorted = List<ConnectionRule>.of(left)
+    ..sort((a, b) => a.id.compareTo(b.id));
+  final rightSorted = List<ConnectionRule>.of(right)
+    ..sort((a, b) => a.id.compareTo(b.id));
+  for (var index = 0; index < leftSorted.length; index += 1) {
+    if (!_sameConnectionRule(leftSorted[index], rightSorted[index])) {
+      return false;
+    }
+  }
+  return true;
 }
