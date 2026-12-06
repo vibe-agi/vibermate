@@ -7,7 +7,7 @@ import 'package:vibermate_app/core/api/control_models.dart';
 import 'egress_default_api_test.dart' show defaultAPI;
 
 const syntheticNode =
-    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=reality&flow=xtls-rprx-vision';
+    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=reality&encryption=none&type=tcp&sni=node.invalid&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&flow=xtls-rprx-vision';
 Map<String, Object?> savedWire({
   String id = 'profile.fixture',
   int revision = 1,

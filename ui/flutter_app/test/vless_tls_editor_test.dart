@@ -12,9 +12,9 @@ import 'package:vibermate_app/features/workbench/egress_profile_editor.dart';
 import 'package:vibermate_app/preview/preview_control_api.dart';
 
 const tlsNode =
-    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=tls';
+    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=tls&encryption=none&type=tcp';
 const realityNode =
-    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=reality';
+    'vless://00000000-0000-4000-8000-000000000001@node.invalid:443?security=reality&encryption=none&type=tcp&sni=node.invalid&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&flow=xtls-rprx-vision';
 
 void main() {
   late _Files files;
@@ -39,7 +39,13 @@ void main() {
         final h = await _open(tester);
         if (custom) {
           await _choose(tester, 'vless-tls-mode', 'vless-tls-custom_ca');
-          expect(_saveButton(tester).onPressed, isNull);
+          // B10 keeps Save enabled and explains missing CA inline on tap.
+          await _save(tester);
+          expect(h.result, isNull);
+          expect(
+            find.text('Import or paste the CA certificate.'),
+            findsOneWidget,
+          );
           await _paste(tester, 'fixture PEM');
         }
         await _save(tester);
@@ -86,7 +92,7 @@ void main() {
       '$tlsNode&sni=new.invalid',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Use system certificates'), findsOneWidget);
+    expect(find.text("Use the system's trusted certificates"), findsOneWidget);
     expect(find.text('CA certificate selected'), findsNothing);
     await _save(tester);
     expect((h.result as VlessEgressProfileDraft).import.tls, isNull);
@@ -99,18 +105,20 @@ void main() {
     await _paste(tester, 'fixture PEM');
     await tester.enterText(find.byKey(const Key('vless-tls-pem')), '');
     await tester.pump();
-    expect(_saveButton(tester).onPressed, isNull);
+    await _save(tester);
     expect(h.result, isNull);
+    expect(find.text('Import or paste the CA certificate.'), findsOneWidget);
     expect(
       find.text('A custom CA is saved. It will be kept unless replaced.'),
       findsNothing,
     );
   });
   testWidgets('paste is bounded by UTF-8 bytes', (tester) async {
-    await _open(tester);
+    final h = await _open(tester);
     await _choose(tester, 'vless-tls-mode', 'vless-tls-custom_ca');
     await _paste(tester, '中' * 22000);
-    expect(_saveButton(tester).onPressed, isNull);
+    await _save(tester);
+    expect(h.result, isNull);
     expect(
       find.text('Choose a PEM CA certificate file no larger than 64 KiB.'),
       findsOneWidget,
@@ -138,7 +146,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('private-fixture.pem'), findsNothing);
-      expect(_saveButton(tester).onPressed, isNull);
+      await _save(tester);
       expect(h.result, isNull);
       expect(tester.takeException(), isNull);
     });

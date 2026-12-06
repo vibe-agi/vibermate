@@ -29,6 +29,7 @@ type PageRequest struct {
 	ParentKind   ParentKind
 	ParentID     string
 	Purpose      EgressPurpose
+	ProxyID      string
 }
 
 func (request PageRequest) Normalized() (PageRequest, error) {
@@ -73,6 +74,11 @@ func (request PageRequest) Normalized() (PageRequest, error) {
 	}
 	if request.Purpose != "" {
 		if _, err := AuthorityForPurpose(request.Purpose); err != nil {
+			return PageRequest{}, err
+		}
+	}
+	if request.ProxyID != "" {
+		if err := validateIdentity("proxy ID", request.ProxyID); err != nil {
 			return PageRequest{}, err
 		}
 	}

@@ -105,12 +105,14 @@ type CommitResult struct {
 
 type Repository interface {
 	Write(context.Context, Revision, ProfileRevision) (CommitResult, error)
+	Archive(context.Context, ID, Revision) (CommitResult, error)
 	LoadRevision(context.Context, ID, Revision) (ProfileRevision, bool, error)
 	LoadCurrent(context.Context) ([]ProfileRevision, error)
 }
 
 type Controller interface {
 	Publish(context.Context, PublishCommand) (ProfileRevision, error)
+	Archive(context.Context, ID, Revision) error
 	GetRevision(context.Context, ID, Revision) (ProfileRevision, error)
 	List(context.Context) ([]ProfileRevision, error)
 }
@@ -173,6 +175,32 @@ func (manager *Manager) Publish(
 		return ProfileRevision{}, ErrRevisionConflict
 	default:
 		return ProfileRevision{}, ErrWriteNotCommitted
+	}
+}
+
+func (manager *Manager) Archive(
+	ctx context.Context,
+	id ID,
+	expected Revision,
+) error {
+	if manager == nil || ctx == nil || !canonicalID.MatchString(id.String()) ||
+		id == DirectID || expected == 0 || expected > MaxRevision {
+		return ErrInvalidProfile
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	result, err := manager.repository.Archive(ctx, id, expected)
+	if err != nil {
+		return err
+	}
+	switch result.Outcome {
+	case CommitCommitted:
+		return nil
+	case CommitConflict:
+		return ErrRevisionConflict
+	default:
+		return ErrWriteNotCommitted
 	}
 }
 

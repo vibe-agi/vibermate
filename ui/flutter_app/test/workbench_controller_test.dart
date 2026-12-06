@@ -3632,6 +3632,7 @@ final class _NetworkInspectionApi extends _UsageTrackingApi {
   Future<EgressAttemptPage> egressAttempts({
     String? cursor,
     int limit = 50,
+    String? proxyId,
   }) async {
     check();
     return const EgressAttemptPage(items: [], nextCursor: 'egress-tail');

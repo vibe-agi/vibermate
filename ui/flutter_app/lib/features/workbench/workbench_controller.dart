@@ -1635,27 +1635,62 @@ final class WorkbenchController extends ChangeNotifier
     ),
   );
 
-  PendingRoutingEdit? _pendingRoutingEdit;
+  final List<PendingRoutingEdit> _pendingRoutingEdits = <PendingRoutingEdit>[];
 
-  PendingRoutingEdit? get pendingRoutingEdit => _pendingRoutingEdit;
+  PendingRoutingEdit? get pendingRoutingEdit =>
+      _pendingRoutingEdits.isEmpty ? null : _pendingRoutingEdits.first;
 
   /// Requests that Routing immediately open an editor (or new-set flow) with
   /// pre-applied changes (e.g. attaching/detaching/updating a message script
   /// or updating a network exit) and optionally jump straight to Impact Review.
   void openRoutingWithPendingEdit(PendingRoutingEdit request) {
-    _pendingRoutingEdit = request;
-    if (request.environmentId != null) {
-      selectEnvironment(request.environmentId!);
+    openRoutingWithPendingEdits([request]);
+  }
+
+  /// Queues one or more Routing edits to run one after another.
+  void openRoutingWithPendingEdits(List<PendingRoutingEdit> requests) {
+    if (requests.isEmpty) return;
+    _pendingRoutingEdits
+      ..clear()
+      ..addAll(requests);
+    final first = _pendingRoutingEdits.first;
+    if (first.environmentId != null) {
+      selectEnvironment(first.environmentId!);
     }
     selectSection(WorkbenchSection.environments);
     notifyListeners();
   }
 
   PendingRoutingEdit? takePendingRoutingEdit() {
-    final pending = _pendingRoutingEdit;
-    _pendingRoutingEdit = null;
+    if (_pendingRoutingEdits.isEmpty) return null;
+    final pending = _pendingRoutingEdits.removeAt(0);
+    if (_pendingRoutingEdits.isNotEmpty &&
+        _pendingRoutingEdits.first.environmentId != null) {
+      selectEnvironment(_pendingRoutingEdits.first.environmentId!);
+    }
     return pending;
   }
+
+  String? _pendingEgressFilter;
+
+  String? get pendingEgressFilter => _pendingEgressFilter;
+
+  /// Navigates to Approvals › Outgoing attempts with the search filter
+  /// pre-filled for [exitId].
+  void openOutgoingAttemptsForExit(String exitId) {
+    _pendingEgressFilter = exitId;
+    selectNetworkPanel(NetworkViewPanel.egress);
+    selectSection(WorkbenchSection.network);
+    notifyListeners();
+  }
+
+  String? takePendingEgressFilter() {
+    final pending = _pendingEgressFilter;
+    _pendingEgressFilter = null;
+    return pending;
+  }
+
+  String newEgressProfileId() => 'profile.custom.${_newUuid()}';
 
   Future<EgressProfileCatalog> egressProfiles() => _api.egressProfiles();
 
@@ -1690,13 +1725,21 @@ final class WorkbenchController extends ChangeNotifier
   Future<EgressDefaultSetting> setEgressDefault(
     EgressDefaultSetting current,
     EgressProfileRevision? profile,
-  ) => _api.setEgressDefault(current, profile);
+  ) async {
+    final acknowledged = await _api.setEgressDefault(current, profile);
+    if (!_disposed) {
+      cachedDefaultEgress = acknowledged;
+      notifyListeners();
+    }
+    return acknowledged;
+  }
 
   Future<EgressProfileRevision> createEgressProfile({
+    String? id,
     required String displayName,
     required TrafficEgressPolicy policy,
   }) => _api.publishEgressProfile(
-    id: 'profile.custom.${_newUuid()}',
+    id: id ?? newEgressProfileId(),
     expectedRevision: 0,
     displayName: displayName,
     policy: policy,
@@ -1715,13 +1758,14 @@ final class WorkbenchController extends ChangeNotifier
   );
 
   Future<EgressProfileRevision> createVlessEgressProfile({
+    String? id,
     required String displayName,
     required String uri,
     required TrafficResolverPolicy resolver,
     required String directDomains,
     VlessTLSImportOptions? tls,
   }) => importVlessEgressProfile(
-    id: 'profile.custom.${_newUuid()}',
+    id: id ?? newEgressProfileId(),
     expectedRevision: 0,
     displayName: displayName,
     uri: uri,
@@ -1747,6 +1791,28 @@ final class WorkbenchController extends ChangeNotifier
     directDomains: directDomains,
     tls: tls,
   );
+
+  Future<DeletionOutcome> deleteEgressProfile({
+    required String id,
+    required int expectedRevision,
+  }) => _api.deleteEgressProfile(id: id, expectedRevision: expectedRevision);
+
+  Future<EgressTestOutcome> testEgressProfile({
+    String? egressId,
+    int? revision,
+    TrafficEgressPolicy? policy,
+    VlessTestInput? vless,
+  }) => _api.testEgressProfile(
+    egressId: egressId,
+    revision: revision,
+    policy: policy,
+    vless: vless,
+  );
+
+  Future<EgressAttemptPage> egressAttemptsForExit(
+    String exitId, {
+    int limit = 10,
+  }) => _api.egressAttempts(limit: limit, proxyId: exitId);
 
   Future<VlessProfileDescription> vlessProfileDescription(
     String id,
@@ -7105,6 +7171,7 @@ final class PendingRoutingEdit {
     this.createNew = false,
     this.initialName,
     this.clientEndpoints,
+    this.clientToolAccess,
     this.openReviewImmediately = false,
     this.postPublishNoticeKey,
     this.postPublishNoticeParams = const {},
@@ -7114,6 +7181,7 @@ final class PendingRoutingEdit {
   final bool createNew;
   final String? initialName;
   final List<EnvironmentClientEndpoint>? clientEndpoints;
+  final EnvironmentClientToolAccess? clientToolAccess;
   final bool openReviewImmediately;
   final String? postPublishNoticeKey;
   final Map<String, Object> postPublishNoticeParams;

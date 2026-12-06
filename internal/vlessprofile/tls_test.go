@@ -380,6 +380,16 @@ func (r *tlsRepository) Write(_ context.Context, expected egressprofile.Revision
 	r.current = p.Revision
 	return egressprofile.CommitResult{Outcome: egressprofile.CommitCommitted, Revision: p}, nil
 }
+func (r *tlsRepository) Archive(_ context.Context, _ egressprofile.ID, expected egressprofile.Revision) (egressprofile.CommitResult, error) {
+	if r.current == 0 {
+		return egressprofile.CommitResult{}, egressprofile.ErrProfileNotFound
+	}
+	if r.current != expected {
+		return egressprofile.CommitResult{Outcome: egressprofile.CommitConflict, ActualRevision: r.current}, nil
+	}
+	r.current = 0
+	return egressprofile.CommitResult{Outcome: egressprofile.CommitCommitted}, nil
+}
 func (r *tlsRepository) LoadRevision(_ context.Context, id egressprofile.ID, rev egressprofile.Revision) (egressprofile.ProfileRevision, bool, error) {
 	p, ok := r.revisions[rev]
 	return p, ok && p.ID == id, nil

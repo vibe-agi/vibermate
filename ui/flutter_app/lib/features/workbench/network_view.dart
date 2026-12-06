@@ -1856,7 +1856,19 @@ final class _EgressPaneState extends State<_EgressPane> {
   @override
   void initState() {
     super.initState();
-    _filterController = TextEditingController();
+    final initial = widget.controller.takePendingEgressFilter() ?? '';
+    _query = initial;
+    _filterController = TextEditingController(text: initial);
+  }
+
+  @override
+  void didUpdateWidget(covariant _EgressPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final pending = widget.controller.takePendingEgressFilter();
+    if (pending != null && pending != _query) {
+      _filterController.text = pending;
+      _query = pending;
+    }
   }
 
   @override

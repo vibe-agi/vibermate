@@ -157,7 +157,8 @@ void main() {
         expect(h.b.writes, hasLength(1));
         final reads = h.b.catalogReads;
         h.a.pending!.complete();
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump();
         expect(h.b.catalogReads, reads);
         expect(
           tester
@@ -243,7 +244,13 @@ final class _Harness {
     WorkbenchController controller,
   ) async {
     rebuild(() => current = controller);
-    await tester.pumpAndSettle();
+    if ((a.pending != null && !a.pending!.isCompleted) ||
+        (b.pending != null && !b.pending!.isCompleted)) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> open(WidgetTester tester, {required bool edit}) async {
@@ -257,6 +264,16 @@ final class _Harness {
       find.byKey(const Key('settings-egress-profile-dialog')),
       findsOneWidget,
     );
+    if (!edit) {
+      // B10 defaults new exits to SOCKS5; switch to Direct to keep the direct
+      // policy expectation intact.
+      await tester.tap(find.byKey(const Key('egress-profile-proxy-kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const Key('egress-profile-proxy-direct')).last,
+      );
+      await tester.pumpAndSettle();
+    }
     await tester.enterText(
       find.byKey(const Key('egress-profile-display-name')),
       'Chosen profile',
@@ -265,7 +282,13 @@ final class _Harness {
 
   Future<void> publish(WidgetTester tester) async {
     await tester.tap(find.byKey(const Key('egress-profile-publish')));
-    await tester.pumpAndSettle();
+    if ((a.pending != null && !a.pending!.isCompleted) ||
+        (b.pending != null && !b.pending!.isCompleted)) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 }
 

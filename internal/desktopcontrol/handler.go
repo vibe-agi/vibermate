@@ -206,6 +206,7 @@ type Options struct {
 	EgressProfiles                 egressprofile.Controller
 	VLESSProfiles                  vlessprofile.Importer
 	EgressDefaults                 egressprofile.Defaults
+	EgressTester                   EgressTester
 	Models                         modelcatalog.Reader
 	ClientModels                   modelcatalog.ProviderMetadataReader
 	RawEvidence                    rawevidence.Reader
@@ -269,6 +270,7 @@ type Handler struct {
 	egressProfiles                 egressprofile.Controller
 	vlessProfiles                  vlessprofile.Importer
 	egressDefaults                 egressprofile.Defaults
+	egressTester                   EgressTester
 	models                         modelcatalog.Reader
 	clientModels                   modelcatalog.ProviderMetadataReader
 	protocolPaths                  *ProtocolPathPage
@@ -419,6 +421,7 @@ func New(options Options) (*Handler, error) {
 		egressProfiles:                 options.EgressProfiles,
 		vlessProfiles:                  options.VLESSProfiles,
 		egressDefaults:                 options.EgressDefaults,
+		egressTester:                   options.EgressTester,
 		models:                         options.Models,
 		clientModels:                   options.ClientModels,
 		protocolPaths:                  protocolPaths,
@@ -524,10 +527,14 @@ func New(options Options) (*Handler, error) {
 	if handler.egressProfiles != nil {
 		handler.mux.HandleFunc("GET /api/v1/egress-profiles", handler.listEgressProfiles)
 		handler.mux.HandleFunc("PUT /api/v1/egress-profiles/{egressId}", handler.publishEgressProfile)
+		handler.mux.HandleFunc("DELETE /api/v1/egress-profiles/{egressId}", handler.deleteEgressProfile)
 		handler.mux.HandleFunc(
 			"GET /api/v1/egress-profiles/{egressId}/revisions/{egressRevision}",
 			handler.getEgressProfileRevision,
 		)
+	}
+	if handler.egressTester != nil {
+		handler.mux.HandleFunc("POST /api/v1/egress-profiles/actions/test", handler.testEgressProfile)
 	}
 	if handler.vlessProfiles != nil {
 		handler.mux.HandleFunc("POST /api/v1/egress-profiles/import-vless", handler.importVLESSProfile)
@@ -1637,7 +1644,7 @@ func (handler *Handler) listEgressAttempts(
 	writer http.ResponseWriter,
 	request *http.Request,
 ) {
-	if !onlyQueryKeys(request.URL.Query(), "limit", "cursor", "connectionId", "exchangeId", "parentKind", "parentId", "purpose") {
+	if !onlyQueryKeys(request.URL.Query(), "limit", "cursor", "connectionId", "exchangeId", "parentKind", "parentId", "purpose", "proxyId") {
 		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
 		return
 	}
@@ -1654,6 +1661,7 @@ func (handler *Handler) listEgressAttempts(
 		ParentKind:   egressaudit.ParentKind(request.URL.Query().Get("parentKind")),
 		ParentID:     request.URL.Query().Get("parentId"),
 		Purpose:      egressaudit.EgressPurpose(request.URL.Query().Get("purpose")),
+		ProxyID:      request.URL.Query().Get("proxyId"),
 	}).Normalized()
 	if err != nil {
 		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)

@@ -341,6 +341,13 @@ Future<void> _editSelectedDefault(
   await tap(find.byKey(const Key('egress-profile-doh-transport')));
   await tap(find.byKey(const Key('egress-profile-doh-via-proxy')).last);
   await tap(find.byKey(const Key('egress-profile-publish')));
+  // Keep older version in the post-save apply sheet so the default stays on v2
+  // until explicitly applied.
+  expect(
+    find.byKey(const Key('egress-post-save-apply-dialog')),
+    findsOneWidget,
+  );
+  await tap(find.byKey(const Key('egress-apply-keep-older')));
   expect(profileWrites, 1);
   expect(defaultWrites, 0);
   expect(profileRequest.headers['if-match'], '2');
@@ -359,15 +366,14 @@ Future<void> _editSelectedDefault(
       },
     },
   });
-  expect(find.byKey(const Key('egress-profile-mutation-error')), findsNothing);
 
   final actualPolicy = find.byKey(const Key('egress-default-policy'));
   final oldPolicy = english
-      ? 'Revision 2 · VLESS · DoH · Directly'
-      : '版本 2 · VLESS · DoH · 直连';
+      ? 'VLESS · Encrypted DNS · sent directly'
+      : 'VLESS · 加密 DNS · 直接发送';
   final newPolicy = english
-      ? 'Revision 3 · VLESS · DoH · Through VLESS'
-      : '版本 3 · VLESS · DoH · 经 VLESS';
+      ? 'VLESS · Encrypted DNS · sent through the proxy'
+      : 'VLESS · 加密 DNS · 经代理发送';
   expect(actualPolicy, findsOneWidget);
   expect(tester.widget<Text>(actualPolicy).data, oldPolicy);
   expect(
@@ -380,40 +386,30 @@ Future<void> _editSelectedDefault(
   await tester.pumpAndSettle();
   expect(actualPolicy.hitTestable(), findsOneWidget);
   final row = find.byKey(const Key('egress-profile-row-profile.office'));
+  // B10 keeps the 'Default' pill on the default row even while lagging.
   expect(
-    find.descendant(
-      of: row,
-      matching: find.text(english ? 'Current default' : '当前默认'),
-    ),
-    findsNothing,
+    find.descendant(of: row, matching: find.text(english ? 'Default' : '默认')),
+    findsOneWidget,
   );
   expect(
     find.descendant(
       of: row,
-      matching: find.text(
-        english ? 'Latest saved · Revision 3' : '最新保存 · 版本 3',
+      matching: find.textContaining(
+        width >= 760
+            ? (english ? 'Through VLESS' : '经 VLESS')
+            : (english ? 'sent through the proxy' : '经代理发送'),
       ),
     ),
     findsOneWidget,
   );
-  expect(
-    find.descendant(
-      of: row,
-      // The table puts the transport under Target DNS; the narrow list
-      // keeps the one-line summary.
-      matching: find.textContaining(english ? 'Through VLESS' : '经 VLESS'),
+  final lagNotice = find.byKey(const Key('egress-default-lag-notice'));
+  expect(lagNotice, findsOneWidget);
+  final apply = find.descendant(
+    of: lagNotice,
+    matching: find.widgetWithText(
+      TextButton,
+      english ? 'Use the new settings' : '使用新设置',
     ),
-    findsOneWidget,
-  );
-  final notice = find.text(
-    english
-        ? 'Revision 3 is saved but not applied. The current default still uses revision 2.'
-        : '版本 3 已保存但尚未应用，当前默认仍使用版本 2。',
-  );
-  expect(notice, findsOneWidget);
-  final apply = find.widgetWithText(
-    TextButton,
-    english ? 'Use revision 3 as default' : '将版本 3 设为默认',
   );
   await tester.ensureVisible(apply);
   await tester.pumpAndSettle();
@@ -428,7 +424,7 @@ Future<void> _editSelectedDefault(
     'profile': {'id': 'profile.office', 'revision': 3},
   });
   expect(tester.widget<Text>(actualPolicy).data, oldPolicy);
-  expect(notice, findsOneWidget);
+  expect(lagNotice, findsOneWidget);
   expect(tester.widget<TextButton>(apply).onPressed, isNull);
   await tester.runAsync(() async {
     selectedProfile = updated;
@@ -438,13 +434,10 @@ Future<void> _editSelectedDefault(
   });
   await tester.pumpAndSettle();
   expect(tester.widget<Text>(actualPolicy).data, newPolicy);
-  expect(notice, findsNothing);
+  expect(lagNotice, findsNothing);
   expect(apply, findsNothing);
   expect(
-    find.descendant(
-      of: row,
-      matching: find.text(english ? 'Current default' : '当前默认'),
-    ),
+    find.descendant(of: row, matching: find.text(english ? 'Default' : '默认')),
     findsOneWidget,
   );
   expect(profileWrites, 1);

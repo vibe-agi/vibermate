@@ -82,12 +82,16 @@ const (
 	// lives in the host SecretStore, so removing the owner silently would
 	// destroy something the user never named.
 	KindOwnedAccount Kind = "owned_account"
+	// KindDefaultExit is the instance-wide default network exit setting.
+	KindDefaultExit Kind = "default_exit"
+	// KindProviderAccount is a saved account that explicitly selects the resource.
+	KindProviderAccount Kind = "provider_account"
 )
 
 func (kind Kind) Valid() bool {
 	switch kind {
 	case KindRunningCapture, KindEnvironmentRoute,
-		KindOwnedAccount:
+		KindOwnedAccount, KindDefaultExit, KindProviderAccount:
 		return true
 	default:
 		return false

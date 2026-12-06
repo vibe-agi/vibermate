@@ -186,6 +186,9 @@ type lifecycleRepository struct{}
 func (lifecycleRepository) Write(context.Context, egressprofile.Revision, egressprofile.ProfileRevision) (egressprofile.CommitResult, error) {
 	return egressprofile.CommitResult{}, egressprofile.ErrWriteNotCommitted
 }
+func (lifecycleRepository) Archive(context.Context, egressprofile.ID, egressprofile.Revision) (egressprofile.CommitResult, error) {
+	return egressprofile.CommitResult{}, egressprofile.ErrWriteNotCommitted
+}
 func (lifecycleRepository) LoadRevision(context.Context, egressprofile.ID, egressprofile.Revision) (egressprofile.ProfileRevision, bool, error) {
 	return egressprofile.ProfileRevision{}, false, nil
 }

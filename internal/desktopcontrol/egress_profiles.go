@@ -1,6 +1,7 @@
 package desktopcontrol
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -9,9 +10,24 @@ import (
 
 	"github.com/vibe-agi/vibermate/internal/egressnetwork"
 	"github.com/vibe-agi/vibermate/internal/egressprofile"
+	"github.com/vibe-agi/vibermate/internal/productruntime"
+	"github.com/vibe-agi/vibermate/internal/resourcedeletion"
 	"github.com/vibe-agi/vibermate/internal/vlesscore"
 	"github.com/vibe-agi/vibermate/internal/vlessprofile"
 )
+
+// EgressTester runs bounded TCP+TLS handshake probes through a saved or
+// unsaved exit without sending request content or credentials.
+type EgressTester interface {
+	TestEgress(context.Context, productruntime.EgressTestRequest) (productruntime.EgressTestResult, error)
+}
+
+type EgressTestResponse struct {
+	OK            bool   `json:"ok"`
+	LatencyMs     int64  `json:"latencyMs,omitempty"`
+	ErrorClass    string `json:"errorClass,omitempty"`
+	ProxyEndpoint string `json:"proxyEndpoint,omitempty"`
+}
 
 type EgressProfileResponse struct {
 	ID          string               `json:"id"`
@@ -196,6 +212,241 @@ func (handler *Handler) getEgressProfileRevision(writer http.ResponseWriter, req
 		return
 	}
 	writeJSON(writer, http.StatusOK, egressProfileResponseOf(profile))
+}
+
+func (handler *Handler) deleteEgressProfile(writer http.ResponseWriter, request *http.Request) {
+	if handler.egressProfiles == nil || handler.environments == nil {
+		writeProblem(writer, http.StatusServiceUnavailable, ReasonRuntimeUnavailable)
+		return
+	}
+	id, idErr := egressprofile.NewID(request.PathValue("egressId"))
+	expected, key, headerErr := mutationHeaders(request)
+	if idErr != nil || id == egressprofile.DirectID || headerErr != nil ||
+		expected == 0 || expected > uint64(egressprofile.MaxRevision) ||
+		!emptyBody(request.Body) || request.URL.RawQuery != "" {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	handler.respondToDeletion(writer, request, key, expected, func() cachedResponse {
+		holders, err := handler.egressProfileHolders(request.Context(), id)
+		if err != nil {
+			return problemResponse(problemSpec{status: http.StatusServiceUnavailable, reason: ReasonEgressProfileUnavailable})
+		}
+		if len(holders) > 0 {
+			refused, refuseErr := resourcedeletion.Refused(holders)
+			if refuseErr != nil {
+				return problemResponse(problemSpec{status: http.StatusInternalServerError, reason: ReasonRuntimeUnavailable})
+			}
+			return jsonResponse(http.StatusOK, deletionResponseOf(refused, nil))
+		}
+		if err := handler.egressProfiles.Archive(request.Context(), id, egressprofile.Revision(expected)); err != nil {
+			return problemResponse(classifyEgressProfileError(err))
+		}
+		return jsonResponse(http.StatusOK, deletionResponseOf(resourcedeletion.Completed(), nil))
+	})
+}
+
+func (handler *Handler) egressProfileHolders(
+	ctx context.Context,
+	id egressprofile.ID,
+) ([]resourcedeletion.Holder, error) {
+	holders := make([]resourcedeletion.Holder, 0)
+	if handler.egressDefaults != nil {
+		setting, err := handler.egressDefaults.GetDefault(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if setting.Profile != nil && setting.Profile.ID == id {
+			holders = append(holders, resourcedeletion.Holder{
+				Kind:  resourcedeletion.KindDefaultExit,
+				ID:    "egress-default",
+				Label: "Default exit",
+			})
+		}
+	}
+	snapshots, err := handler.environments.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, snapshot := range snapshots {
+		aggregate := snapshot.Aggregate()
+		for _, clientEndpoint := range aggregate.ClientEndpoints {
+			for _, plan := range clientEndpoint.ProtocolPlans {
+				if profile, ok := plan.EgressProfile.ExplicitProfile(); ok && profile.ID == id {
+					holders = append(holders, resourcedeletion.Holder{
+						Kind:   resourcedeletion.KindEnvironmentRoute,
+						ID:     aggregate.ID.String() + "/" + string(plan.ID),
+						Label:  aggregate.Name,
+						Detail: clientEndpoint.ClientOrigin.Host(),
+					})
+				}
+			}
+		}
+		if aggregate.ClientToolAccess != nil && aggregate.ClientToolAccess.Route != nil {
+			route := aggregate.ClientToolAccess.Route
+			if profile, ok := route.EgressProfile.ExplicitProfile(); ok && profile.ID == id {
+				holders = append(holders, resourcedeletion.Holder{
+					Kind:   resourcedeletion.KindEnvironmentRoute,
+					ID:     aggregate.ID.String() + "/" + route.ID.String(),
+					Label:  aggregate.Name,
+					Detail: route.TargetOrigin.Host(),
+				})
+			}
+		}
+	}
+	if handler.accounts != nil {
+		accounts, err := handler.accounts.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, view := range accounts {
+			if view.Account.EgressProfile.ID == id {
+				holders = append(holders, resourcedeletion.Holder{
+					Kind:  resourcedeletion.KindProviderAccount,
+					ID:    view.Account.ID.String(),
+					Label: view.Account.DisplayName,
+				})
+			}
+		}
+	}
+	return holders, nil
+}
+
+type egressTestVLESSInput struct {
+	EgressID         string                       `json:"egressId,omitempty"`
+	ExpectedRevision uint64                       `json:"expectedRevision,omitempty"`
+	URI              string                       `json:"uri,omitempty"`
+	TLS              json.RawMessage              `json:"tls,omitempty"`
+	Resolver         egressnetwork.ResolverPolicy `json:"resolver"`
+	DirectDomains    egressnetwork.DirectDomains  `json:"directDomains,omitempty"`
+}
+
+func (egressTestVLESSInput) String() string   { return "desktopcontrol.egressTestVLESSInput{redacted}" }
+func (egressTestVLESSInput) GoString() string { return "desktopcontrol.egressTestVLESSInput{redacted}" }
+
+type egressTestInput struct {
+	EgressID string                `json:"egressId,omitempty"`
+	Revision uint64                `json:"revision,omitempty"`
+	Policy   *egressnetwork.Policy `json:"policy,omitempty"`
+	VLESS    *egressTestVLESSInput `json:"vless,omitempty"`
+}
+
+func (egressTestInput) String() string   { return "desktopcontrol.egressTestInput{redacted}" }
+func (egressTestInput) GoString() string { return "desktopcontrol.egressTestInput{redacted}" }
+
+func (handler *Handler) testEgressProfile(writer http.ResponseWriter, request *http.Request) {
+	writer.Header().Set("Cache-Control", "no-store")
+	if handler.egressTester == nil {
+		writeProblem(writer, http.StatusServiceUnavailable, ReasonEgressProfileUnavailable)
+		return
+	}
+	if request.URL.RawQuery != "" {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	body, bodyErr := readJSONBody(request)
+	defer clear(body)
+	var input egressTestInput
+	var tlsInput vlessTLSInput
+	defer func() {
+		if input.VLESS != nil {
+			input.VLESS.URI = ""
+			clear(input.VLESS.TLS)
+			input.VLESS.TLS = nil
+		}
+		tlsInput = vlessTLSInput{}
+	}()
+	if bodyErr != nil || decodeStrictJSON(body, &input) != nil {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	modes := 0
+	if input.EgressID != "" {
+		modes++
+	}
+	if input.Policy != nil {
+		modes++
+	}
+	if input.VLESS != nil {
+		modes++
+	}
+	if modes != 1 {
+		writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+		return
+	}
+	var req productruntime.EgressTestRequest
+	switch {
+	case input.EgressID != "":
+		id, err := egressprofile.NewID(input.EgressID)
+		if err != nil || input.Revision > uint64(egressprofile.MaxRevision) {
+			writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+			return
+		}
+		req.EgressID = id
+		req.Revision = egressprofile.Revision(input.Revision)
+	case input.Policy != nil:
+		normalized, err := input.Policy.Normalize()
+		if err != nil || normalized.Proxy.Kind == egressnetwork.ProxyVLESS {
+			writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+			return
+		}
+		req.Policy = &normalized
+	case input.VLESS != nil:
+		var tlsOptions *vlesscore.TLSOptions
+		if len(input.VLESS.TLS) != 0 {
+			if decodeStrictJSON(input.VLESS.TLS, &tlsInput) != nil {
+				writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+				return
+			}
+			opts := vlesscore.TLSOptions{Mode: tlsInput.Mode, CAPEM: tlsInput.CAPEM}
+			if opts.Validate() != nil {
+				writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+				return
+			}
+			tlsOptions = &opts
+		}
+		var id egressprofile.ID
+		if input.VLESS.EgressID != "" {
+			parsedID, err := egressprofile.NewID(input.VLESS.EgressID)
+			if err != nil {
+				writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+				return
+			}
+			id = parsedID
+		}
+		if input.VLESS.ExpectedRevision > uint64(egressprofile.MaxRevision) {
+			writeProblem(writer, http.StatusUnprocessableEntity, ReasonInvalidRequest)
+			return
+		}
+		req.VLESS = &vlessprofile.ImportCommand{
+			ID:               id,
+			ExpectedRevision: egressprofile.Revision(input.VLESS.ExpectedRevision),
+			URI:              input.VLESS.URI,
+			TLS:              tlsOptions,
+			Resolver:         input.VLESS.Resolver,
+			DirectDomains:    input.VLESS.DirectDomains,
+		}
+	}
+	result, err := handler.egressTester.TestEgress(request.Context(), req)
+	if req.VLESS != nil {
+		req.VLESS.URI = ""
+		req.VLESS.TLS = nil
+	}
+	if err != nil {
+		if errors.Is(err, vlessprofile.ErrInvalidURI) {
+			writeCached(writer, problemResponse(problemSpec{status: http.StatusUnprocessableEntity, reason: ReasonInvalidRequest, detail: "VLESS import requires raw/TCP, TLS or REALITY, and none encryption; REALITY requires Vision and TLS requires valid trust settings."}))
+			return
+		}
+		spec := classifyEgressProfileError(err)
+		writeProblem(writer, spec.status, spec.reason)
+		return
+	}
+	writeJSON(writer, http.StatusOK, EgressTestResponse{
+		OK:            result.OK,
+		LatencyMs:     result.LatencyMs,
+		ErrorClass:    result.ErrorClass,
+		ProxyEndpoint: result.ProxyEndpoint,
+	})
 }
 
 func egressProfileResponseOf(profile egressprofile.ProfileRevision) EgressProfileResponse {

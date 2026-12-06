@@ -145,7 +145,7 @@ func validateExtractedControl(ctx context.Context, tx *sql.Tx) error {
 	}
 	// Heads and mixed logical relationships intentionally have no SQLite FK.
 	for _, query := range []string{
-		`SELECT 1 FROM egress_profile_heads h WHERE NOT EXISTS(SELECT 1 FROM egress_profile_revisions r WHERE r.egress_id=h.egress_id AND r.revision=h.current_revision)`,
+		`SELECT 1 FROM egress_profile_heads h WHERE (h.current_revision>0 AND NOT EXISTS(SELECT 1 FROM egress_profile_revisions r WHERE r.egress_id=h.egress_id AND r.revision=h.current_revision)) OR (h.current_revision=0 AND NOT EXISTS(SELECT 1 FROM egress_profile_revisions r WHERE r.egress_id=h.egress_id))`,
 		`SELECT 1 FROM code_library_transform_heads h WHERE (h.current_revision>0 AND NOT EXISTS(SELECT 1 FROM code_library_transform_revisions r WHERE r.transform_id=h.transform_id AND r.revision=h.current_revision)) OR (h.current_revision=0 AND NOT EXISTS(SELECT 1 FROM code_library_transform_revisions r WHERE r.transform_id=h.transform_id))`,
 		`SELECT 1 FROM code_library_account_selector_heads h WHERE (h.current_revision>0 AND NOT EXISTS(SELECT 1 FROM code_library_account_selector_revisions r WHERE r.selector_id=h.selector_id AND r.revision=h.current_revision)) OR (h.current_revision=0 AND NOT EXISTS(SELECT 1 FROM code_library_account_selector_revisions r WHERE r.selector_id=h.selector_id))`,
 		`SELECT 1 FROM native_tool_once WHERE claimed_at_unix_ms<=0`,

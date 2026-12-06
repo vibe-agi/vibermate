@@ -30,6 +30,7 @@ final class RuntimeConnectionGuide {
   late final bool usesConnectedOrigin;
 
   bool get available => address != null;
+  bool get isRemote => address != null && !_isLoopback(address!.host);
   String? get serverURL => address?.origin;
   String? get webURL => address == null ? null : '${address!.origin}/';
 

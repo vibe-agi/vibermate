@@ -20,6 +20,7 @@ import 'environment_editing.dart';
 import 'environment_dry_run_dialog.dart';
 import 'claude_openai_preset.dart';
 import 'egress_profile_editor.dart';
+import 'network_exits_view.dart';
 import 'capture_scope_editor.dart';
 import 'launch_environment_editor.dart';
 import 'message_transform_editor.dart';
@@ -279,18 +280,24 @@ final class _EnvironmentsViewState extends State<EnvironmentsView> {
   }) {
     controller.clearEnvironmentReview();
     unawaited(
-      Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (context) => _EnvironmentEditorDialog(
-            controller: controller,
-            environment: environment,
-            copy: copy,
-            initialDefaultSwitch: initialDefaultSwitch,
-            initialClientEndpoints: initialClientEndpoints,
-            openReviewImmediately: openReviewImmediately,
-          ),
-        ),
-      ),
+      Navigator.of(context)
+          .push<void>(
+            MaterialPageRoute(
+              builder: (context) => _EnvironmentEditorDialog(
+                controller: controller,
+                environment: environment,
+                copy: copy,
+                initialDefaultSwitch: initialDefaultSwitch,
+                initialClientEndpoints: initialClientEndpoints,
+                openReviewImmediately: openReviewImmediately,
+              ),
+            ),
+          )
+          .then((_) {
+            if (mounted && controller.pendingRoutingEdit != null) {
+              _consumePendingRoutingEditIfAny(this.context);
+            }
+          }),
     );
   }
 
@@ -6314,6 +6321,13 @@ final class _EnvironmentEndpointEditor extends StatelessWidget {
                     enabled: enabled,
                     loadProfiles: controller.egressProfiles,
                     loadDefault: controller.egressDefault,
+                    onCreateExit: (controller.webPrincipal?.owner ?? true)
+                        ? () => createEgressProfileFromDialog(
+                            context,
+                            controller: controller,
+                            copy: copy,
+                          )
+                        : null,
                     onChanged: (profile) => onEgressChanged(plan, profile),
                   ),
                 ],
