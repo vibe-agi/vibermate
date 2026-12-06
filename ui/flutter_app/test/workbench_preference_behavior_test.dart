@@ -159,10 +159,10 @@ void main() {
       );
       await _pumpUntil(tester, find.byTooltip('关于设置'));
 
-      expect(find.text('管理这套 Runtime 的偏好、接入、安全与网络行为'), findsNothing);
+      expect(find.text('外观、Agent 接入方式以及数据存放位置'), findsNothing);
       await tester.tap(find.byTooltip('关于设置'));
       await tester.pumpAndSettle();
-      expect(find.text('管理这套 Runtime 的偏好、接入、安全与网络行为'), findsOneWidget);
+      expect(find.text('外观、Agent 接入方式以及数据存放位置'), findsOneWidget);
       await tester.tap(
         find.descendant(
           of: find.byType(AlertDialog),
@@ -170,7 +170,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('工作台偏好'), findsOneWidget);
+      expect(find.text('偏好设置'), findsOneWidget);
       expect(find.byKey(const Key('settings-tab-safety')), findsOneWidget);
       expect(find.text('自动'), findsOneWidget);
       final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
